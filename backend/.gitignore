@@ -1,0 +1,33 @@
+# 编译产物
+target/
+out/
+build/
+*.class
+*.jar
+*.war
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# 日志
+*.log
+logs/
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 环境
+.env
+.env.local
+
+# SQLite 数据库文件
+data/
+*.db
+*.db-shm
+*.db-wal

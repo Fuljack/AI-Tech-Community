@@ -1,0 +1,99 @@
+# Current Status
+
+> 项目当前进度快照。任何开发任务开始前请先读取本文档，明确"现在应该做什么"。
+
+---
+
+## 当前版本
+
+v0.1
+
+## 当前阶段
+
+P1 开发
+
+## 已完成
+
+- [x] 项目初始化
+- [x] 技术栈确定
+- [x] Task-A001 初始化前端工程（Vue3 + Vite + TS + Tailwind + Pinia + Router）
+- [x] Task-A002 初始化后端工程（Spring Boot 3 + MyBatis Plus + SQLite + Redis + JWT + springdoc）
+- [x] Task-A003 数据库初始化与种子数据：6 张表 + admin/profile/project/article 种子，`backend/src/main/resources/db/init.sql`
+- [x] 切换数据库：MySQL → **SQLite 3**（零运维单文件库 `.data/sqlite/tech_community.db`）
+- [x] Task-A004 后端启动期自动执行 init.sql：`spring.sql.init.mode=always` + `schema-locations=classpath:/db/init.sql`（Task-B006 引入）
+- [x] 首页开发（Task-B004）
+- [x] 个人介绍页（Task-B005）
+- [x] 项目展示页（Task-B006）
+- [x] 博客模块（Task-B007）：列表 + 详情 + Markdown + TOC + 阅读进度条 + 浏览量 +1
+- [x] 管理端登录（Task-B008）：JWT + BCrypt + 路由守卫 + axios 拦截器
+- [x] Task-C012 后台编辑器（M11）：文章 / 项目 CRUD + 实时预览
+- [x] Task-C009 简历页 + PDF 导出（M8）：`/resume` + html2pdf.js + 打印兜底
+
+## 当前任务
+
+P1 开发中。下一个任务：**Task-C010 留言板（M9）**。
+
+## 下一步
+
+Task-C010 留言板（M9）—— 依赖 M1 / M4（已实现）
+注意：`message` 表已在 init.sql 中建好，但 Message 相关 Java 类（Entity / Mapper / Service / DTO / VO）当前不存在，需从零实现。
+
+## 进行中 / 阻塞
+
+无
+
+## 已知遗留（暂缓实现）
+
+以下项**本轮明确不补**，已在对应文档和代码中标注，后续排期处理。均不阻塞已完成功能的验收。
+
+| # | 遗留项 | 影响 | 标注位置 |
+| --- | --- | --- | --- |
+| R1 | **管理端无法编辑个人信息** —— `PUT /api/admin/profile` 只有设计稿，后端未实现、前端无编辑页 | 简历里的教育背景 / 工作经历只能直接改数据库 | FUNCTION_REQUIREMENTS.md（Task-C009 遗留表）/ API_DOCUMENT.md § 1.2 / `ProfileService.java` TODO |
+| R2 | **简历只展示「首页推荐」项目** —— `fetchProjects({ highlight: 1 })` | 某项目取消推荐后会从简历中消失 | FUNCTION_REQUIREMENTS.md（Task-C009 遗留表）/ `ResumeView.vue` TODO |
+| R3 | **后台上传图片接口未实现** —— `POST /api/admin/upload/image` | 后台编辑器的 Gallery / 封面目前靠手填 URL | FUNCTION_REQUIREMENTS.md（Task-C012）/ API_DOCUMENT.md § 9 |
+| R4 | **项目无 git 仓库** | 改动只能靠文档人工追踪，考古成本高 | DEVELOPMENT_PLAN.md（Day 7 产出） |
+
+## 最近更新
+
+- ✅ Task-C009 简历页 + PDF 导出（M8）：
+  - **后端**：`profile` 表新增 `education` / `experience` 两个 TEXT 字段（JSON 数组字符串），`init.sql` 灌入 1 条教育 + 1 条经历种子；`Profile` 实体加两个字段；`ProfileVO` 加 `EducationVO` / `ExperienceVO` 静态内部类；`ProfileServiceImpl` 加 `parseEducation` / `parseExperience` 反序列化（与既有 `parseList` 同款容错风格）。
+  - **前端**：新增 `views/ResumeView.vue`（A4 版式：头部 / 技能三段 / 工作经历 / 教育背景 / 亮点项目）；`router/index.ts` 注册 `/resume`；`Hero.vue` 加「查看简历」入口；新增 `types/html2pdf.d.ts`（该包无自带 types）；`types/index.ts` 加 `Education` / `Experience` 接口。
+  - **PDF 导出**：`html2pdf.js` 走**动态 import**，单独打成 673KB chunk，仅在点击时加载，不拖慢首屏；导出失败自动降级 `window.print()`。
+  - **联调**：`mvn package` + `npm run build` 通过；`GET /api/profile` 实测返回 `education` / `experience` 各 1 条；浏览器实测简历页 4 个 Section（技能 / 工作经历 / 教育背景 / 项目经历）+ 5 条 resume-item 全部渲染，无控制台报错，首页入口跳转正常。
+  - **回归**：9 个前台路由 + 6 个管理端路由全部实测通过；管理端文章编辑器保存链路实测（浏览器保存 → DB → 公开 slug 路由可查 → 删除），测试数据已清理干净。
+  - **状态**：✅ 功能完成并验收通过。遗留 R1（管理端无法编辑个人信息）/ R2（简历只列推荐项目）见上方「已知遗留」，**本轮明确不补**。
+- 🐛 修复【严重 · 数据丢失】后端重启会清空管理端数据：
+  - **根因**：`init.sql` 用 `DROP TABLE IF EXISTS` + `CREATE TABLE`，而 `application.yml` 配了 `spring.sql.init.mode=always` + `schema-locations`，**每次启动都重跑一遍**，把管理端写入的文章 / 项目全删了再灌种子。实测：新建文章 → 重启后端 → 文章消失。
+  - **修复**：`init.sql` 全量改幂等写法 —— 建表 `CREATE TABLE IF NOT EXISTS`、索引 `CREATE INDEX IF NOT EXISTS`、种子 `INSERT OR IGNORE`（配合唯一索引 `uk_project_title` / `uk_profile_name` / `uk_article_slug`）；**彻底移除 DROP TABLE**。
+  - **配套**：新增 `config/SchemaMigration.java`（`ApplicationRunner`）做增量加列 —— 因为 `IF NOT EXISTS` 不会给已存在的旧表补新列，启动期用 `SELECT name FROM pragma_table_info(?)` 检查并 `ALTER TABLE ... ADD COLUMN`。新增列时需同时更新 init.sql / DATABASE_DESIGN.md / 该类 MIGRATIONS。
+  - **实测**：新建文章 + 项目 → 重启后端 → 两者完整保留（articles=4 / projects=4，含 id=10 的新记录），种子数据未被重复灌入。
+- 🐛 修复【500 错误】管理端创建时缺字段抛 SQL 异常：
+  - **根因**：`article.category`、`project.category`、`project.description` 在 DB 是 `NOT NULL`，但对应 DTO 没有 `@NotBlank`，请求体不带这些字段时直接抛 `SQLiteException` → 500「服务器内部错误」。前端编辑器恰好总会带上 category，所以问题被掩盖。
+  - **修复**：`ArticleSaveDTO.category`、`ProjectSaveDTO.category`、`ProjectSaveDTO.description` 补 `@NotBlank`；`ArticleServiceImpl.applyDto` 的 `readingTime` 补 null 兜底（DB 为 `NOT NULL DEFAULT 0`）。
+  - **实测**：缺 category → `400 {message:"category: 分类不能为空"}`；缺 description → `400 {message:"description: 项目介绍不能为空"}`；正常路径仍 200。
+- 🐛 修复【打印样式失效】`@media print` 写在 `<style scoped>` 内：scoped 会给选择器加属性限定，`body` / `@page` 等全局选择器全部失效，打印兜底形同虚设。已拆成独立的非 scoped `<style>` 块，浏览器实测打印规则已正确全局生效。
+- ✅ Task-C012 后台编辑器（M11）：
+  - **后端**：新增 `AdminArticleController`（`/api/admin/articles` 增删改查 + 列表含草稿）+ `AdminProjectController`（`/api/admin/projects` 同上）；新增 `ArticleSaveDTO` / `ProjectSaveDTO`（`@NotBlank` 校验标题/slug/正文）；`ArticleService` / `ProjectService` 扩展 `create / update / delete / adminList / adminGet`；slug 唯一性校验；`tags` 逗号分隔序列化、`techStack`/`gallery`/`links` JSON 序列化；`ArticleQuery` + `ProjectQuery` 加 `status` / `keyword`；`ArticleListVO` / `ProjectListVO` 加 `status`/`top`/`sort`/`updateTime` 供管理端列表使用。
+  - **前端**：新增 `api/admin.ts`（10 个 CRUD 方法 + `unwrap()` 业务码防御）；新增 `components/layout/AdminLayout.vue`（可折叠侧边栏 + 顶部用户条 + router-view）；`router/index.ts` 改为嵌套路由，`/admin` 下挂 6 个子路由；新增 `AdminArticleListView`（搜索 / 状态筛选 / 分页 / 编辑删除）、`AdminArticleEditorView`（表单 + Markdown 编辑 + 实时预览）、`AdminProjectListView`、`AdminProjectEditorView`（三段技术栈 / Gallery / Links / 预览）；`AdminDashboardView` 加快速入口卡。
+  - **联调**：`mvn package` 通过 + `npm run build` 200 modules 通过；接口实测文章 / 项目 CRUD 全通（创建 id=4 → 读取 → 更新 → 删除），无 token 返 401「未登录」，错 token 返 401「Token 无效或已过期」；前端 5173 + Vite proxy → 8080 链路验证通过。
+  - **Bug 修复**：`api/auth.ts` 路径重复 `/api` 前缀（baseURL 已有 `/api`）导致登录 404 → 前端读 null 崩溃；`api/auth.ts` + `api/admin.ts` 增加业务码判断，失败转 reject。详见 `PROBLEM_RESOLUTION.md`。
+- ✅ Task-B008 管理端登录（M5）：
+  - **后端**：新增 `Admin` 实体 + `AdminMapper`（BaseMapper）+ `AdminService(Impl)` + `AdminLoginDTO` + `LoginVO` + `AuthController` (`/api/auth/login`、`/api/auth/logout`)；新增 `JwtUtils`（jjwt 0.12.6 API，HS512，secret 32 字节兜底，TTL 7 天）+ `IpUtils`（X-Forwarded-For / X-Real-IP 兼容）+ `AuthInterceptor`（拦截 `/api/admin/**`，解析 Bearer token 并把 adminId 写入 request attribute）；`WebConfig` 注册拦截器；`application.yml` 已含 `jwt.secret/expire/header/prefix` 全套配置；`AdminServiceImpl` 用 Hutool `BCrypt.checkpw` 校验 + 更新 `last_login_time/last_login_ip`；账号不存在 / 密码错 / 账号禁用分别抛 `40001 / 40301`。
+  - **前端**：`stores/admin.ts` 升级为 Pinia setup store（token + admin + expiresIn 三态，全部 localStorage 持久化，提供 `setSession / clear / isAuthenticated`）；新增 `api/auth.ts`（`login / logout`）；`utils/request.ts` 拦截器升级为「HTTP 401 或 body.code === 401」双通道触发清 token + 跳 `/admin/login?redirect=...`（只在 `/admin/*` 路由下跳）；`router/index.ts` 新增 `/admin/login`（公开）+ `/admin/dashboard`（requiresAuth）+ `/admin/:pathMatch(.*)*` 兜底跳转 dashboard + `beforeEach` 守卫（未登录跳登录、已登录访问登录页跳 dashboard）；新增 `views/admin/AdminLoginView.vue`（深色登录卡 + 表单 + 错误提示 + loading）+ `views/admin/AdminDashboardView.vue`（顶部用户条 + 退出按钮 + 三个状态卡）。
+  - **联调**：`mvn package` 通过 + `npm run build` 189 modules 通过；启动后端实测 `POST /api/auth/login {admin/admin123}` 返 `200` + token + admin(id=1/username=admin/nickname=袁正宇) + expiresIn=604800；错误密码返 `{code:40001, message:"用户名或密码错误"}`；`/api/admin/projects/1` 无 token / 错 token 均被拦截器返 `{code:401, message:"未登录"/"Token 无效或已过期"}`；`POST /api/auth/logout` 返 200。
+- ✅ Task-B007 博客模块（M4）：
+  - **前端**：ArticlesView（搜索 + 分类 chips + 标签 chips + 分页器）+ ArticleDetailView（深色头部 + 元信息 + 两栏布局正文/TOC + AI 摘要 + 阅读进度条 + 返回链接）；新增 `ArticleTOC.vue`（H2/H3 目录 + IntersectionObserver 滚动联动高亮 + 点击平滑滚动）；`MarkdownViewer.vue` 升级（手动遍历 tokens 收集 headings + 同名去重 id + 链接 `_blank` + 字面量 `\n` 兼容 normalize）。
+  - **后端**：Article 模块已就位（Controller / Service+Impl / Mapper / Entity / DTO / VO），`GET /api/articles` 支持 category/tag/keyword/current/size，`GET /api/articles/{idOrSlug}` 支持 id 与 slug 双路由 + Redis `article:view:{id}` INCR 浏览量 + tags 反序列化。
+  - **联调**：关闭 mock（`VITE_USE_MOCK=false`）走 Vite proxy → 8080；接口实测列表/详情/slug/category 筛选均 200；详情接口 viewCount 210 → 211 → 212 自动 +1；`npm run build` 183 modules 通过。
+  - **Bug 修复**：DB 存 `\n` 字面量导致 `## H2` 解析异常 / `defineExpose` 跨组件传 ref 不可靠 / `md.parse()` 不触发 renderer.rules —— 详见 `PROBLEM_RESOLUTION.md`。
+- ✅ Task-B006 项目展示页（首个前后端打通模块）：
+  - **后端**：新增 Project Entity / ProjectMapper / ProjectService(+Impl) / ProjectController + ProjectQuery DTO + ProjectListVO / ProjectDetailVO；`GET /api/projects` 支持 `category` / `highlight` / `current` / `size` 查询，`status=1` 过滤，按 `highlight DESC, sort DESC, create_time DESC` 排序；`GET /api/projects/{id}` 返回详情，`techStack` / `gallery` / `links` 三个 JSON 字段在 Service 层反序列化。
+  - **后端配置**：`application.yml` 增加 `spring.sql.init.mode=always` + `schema-locations=classpath:/db/init.sql`，启动期自动建表 + 灌种子（修复了原 db 文件存在但表缺失的遗留问题）。
+  - **前端**：`ProjectsView`（分类筛选 chips + 卡片网格 + 分页器，`useProjectsData` composable 监听 category/current 自动重拉）、`ProjectDetailView`（深色头图 + 分类 / 推荐标签 + 三段式技术栈可视化 + MarkdownViewer 复用 + Gallery + 链接区），Vue Router 注册 `/projects` 与 `/projects/:id`。
+  - **联调**：关闭 mock（`VITE_USE_MOCK=false`），走 Vite proxy → 后端 8080，`/api/projects?category=AI` 返回 2 条，`size=1&current=2` 分页正常，`/api/projects/1` 详情含 description / gallery / links / techStack。`npm run build` 175 modules 全通过。
+- ✅ Task-B005 个人介绍页：`/about` 路由 + AboutView（Hero 头像 + 关注方向标签 + 三段技能栈 + Markdown 长文） + 通用 MarkdownViewer 组件（markdown-it + front-matter + 自动标题锚点 + 外链 `_blank`）。后端补齐 Profile 模块（Entity / Mapper / Service / Controller），`GET /api/profile` 返回 `ProfileVO`（stack/focus 字段已反序列化为 `List<String>`）。前后端均编译通过。
+- ✅ Task-B004 首页：HomeView + Hero / SkillCloud / ProjectCard / ArticleCard / SectionHeader 业务组件，`useHomeData` 并行拉数据，Vue Router 已注册 `/` → HomeView，npm build 通过（169 modules）。当前依赖 `VITE_USE_MOCK=true` 的本地 mock 联调。
+- ✅ Task-A002 初始化后端工程：JDK 17 / Maven 3.9.15 / Spring Boot 3.3.5 / MyBatis Plus 3.5.7 / jjwt 0.12.6 / springdoc 2.6.0 / Hutool 5.8.27，分层包结构 + Result 统一响应 + 全局异常拦截器 + MyBatis Plus 分页插件 + CORS + Swagger，`mvn package` 通过，`GET /api/test/hello` 返 200，`/swagger-ui.html` 可达。
+- ✅ Task-A003 数据库初始化：`backend/src/main/resources/db/init.sql`，SQLite 方言 6 张表（profile / project / article / message / admin / ai_chat_log），含 admin（admin123 BCrypt 已校验）、profile 1 行、project 3 行（AI/MiniProgram/AI）、article 3 行（已发布）。SQLite 文件库 `.data/sqlite/tech_community.db` 随后端首次启动自动创建并执行 init.sql。
+  - ⚠️ Task-C009 已把 init.sql 从「DROP + CREATE」改为全幂等写法（`CREATE TABLE IF NOT EXISTS` + `INSERT OR IGNORE`），原因见下方「修复【严重 · 数据丢失】」。
+- ✅ 切换 MySQL → SQLite：pom.xml 替换 `mysql-connector-j` → `sqlite-jdbc` + `mybatis-plus-jsqlparser`；application.yml 数据源改为 `jdbc:sqlite:${user.dir}/../.data/sqlite/tech_community.db?foreign_keys=on&journal_mode=WAL`；MybatisPlusConfig 分页方言改为 `DbType.SQLITE`；docker-compose.yml 移除 mysql 服务，仅保留 redis。

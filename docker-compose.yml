@@ -1,0 +1,29 @@
+# ============================================================
+# AI-Tech-Community · 本地基础设施（Redis）
+# 启动：docker compose up -d
+# 关闭：docker compose down
+# 数据持久化：./.data/redis
+#
+# 说明：从 MySQL 迁移到 SQLite 后，本 compose 仅保留 Redis。
+#       SQLite 是单文件库，无需容器，库文件位于 backend/data/tech_community.db。
+# ============================================================
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: tc-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ""
+    ports:
+      - "6379:6379"
+    volumes:
+      - ./.data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10

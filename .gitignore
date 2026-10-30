@@ -1,0 +1,38 @@
+# Node
+node_modules/
+frontend/dist/
+frontend/.env.local
+
+# Java
+backend/target/
+backend/.idea/
+backend/.vscode/
+backend/*.iml
+backend/.env
+
+# 日志
+*.log
+
+# 系统
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.idea/
+.vscode/
+
+# Docker 数据持久化（容器数据目录）
+.data/
+
+# 本地 Maven 仓库
+.m2/
+
+# 安装包 / 安装器
+installers/
+*.exe
+*.msi
+
+# Sandbox 调试日志
+data/mysql-data/
+mysql-data/

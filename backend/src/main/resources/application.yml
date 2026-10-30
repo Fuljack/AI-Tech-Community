@@ -1,0 +1,94 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: tech-community-backend
+
+  # 数据源（SQLite · 本地文件库）
+  datasource:
+    driver-class-name: org.sqlite.JDBC
+    # 绝对路径，避免与启动时的 cwd 不一致
+    url: jdbc:sqlite:${user.dir}/../.data/sqlite/tech_community.db?foreign_keys=on&journal_mode=WAL
+    username:
+    password:
+    hikari:
+      # SQLite 单写多读场景下限制连接数
+      maximum-pool-size: 1
+      minimum-idle: 1
+      connection-test-query: SELECT 1
+
+  # SQL 初始化（Task-B006 起启用：启动期自动执行 db/init.sql 建表 + 灌种子）
+  # init.sql 内含 DROP IF EXISTS + INSERT，每次启动幂等
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:/db/init.sql
+      encoding: UTF-8
+      continue-on-error: false
+
+  # Redis
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password:
+      database: 0
+      timeout: 3s
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+
+  # Jackson
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+    default-property-inclusion: non_null
+
+  # springdoc
+  springdoc:
+    api-docs:
+      path: /v3/api-docs
+    swagger-ui:
+      path: /swagger-ui.html
+      operations-sorter: method
+
+# MyBatis Plus
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.example.techcommunity.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# JWT
+jwt:
+  secret: ${JWT_SECRET:tech-community-jwt-secret-please-change-in-production-256bits-min}
+  expire: 7   # 天
+  header: Authorization
+  prefix: "Bearer "
+
+# 日志
+logging:
+  level:
+    root: INFO
+    com.example.techcommunity: DEBUG
+    com.baomidou.mybatisplus: WARN
+
+# LLM（占位，P2 阶段 Task-D015 完善）
+llm:
+  enabled: false
+  api-key: ${LLM_API_KEY:}
+  base-url: https://api.deepseek.com
+  model: deepseek-chat
+  timeout: 60

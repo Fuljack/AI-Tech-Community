@@ -1,0 +1,753 @@
+# Problem Resolution
+
+> 项目问题解决知识库。记录开发过程中遇到的 Bug、异常、配置错误、架构问题、数据问题，以及最终解决方案。
+
+---
+
+## 目录
+
+<!-- 每新增一条问题记录，在此处追加一条链接，方便检索 -->
+
+- [示例：好友列表查询失败](#示例好友列表查询失败)
+- [博客详情页 Markdown 标题全部解析进 `<h1>`](#博客详情页-markdown-标题全部解析进-h1)
+- [`defineExpose` 在异步挂载场景下父组件拿不到 ref](#defineexpose-在异步挂载场景下父组件拿不到-ref)
+- [SQLite 字段类型映射与 Spring Boot 配置不一致](#sqlite-字段类型映射与-spring-boot-配置不一致)
+- [登录接口路径重复 api 前缀导致 404](#登录接口路径重复-api-前缀导致-404)
+- [后端业务码约定与 axios reject 机制冲突](#后端业务码约定与-axios-reject-机制冲突)
+- [后端重启会清空管理端写入的所有数据](#后端重启会清空管理端写入的所有数据)
+- [管理端创建记录缺必填字段时返回 500](#管理端创建记录缺必填字段时返回-500)
+- [`@media print` 写在 scoped 样式里导致打印兜底失效](#media-print-写在-scoped-样式里导致打印兜底失效)
+- [接口文档写了但后端没实现的接口没有标注](#接口文档写了但后端没实现的接口没有标注)
+
+---
+
+## 使用说明
+
+每条记录包含：
+
+1. **问题描述** — 出现了什么问题
+2. **错误表现** — 报错信息、异常现象、影响范围
+3. **问题原因** — 根本原因分析
+4. **解决方案** — 修改了什么、如何修复
+5. **涉及模块** — 关联的模块
+6. **最终结果** — 是否解决
+7. **经验总结** — 如何避免再次出现
+
+**记录原则：**
+
+- ✅ 已解决的、有复用价值的、影响项目结构的问题
+- ❌ 普通代码修改、简单新增功能、一次性调试过程
+
+---
+
+## 示例：好友列表查询失败
+
+### 问题描述
+
+好友列表页面无法正常加载好友数据。
+
+### 错误表现
+
+- 调用 `friend-list` 云函数后返回空数据
+- 前端控制台无报错，但列表为空
+- 仅影响好友模块，业务其他功能正常
+
+### 问题原因
+
+前端传递 `userId`，后端仍然使用 `openid` 查询，导致用户身份标识不一致，查询不到对应的关联记录。
+
+### 解决方案
+
+统一用户身份体系，业务层全部使用 `userId`。
+
+修改内容：
+
+- `friend-list` 云函数：使用 `userId` 作为查询条件
+- `friend-request` 云函数：使用 `userId` 建立关联
+- 好友数据结构：移除冗余的 `openid` 字段
+
+### 涉及模块
+
+- 用户模块
+- 好友模块
+
+### 最终结果
+
+好友列表正常返回，问题解决。
+
+### 经验总结
+
+项目中用户唯一标识必须统一，避免多个身份字段（`userId` / `openid` / `unionid` 等）同时作为业务关联，否则极易产生跨模块数据不一致问题。
+
+---
+
+<!-- 在此处追加新的问题记录 -->
+
+## 博客详情页 Markdown 标题全部解析进 `<h1>`
+
+### 问题描述
+
+打开任意文章详情页（`/blog/<idOrSlug>`），正文里所有 `## H2`、`### H3` 标题都被当成普通文本塞进第一个 `<h1>` 段落，整篇文章只有一个 H1，三段内容连成一片。
+
+### 错误表现
+
+- DOM 查询 `document.querySelectorAll('.markdown-body h2').length === 0`
+- TOC 渲染结果为空（因为没有 H2 可收集）
+- 视觉上"H2 文字和正文连在一起、没有段落分隔"
+
+### 问题原因
+
+**两层叠加**：
+
+1. **数据层**：[backend/src/main/resources/db/init.sql](file:///d:/项目/AI-Tech-Community/backend/src/main/resources/db/init.sql) 中 article.content 字段在 SQL 字面量里写的是 `\\n`（双反斜杠 + n），SQLite 实际存的是字面量 `\n` 两个字符，而不是真换行符（CHAR(10)）。前端拿到的是 `"# 标题\\n## 子标题"` 而不是 `"# 标题\n## 子标题"`，markdown-it 自然把第二行当成 H1 的延续。
+2. **解析层**：`md.parse()` 只走 lexer、不调用 `renderer.rules.heading_open`，所以即使我们在 rule 里挂 `__toc` 元信息收集 tags，parse 阶段也不会被触发，必须手动遍历 tokens 找 `heading_open` token + 紧随其后的 inline token。
+
+### 解决方案
+
+**前端修复**（不修改后端、避免改 DB seed 数据带来的回归）：
+
+- [MarkdownViewer.vue](file:///d:/项目/AI-Tech-Community/frontend/src/components/business/MarkdownViewer.vue) 新增 `normalize(s)` 函数：
+  ```ts
+  function normalize(s: string): string {
+    return s.replace(/\\r\\n|\\n|\\r/g, (m) =>
+      m === '\\r\\n' ? '\r\n' : m === '\\n' ? '\n' : '\r',
+    )
+  }
+  ```
+  在 `content` computed 和 `parseHeadings` 入口处都先 `normalize()`。
+- `parseHeadings` 不再依赖 `__toc` 元信息，改为手动遍历 tokens 取 `heading_open` 后下一个 inline token 的 `.content`。
+
+### 涉及模块
+
+- 博客模块（前端 Markdown 渲染）
+
+### 最终结果
+
+`document.querySelectorAll('.markdown-body h2').length === 3` 验证通过；TOC 三个链接都能跳到对应锚点。
+
+### 经验总结
+
+- **DB 存 Markdown 用真实换行**：SQLite 没有原生 `\n` 转义，写脚本时用多行字符串字面量（或 `replace(content, '\\n', char(10))`）。
+- **markdown-it 的 `parse` ≠ `render`**：`md.parse()` 只产出 token 流、不触发任何 renderer.rules，需要提前收集元信息必须手动遍历 tokens；只有 `md.render()` 才会跑渲染规则。
+- **兼容策略**：当无法改上游数据时，在渲染前做 `normalize` 兜底比要求上游清洗更稳健，但要在文档里明确"这是兜底，长期应改上游"。
+
+---
+
+## `defineExpose` 在异步挂载场景下父组件拿不到 ref
+
+### 问题描述
+
+详情页 ArticleDetailView 用 `ref="markdownRef"` + watch `markdownRef.value?.headings` 想拿 MarkdownViewer 暴露的 headings 列表，TOC 始终不渲染（aside 数量为 0），但 devtools 里 h2 id 都正确生成了。
+
+### 错误表现
+
+- `console.log(markdownRef.value?.headings)` 输出 `undefined`
+- 父组件 headings ref 一直是空数组
+- `Cannot read properties of null (reading 'emitsOptions')` 异常（Vue 3 在异步 v-if 切换时容易出现）
+
+### 问题原因
+
+- `markdownRef` 是组件实例 proxy，**`markdownRef.value.headings` 才是真正的 ref**，需要 `.value` 再 `.value` 才能拿到数组；单纯写 `markdownRef.value?.headings` 拿到的是 ref 对象本身，不是数组。
+- 即使加 `.value`，watch 的 `immediate: true` 在 MarkdownViewer setup 阶段触发时，`headings.value` 已经是空数组（parseHeadings 还没跑完），后续 watch 不会自动重新触发（因为 source 没变）。
+- 跨组件传 ref 容易踩坑，**emit 事件流**才是 Vue 3 推荐做法。
+
+### 解决方案
+
+将 `defineExpose({ headings })` 改为：
+
+```ts
+// MarkdownViewer.vue
+const emit = defineEmits<{
+  (e: 'update:headings', value: TocItem[]): void
+}>()
+
+watch(
+  () => props.source,
+  (raw) => {
+    const items = parseHeadings(raw ?? '')
+    headings.value = items
+    emit('update:headings', items)
+  },
+  { immediate: true },
+)
+```
+
+父组件：
+
+```vue
+<MarkdownViewer
+  v-if="article.content"
+  :source="article.content"
+  @update:headings="onHeadingsUpdate"
+/>
+```
+
+### 涉及模块
+
+- 博客模块（ArticleDetailView ↔ MarkdownViewer 通信）
+
+### 最终结果
+
+TOC 3 个链接正常渲染；滚动联动高亮正常；点击跳转正常。
+
+### 经验总结
+
+- **跨组件传派生数据流用 emit，不要用 defineExpose 暴露 ref**：ref 的 `.value` 嵌套 + 异步挂载时机容易踩坑，事件流简单直观。
+- **watch + immediate**：在异步 setup 场景下，源为空时 immediate 会用空值触发一次，源就绪后 props 变化必须能被监听到。如果 watch 的源是 props，更稳的做法是 watch effect 内部明确 `parseHeadings(props.source)` 而不是依赖外部变量。
+
+---
+
+## SQLite 字段类型映射与 Spring Boot 配置不一致
+
+### 问题描述
+
+最初数据库选型 MySQL，Task-A003 切换到 SQLite 后，pom.xml + application.yml + MybatisPlusConfig 都改了，但 init.sql 里的字段类型仍按 MySQL 习惯（`BIGINT`、`DATETIME`、`ON UPDATE CURRENT_TIMESTAMP`）写，导致 SQLite 启动时报"near \"BIGINT\": syntax error"。
+
+### 错误表现
+
+- 后端启动失败：`org.sqlite.SQLiteException: near "BIGINT": syntax error`
+- 表未创建，`GET /api/articles` 返 500
+
+### 问题原因
+
+SQLite 方言字段类型只有 `INTEGER / TEXT / REAL / BLOB` 四种，不支持 `BIGINT`、不支持原生 JSON、不支持 `ON UPDATE CURRENT_TIMESTAMP`（时间字段更新由应用层维护）。
+
+### 解决方案
+
+重写 [init.sql](file:///d:/项目/AI-Tech-Community/backend/src/main/resources/db/init.sql) 为 SQLite 方言：
+
+| MySQL 写法 | SQLite 改写 |
+| --- | --- |
+| `BIGINT PRIMARY KEY AUTO_INCREMENT` | `INTEGER PRIMARY KEY AUTOINCREMENT` |
+| `DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP` | `TEXT DEFAULT (datetime('now','localtime'))`，`update_time` 由 MyBatis Plus `@TableField(fill = FieldFill.INSERT_UPDATE)` 在应用层维护 |
+| `JSON NOT NULL` | `TEXT NOT NULL DEFAULT '{}'` / `'[]'`，Service 层 `objectMapper.readValue()` |
+| `COMMENT 'xxx'` | 不支持，写 SQL 注释 |
+| `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4` | 整段删除 |
+
+`application.yml`：
+
+```yaml
+spring:
+  datasource:
+    driver-class-name: org.sqlite.JDBC
+    url: jdbc:sqlite:${user.dir}/../.data/sqlite/tech_community.db?foreign_keys=on&journal_mode=WAL
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:/db/init.sql
+mybatis-plus:
+  global-config:
+    db-config:
+      id-type: auto
+```
+
+`MybatisPlusConfig` 分页方言改 `DbType.SQLITE`。
+
+### 涉及模块
+
+- 后端基础设施（数据源 + ORM + 初始化脚本）
+
+### 最终结果
+
+后端启动期自动建表 + 灌种子，`GET /api/articles` 返 200 + 3 条种子文章。
+
+### 经验总结
+
+- **方言差异要在 init.sql 里就消灭**：跨方言迁移时不要"先跑通再说"，否则数据层坏味道会一路传染到 Service 层（JSON 字段序列化、`ON UPDATE` 自动维护等）。
+- **`spring.sql.init.mode=always`**：开发期方便调试（每次启动幂等重建 + 重灌种子），生产期改 `embedded` 或关闭。
+- **JSON 字段统一约定**：存 JSON 时 Service 层一定要做 `readValue`/`writeValueAsString`，VO 层暴露 `List<String>` / `Map<String,String>` 给前端，避免把 SQLite TEXT 字段直接吐给 axios。
+
+---
+
+## 登录接口路径重复 api 前缀导致 404
+
+### 问题描述
+
+Task-B008 管理端登录页面提交表单后白屏崩溃，控制台报 `Cannot read properties of null (reading 'token')`，完全无法登录。
+
+### 错误表现
+
+- 浏览器控制台：`Uncaught (in promise) TypeError: Cannot read properties of null (reading 'token')`
+- 页面无任何错误提示，直接白屏
+- 后端日志出现：`NoResourceFoundException: No static resource api/api/auth/login.`
+- 该问题从 Task-B008 交付时一直存在，直到 Task-C012 手测才暴露
+
+### 问题原因
+
+**两层叠加**：
+
+1. **路径重复**：axios 实例的 `baseURL` 已配置为 `/api`（见 `utils/request.ts`），但 `api/auth.ts` 里请求路径又写了 `/api/auth/login`，最终实际请求地址变成 `/api/api/auth/login` → 404。
+
+   ```ts
+   // utils/request.ts
+   baseURL: import.meta.env.VITE_API_BASE_URL || '/api'
+
+   // api/auth.ts —— 错误
+   request.post('/api/auth/login', payload)   // → /api/api/auth/login
+   ```
+
+   项目其余 api 文件（`profile.ts` / `project.ts` / `article.ts` / 新增的 `admin.ts`）都遵循"路径不带 `/api` 前缀"的约定，**只有 `auth.ts` 漏改**。
+
+2. **404 被兜底异常处理器吞掉**：后端 `GlobalExceptionHandler` 的兜底 `handleException` 把 `NoResourceFoundException` 也接住了，返回 `Result.fail(500, "服务器内部错误: ...")`，但 **HTTP 状态码仍是 200**。axios 只根据 HTTP 状态码决定 reject / resolve，于是 404 被当成"成功"返回，`res.data` 为 `null`。
+
+3. **前端无防御**：`AdminLoginView.vue` 里直接 `adminStore.setSession({ token: res.data.token, ... })`，`res.data` 为 null 就必然抛 NPE。
+
+### 解决方案
+
+**1. 修正路径**（`frontend/src/api/auth.ts`）：
+
+```ts
+// 错误
+request.post('/api/auth/login', payload)
+// 正确
+request.post('/auth/login', payload)
+```
+
+同时修正 `logout()`：`'/api/auth/logout'` → `'/auth/logout'`。
+
+**2. 加业务码防御**，不让失败响应流到调用方：
+
+```ts
+export async function login(payload: LoginPayload) {
+  const res = await request.post<ApiResult<LoginResult>, ApiResult<LoginResult>>(
+    '/auth/login',
+    payload,
+  )
+  // 后端统一用 HTTP 200 + 业务码返回失败（如 40001 用户名或密码错误），
+  // 这里转成 reject，避免调用方直接读到 null。
+  if (res?.code !== 200 || !res?.data?.token) {
+    throw new Error(res?.message || '登录失败')
+  }
+  return res
+}
+```
+
+**3. 全量排查同类路径**：`Grep` 所有 `request.get/post/put/delete` 调用，确认只有 `auth.ts` 一处遗漏，其余 16 处均正确。
+
+### 涉及模块
+
+- 管理端认证模块（前端 API 层 + 登录页）
+- 后端全局异常处理（兜底 handler 吞掉 404）
+
+### 最终结果
+
+`npm run build` 通过（200 modules）；经 Vite proxy `POST /api/auth/login` 返回 200 + token + admin 信息；登录页正常跳转 dashboard；错误密码显示后端返回的「用户名或密码错误」文案。
+
+### 经验总结
+
+- **baseURL 与请求路径的边界要统一约定**：项目内所有 api 文件的路径一律**不带** `/api` 前缀，由 `baseURL` 统一承担。新建 api 文件时照抄现有文件的写法，不要凭直觉写全路径。
+- **`/api` 前缀重复是本项目已发生两次的坑**（本次 + 上次 `baseURL` 调整），建议在 code review 时把「路径是否与 baseURL 重复」列为固定检查项。
+- **404 必须走真正的错误状态码**：后端 `GlobalExceptionHandler` 兜底 handler 不应吞掉 `NoResourceFoundException` 这类"路由不存在"错误，否则前端完全无法感知失败。已记录为待改进项（当前用前端防御兜住，未改全局策略以免牵连前台所有页面）。
+- **前端对 `res.data` 的访问必须有前置判空**：后端 `Result.fail()` 的 `data` 恒为 null，任何一处 `res.data.xxx` 都是潜在 NPE。
+
+---
+
+## 后端业务码约定与 axios reject 机制冲突
+
+### 问题描述
+
+后端统一用「HTTP 200 + 业务码（`code` 字段）」表达成功与失败（`Result<T>` 结构），但前端 axios 拦截器只按 HTTP 状态码判断成功 / 失败。这导致所有业务失败（404 资源不存在、400 slug 重复、401 未登录、500 异常）在前端都表现为"请求成功"，调用方拿到 `data: null` 后要么读到 null 属性崩溃，要么把 null 当正常数据渲染。
+
+### 错误表现
+
+- 本次登录崩溃：`Cannot read properties of null (reading 'token')`（根因见上一条）
+- Task-C012 编辑器里，若保存时后端返回 `400 slug 已存在`，前端会静默"成功"，`res.data` 为 null，用户看不到任何提示，但数据没保存
+- `DELETE` 失败时同理，页面以为删掉了，刷新后数据还在
+
+### 问题原因
+
+**两套语义没对齐**：
+
+| 层 | 失败判定依据 | 实现 |
+| --- | --- | --- |
+| 后端 | HTTP 状态码 **恒为 200**，靠 body 里的 `code` 区分 | `GlobalExceptionHandler` 全部 handler 都返回 `Result.fail(...)`，未设 `ResponseEntity` 状态码 |
+| 前端 | 只看 HTTP 状态码，2xx 一律 resolve | `utils/request.ts` 的 response 拦截器直接 `return response.data` |
+
+前端拦截器里虽然额外处理了 `body?.code === 401`（用于跳登录），但**只针对 401 一种业务码**，其他业务码（400 / 404 / 500）全部被当作成功。
+
+### 解决方案
+
+**本次采取局部防御**（不动全局策略，避免牵连前台所有页面）：
+
+在 `frontend/src/api/admin.ts` 中引入统一的解包函数，所有管理端请求都经过它：
+
+```ts
+/**
+ * 后端统一用 HTTP 200 + 业务码返回失败（如 404 项目不存在、400 slug 已存在），
+ * 这里统一转成 reject，避免调用方拿到 null 后崩掉。
+ */
+async function unwrap<T>(p: Promise<ApiResult<T>>): Promise<ApiResult<T>> {
+  const res = await p
+  if (res?.code !== 200) {
+    throw new Error(res?.message || '请求失败')
+  }
+  return res
+}
+
+export const createAdminArticle = (payload: ArticleSavePayload) =>
+  unwrap(request.post<unknown, ApiResult<{ id: number }>>('/admin/articles', payload))
+```
+
+`api/auth.ts` 的 `login()` 同理内联了同样的判断。
+
+调用方（编辑器页面）的 `try/catch` 原本就写好了，只是之前 catch 永远收不到异常，现在能正常显示后端返回的中文错误信息。
+
+**遗留待改进**（未做，影响面较大，需要单独排期）：
+- 后端 `GlobalExceptionHandler` 改为用 `ResponseEntity` 设置真实 HTTP 状态码（如 400 → HTTP 400），让 axios 原生 reject 机制生效
+- 或前端在 `utils/request.ts` 拦截器里统一判断 `code !== 200` 并 reject，一次性解决所有 api 文件
+
+### 涉及模块
+
+- 后端全局异常处理（`common/GlobalExceptionHandler.java`）
+- 前端 axios 封装（`utils/request.ts`）
+- 前端所有 api 层文件
+
+### 最终结果
+
+管理端（auth + admin）全部接口的业务失败能正确 reject，编辑器能显示「slug 已存在」「项目不存在」等中文错误提示。前台三个 api 文件（profile / project / article）当前没有会读到 null 的失败分支，暂不受影响。
+
+### 经验总结
+
+- **HTTP 状态码与业务码要二选一作为主判据**，不能指望前端同时正确处理两套。后端既然已经定义了完整的 `code` 体系（`40001` / `40101` / `40401` 等，见 API_DOCUMENT.md § 八），前端就应该统一以 `code` 为准。
+- **新增 api 文件时统一走 `unwrap()`**，不要直接裸调 `request.get/post`，否则又会漏掉业务码判断。
+- **改全局策略前先评估影响面**：axios 拦截器的行为一变，前台所有页面（首页 / 关于 / 项目 / 博客）的错误处理路径都会改变，需要配合回归测试。本次选择局部防御是权衡后的稳妥做法，但要在代码里留注释说明是临时方案。
+- **写接口要特别小心**：读接口拿到 null 顶多渲染空白，写接口拿到 null 会让用户以为"保存成功"却什么都没存，属于静默数据丢失。
+
+---
+
+## 后端重启会清空管理端写入的所有数据
+
+### 问题描述
+
+Task-C009 联调时发现：在管理端新建一篇文章，重启后端，文章不见了（管理端列表回到只有 3 条种子数据）。项目同理。
+
+### 错误表现
+
+- 管理端新建文章 id=10 → 重启后端 → `GET /api/admin/articles` 只剩 3 条种子，id=10 消失
+- 静默丢失，**没有任何报错**，用户以为保存成功了
+- 该问题自 Task-A003 引入 init.sql 起就一直存在，直到 Task-C009 才被发现
+
+### 问题原因
+
+**两处配置叠加**：
+
+1. `init.sql` 用的是「先删后建」：
+
+   ```sql
+   DROP TABLE IF EXISTS profile;
+   CREATE TABLE profile ( ... );
+   ```
+
+2. `application.yml` 让它**每次启动都跑一遍**：
+
+   ```yaml
+   spring:
+     sql:
+       init:
+         mode: always
+         schema-locations: classpath:/db/init.sql
+   ```
+
+   `mode=always` 的本意是「首次启动自动建表灌种子」，但配合 `DROP TABLE` 就变成了「每次启动都清库重灌」。
+
+   更隐蔽的是 `application.yml` 的路径写的是 `${user.dir}/../.data/sqlite/...`（`user.dir` = 后端工作目录），而 `README` 里写的是 `backend/data/...` —— 文档和实际路径对不上，导致第一反应会去错误的路径找数据库。
+
+### 解决方案
+
+**1. init.sql 全面改幂等写法**（关键改动，禁止再用 DROP）：
+
+| 原来 | 改成 |
+| --- | --- |
+| `DROP TABLE IF EXISTS xxx;` | 删除（改成 `CREATE TABLE IF NOT EXISTS`） |
+| `CREATE TABLE xxx (...)` | `CREATE TABLE IF NOT EXISTS xxx (...)` |
+| `CREATE INDEX xxx ON ...` | `CREATE INDEX IF NOT EXISTS xxx ON ...` |
+| `INSERT INTO xxx (...)` | `INSERT OR IGNORE INTO xxx (...)` |
+
+`INSERT OR IGNORE` 依赖唯一约束才能真正去重，所以给没有唯一索引的表补了：
+
+- `uk_profile_name ON profile(name)`
+- `uk_project_title ON project(title)`
+- `uk_article_slug` / `uk_admin_username`（原本就有）
+
+**2. 新增 `config/SchemaMigration.java` 做增量加列**：
+
+因为 `CREATE TABLE IF NOT EXISTS` **不会给已存在的旧表补上新列**，而这个项目不可能要求每个开发者删库重建。新增列的流程变成：
+
+```java
+private static final List<String[]> MIGRATIONS = List.of(
+        new String[]{"profile", "education", "TEXT NOT NULL DEFAULT '[]'"},
+        new String[]{"profile", "experience", "TEXT NOT NULL DEFAULT '[]'"}
+);
+
+@Override
+public void run(ApplicationArguments args) {
+    for (String[] m : MIGRATIONS) {
+        if (columnExists(m[0], m[1])) continue;
+        jdbcTemplate.execute("ALTER TABLE " + m[0] + " ADD COLUMN " + m[1] + " " + m[2]);
+    }
+}
+
+private boolean columnExists(String table, String column) {
+    // 用 pragma_table_info 表值函数，精确取出列名
+    // （直接 PRAGMA table_info(...) 会返回 6 列，SingleColumnRowMapper 报列数不匹配）
+    List<String> columns = jdbcTemplate.queryForList(
+            "SELECT name FROM pragma_table_info(?)", String.class, table);
+    return columns.contains(column);
+}
+```
+
+> 踩坑：最初写成 `PRAGMA table_info(profile)` + `queryForList(sql, String.class)`，启动直接抛 `IncorrectResultSetColumnCountException: expected 1, actual 6` —— PRAGMA 返回的是完整行（cid / name / type / notnull / dflt_value / pk），必须用 `SELECT name FROM pragma_table_info(?)` 只取一列。
+
+### 涉及模块
+
+- 后端基础设施（init.sql / SchemaMigration / application.yml）
+- 管理端 CRUD（文章 / 项目）
+
+### 最终结果
+
+- 实测：新建文章 id=10 + 项目 id=10 → 重启后端 → **两者完整保留**（articles=4 / projects=4），种子数据未被重复灌入
+- 新增的 `education` / `experience` 列在旧库上通过 ALTER TABLE 自动补上，无需删库
+- `mvn package` + `npm run build` 均通过
+
+### 经验总结
+
+- **`spring.sql.init.mode=always` + `DROP TABLE` 是组合炸弹**：任何「每次启动都执行」的脚本都不能含破坏性 DDL。要么脚本幂等，要么把 mode 改成 `embedded`（仅嵌入式库首次执行）。
+- **种子数据用 `INSERT OR IGNORE` 而非 `INSERT`**，配合唯一索引，才能做到「有就跳过、没有才插入」。
+- **加了列不能只改建表语句**：`IF NOT EXISTS` 天然不处理加列，必须配一个轻量 migration 组件（本项目用 `ApplicationRunner` + `ALTER TABLE`），否则老库永远拿不到新列。
+- **改 schema 时三处要同步**：init.sql 的 CREATE TABLE、`DATABASE_DESIGN.md` 的建表 SQL、`SchemaMigration.MIGRATIONS`。漏任何一处都会导致「新建库能跑、老库报错」。
+
+---
+
+## 管理端创建记录缺必填字段时返回 500
+
+### 问题描述
+
+用 curl / PowerShell 直接调管理端创建接口（不带 category 字段），后端返回 500「服务器内部错误」，而不是应有的 400 参数校验失败。
+
+### 错误表现
+
+```
+{"code":500,"message":"服务器内部错误: ### Error updating database.
+  Cause: org.sqlite.SQLiteException: [SQLITE_CONSTRAINT_NOTNULL]
+  A NOT NULL constraint failed (NOT NULL constraint failed: article.category)","data":null}
+```
+
+同类问题：`project.category`、`project.description` 也一样。
+
+### 问题原因
+
+**DB 约束和 DTO 校验对不上**：
+
+```sql
+category   TEXT    NOT NULL,   -- DB 要求非空
+```
+
+```java
+private String category;       // DTO 没加 @NotBlank，直接放行 null
+```
+
+`@Valid` 是有的（`AdminArticleController.create` 上有 `@Valid @RequestBody`），但 DTO 字段没加 `@NotBlank`，校验器无从拦。Service 层 `applyDto` 直接 `entity.setCategory(dto.getCategory())` 传 null，MyBatis 生成的 INSERT 不含该列 → SQLite 用列默认值 → 但列是 NOT NULL 且没默认值 → 抛约束异常 → 被全局异常处理器兜住变成 500。
+
+**为什么一直没被发现**：前端编辑器 `AdminArticleEditorView.buildPayload()` 里 `category: form.category || undefined`，而表单 `category` 默认值是 `'Frontend'`，**永远会带上 category**，所以走前端界面永远触发不了。
+
+### 解决方案
+
+**1. 给 DTO 补校验**：
+
+```java
+// ArticleSaveDTO
+@NotBlank(message = "分类不能为空")
+private String category;
+
+// ProjectSaveDTO
+@NotBlank(message = "分类不能为空")
+private String category;
+
+@NotBlank(message = "项目介绍不能为空")
+private String description;
+```
+
+**2. Service 层补 null 兜底**（DB 里是 `NOT NULL DEFAULT 0` 的字段）：
+
+```java
+entity.setReadingTime(dto.getReadingTime() == null ? 0 : dto.getReadingTime());
+```
+
+### 涉及模块
+
+- 管理端文章 / 项目 CRUD（DTO 校验 + Service 层）
+
+### 最终结果
+
+| 请求 | 修复前 | 修复后 |
+| --- | --- | --- |
+| 文章缺 category | 500 SQL 异常 | `400 {"message":"category: 分类不能为空"}` |
+| 文章缺 readingTime / tags | 500 SQL 异常 | `200` 正常创建 |
+| 项目缺 category | 500 SQL 异常 | `400 {"message":"category: 分类不能为空"}` |
+| 项目缺 description | 500 SQL 异常 | `400 {"message":"description: 项目介绍不能为空"}` |
+
+### 经验总结
+
+- **DB 的 NOT NULL 是最后一道防线，不是第一道**：DTO 层校验必须和 DB 约束一一对应，否则约束异常会从「参数错误」降级成「服务器故障」。
+- **前端总是带全字段 → 掩盖了后端契约缺失**：用 curl 直接打接口才能测出这类问题。写完 DTO 后要对照 `init.sql` 逐列核一遍 NOT NULL。
+- **500 是"我没料到"的信号**：参数校验类问题应该返回 400 + 可读文案。看到 500 先查是不是某个非空字段没兜底。
+
+---
+
+## `@media print` 写在 scoped 样式里导致打印兜底失效
+
+### 问题描述
+
+简历页的 PDF 导出有 html2pdf.js 和 `window.print()` 两条路。html2pdf.js 在简历页写死了 `@media print` 样式作为兜底，但那段样式当时放在 `<style scoped>` 里，实际完全没生效。
+
+### 错误表现
+
+- 用浏览器「打印 → 另存为 PDF」时，页面把顶部操作条（返回首页 / 导出 PDF 按钮）和页脚也打进去了
+- 简历卡片的圆角、阴影、外边距全都在，白底打印出来很脏
+- `body { background: #fff }` 没生效，深色背景被一起打印
+
+### 问题原因
+
+Vue SFC 的 `<style scoped>` 会给所有选择器加一个属性限定（`[data-v-xxxxxxx]`）：
+
+```css
+/* scoped 编译后实际是 */
+body[data-v-xxxxxxx] { background: #fff; }   /* ← 匹配不到任何元素 */
+@page[data-v-xxxxxxx] { ... }                /* ← @page 根本不支持属性选择器 */
+.resume-sheet[data-v-xxxxxxx] { ... }        /* ← 这个能用 */
+```
+
+而 `@page` 这种**页面级伪类**、以及 `body` 这种**组件外部的元素**，加属性限定后全部失效。
+
+### 解决方案
+
+把打印样式拆成**独立的非 scoped `<style>` 块**（Vue 允许一个 SFC 有多个 style 块）：
+
+```vue
+<style scoped>
+.resume-h3 { ... }
+.resume-item { ... }
+</style>
+
+<!-- 打印兜底样式：不能用 scoped（body / @page 等全局选择器会被加上属性限定而失效） -->
+<style>
+@media print {
+  @page { size: A4; margin: 14mm 12mm; }
+  body { background: #fff; }
+  .resume-sheet { box-shadow: none !important; border: none !important; padding: 0 !important; }
+  .resume-item, .resume-sheet section { break-inside: avoid; page-break-inside: avoid; }
+}
+</style>
+```
+
+### 涉及模块
+
+- 简历页 PDF 导出（`frontend/src/views/ResumeView.vue`）
+
+### 最终结果
+
+浏览器实测打印规则已正确全局生效：遍历 `document.styleSheets` 找到 `@media print` 块，其中 `body` / `@page` / `.resume-sheet` 规则均以全局选择器形式存在（`scoped: false`）。
+
+### 经验总结
+
+- **`<style scoped>` 只适合组件内部元素**：凡是 `body` / `html` / `@page` / `:root` 这类组件外部的选择器，必须放进非 scoped 的 style 块。
+- **Tailwind 的 `print:hidden` 变体可用**：顶部操作条直接加 `print:hidden` 类即可在打印时隐藏，比写一堆自定义打印样式省事。
+- **打印样式要单独验证**：不能只看屏幕效果，要用浏览器的打印预览（Ctrl+P）确认版式。
+
+---
+
+## 接口文档写了但后端没实现的接口没有标注
+
+### 问题描述
+
+Task-C009 做简历页时发现：`API_DOCUMENT.md` 里定义了 `PUT /api/admin/profile`（更新个人信息），但后端根本没实现这个接口，前端也没有个人信息编辑页。文档写得煞有介事，接口清单表里也列着，看起来像是能用的。
+
+同样情况的还有 `POST /api/admin/upload/image`（图片上传）和 `POST /api/admin/auth/password`（改密码）。
+
+### 错误表现
+
+- 接手的人（或未来的自己）照着 API 文档调 `PUT /api/admin/profile` → 404
+- 简历页做完才发现：**教育背景 / 工作经历只能直接改数据库**，没有任何界面入口
+- API 文档第九章「完整接口清单」把未实现的接口和已实现的混在一起，无法区分
+
+### 问题原因
+
+**文档是「设计稿」，代码是「实现」，但两边没有做「已实现 / 未实现」的区分**。
+
+本项目是多文档驱动的开发（PROJECT_DESIGN / FUNCTION_REQUIREMENTS / API_DOCUMENT / DATABASE_DESIGN / CURRENT_STATUS），每份文档都是**按计划写的**，而不是**按实际代码反向校准的**。实现和文档之间缺少一道校验：
+
+- 文档先写好（含全部接口设计）
+- 实现时按 P0 / P1 优先级**只做一部分**
+- 但文档不会因为「这轮没做」而回退标记
+
+结果就是文档永远比代码多，读者无法分辨哪些是真能调的。
+
+### 解决方案
+
+**1. API_DOCUMENT.md 正文标注状态**：
+
+```markdown
+### 1.2 更新个人信息（管理端）· 🚧 未实现
+
+> ⚠️ **本接口目前不存在**（Task-C009 结束时确认）。
+> `ProfileService` 只有 `getProfile()`，没有对应的 PUT 接口，也没有 `ProfileSaveDTO`；
+> 前端也没有个人信息编辑页。调用 `PUT /api/admin/profile` 会返回 404。
+>
+> **当前简历内容（含教育背景 / 工作经历）只能直接改数据库**：
+> `UPDATE profile SET education = '[...]', experience = '[...]' WHERE id = 1;`
+>
+> 补齐方案见 FUNCTION_REQUIREMENTS.md 的 Task-C009 遗留项 R1。
+```
+
+**2. 第九章接口清单表加 🚧 标记 + 表尾说明**：
+
+```markdown
+| Profile | PUT | /api/admin/profile | 管理端 | 🚧 **未实现**（见 § 1.2） |
+| Upload  | POST | /api/admin/upload/image | 管理端 | 🚧 未实现，后台编辑器暂用 URL 文本代替 |
+
+> 标注 🚧 的为**设计稿、尚未实现**的接口，调用会返回 404。
+> 完整的「已实现 / 未实现」对照以 CURRENT_STATUS.md 为准。
+```
+
+**3. FUNCTION_REQUIREMENTS.md 任务块内加「遗留项」表**（区分「做完了」和「做完但有尾巴」）：
+
+```markdown
+#### ⚠️ 本任务遗留（暂缓实现 · 不阻塞验收）
+
+| # | 遗留项 | 现状 | 补齐时需要动的地方 |
+| --- | --- | --- | --- |
+| R1 | 管理端无法编辑个人信息 | ... | ① 后端 ... ② 前端 ... ③ 注意 JSON 序列化 |
+| R2 | 简历只展示「首页推荐」项目 | ... | 确认产品预期 ... |
+```
+
+**4. 代码里也留 TODO**（防止「文档写了但代码里找不到」）：
+- `ProfileService.java` 里注释说明 PUT 接口未实现 + 补齐时的序列化坑
+- `ResumeView.vue` 里注释说明 `highlight: 1` 的取数范围和影响
+
+**5. CURRENT_STATUS.md 汇总所有已知遗留**：
+
+```markdown
+## 已知遗留（暂缓实现）
+
+| # | 遗留项 | 影响 | 标注位置 |
+| --- | --- | --- | --- |
+| R1 | 管理端无法编辑个人信息 | ... | FUNCTION_REQUIREMENTS.md / API_DOCUMENT.md § 1.2 / ProfileService.java TODO |
+```
+
+### 涉及模块
+
+- 文档体系（API_DOCUMENT / FUNCTION_REQUIREMENTS / CURRENT_STATUS）
+- 简历模块（ProfileService / ResumeView）
+
+### 最终结果
+
+- 4 项已知遗留（R1 个人信息编辑 / R2 简历项目范围 / R3 图片上传 / R4 无 git 仓库）在**文档正文、接口清单表、代码 TODO、CURRENT_STATUS 汇总表**四处都能查到
+- 读者不会再误以为 `PUT /api/admin/profile` 能用
+- Task-C009 明确标记为「功能完成并验收通过」，遗留项单独挂账，不影响验收结论
+
+### 经验总结
+
+- **「这轮没做」和「永远不做」要分开记**：遗留项要写清「现状 + 影响 + 补齐时要动哪里」，否则下一个人还得重新调研一遍。
+- **文档必须能反映代码的真实状态**：API 清单表是别人查接口的第一入口，未实现的接口必须显式标注，不能默认「文档写了就是有的」。
+- **在代码里留 TODO 比只在文档里写更有效**：改代码的人一定会看到 TODO，不一定会去翻 MD。
+- **遗留不等于没做完**：本轮任务的功能验收标准已全部满足，遗留项是「产品决策待定 / 排期靠后」，两者要分开表述，否则会让人以为任务没做完而重做一遍。

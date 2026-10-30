@@ -1,0 +1,296 @@
+# 技术栈详解（AI 增强型个人开发者主页）
+
+> 本文档对项目使用的每一项技术做 **选型说明 + 关键能力 + 在项目中的角色**，方便面试时讲解。
+
+---
+
+## 一、技术总览
+
+```
+┌──────────────────────────────────────────────────────────┐
+│                       访客                              │
+└────────────────────────┬─────────────────────────────────┘
+                         │
+┌────────────────────────▼─────────────────────────────────┐
+│  前端：Vue3 + TS + Vite + Tailwind + shadcn-vue          │
+│  ─ Markdown 渲染：markdown-it + Shiki + front-matter     │
+│  ─ AI 对话 UI：流式打字机效果                            │
+└────────────────────────┬─────────────────────────────────┘
+                         │ RESTful API（管理端用 JWT）
+┌────────────────────────▼─────────────────────────────────┐
+│  后端：Spring Boot 3 + MyBatis Plus + JWT                │
+└────────┬───────────────────────────┬────────────────────┘
+         │                           │
+┌────────▼────────┐         ┌────────▼────────┐
+│  SQLite 3 文件   │         │     Redis 7     │
+│  (单文件零运维)   │         │  (缓存 / 限流)   │
+└─────────────────┘         └─────────────────┘
+                         │
+                  ┌──────▼───────┐
+                  │  LLM + RAG   │  ◄──  DeepSeek / GPT
+                  └──────────────┘
+```
+
+---
+
+## 二、前端技术栈
+
+### 2.1 Vue 3（核心框架）
+
+- **选用版本**：Vue 3.4+
+- **关键能力**：
+  - **Composition API** + `<script setup>`：逻辑复用更优雅，TypeScript 友好
+  - **响应式系统**：基于 Proxy 的 `ref` / `reactive` / `computed` / `watch`
+  - **生命周期**：`onMounted` / `onUnmounted` 等组合式生命周期
+- **项目角色**：所有页面与组件的基础
+- **面试可讲点**：
+  - Composition API 与 Options API 的取舍
+  - `ref` vs `reactive` 的使用边界
+  - Vue 3 响应式原理（Proxy + Reflect + track/trigger）
+
+### 2.2 TypeScript（类型系统）
+
+- **关键能力**：
+  - 静态类型检查、泛型、联合类型、类型守卫
+  - `interface` 与 `type` 的差异
+  - `Pick` / `Omit` / `Partial` / `Required` 等工具类型
+- **项目角色**：所有 API 响应、组件 props、store state 强约束
+- **面试可讲点**：类型体操、声明文件、Vue 组件 `defineProps<T>()` 泛型
+
+### 2.3 Vite 5（构建工具）
+
+- **关键能力**：
+  - 基于 ESM 的极速冷启动（`<200ms`）
+  - 原生 ESM + esbuild 预构建依赖
+  - Rollup 生产打包
+  - 插件机制：`@vitejs/plugin-vue`
+- **面试可讲点**：Vite vs Webpack（开发态 ESM + 生产态 Rollup）
+
+### 2.4 Vue Router 4（路由）
+
+- **关键能力**：
+  - 嵌套路由、动态路由、编程式导航
+  - **路由懒加载**：`() => import('@/views/...')`
+  - **路由守卫**：`beforeEach` 实现管理端登录校验
+- **项目角色**：
+  - 前台公开路由 + 管理端受限路由
+  - 懒加载优化首屏
+
+### 2.5 Pinia（状态管理）
+
+- **关键能力**：
+  - 组合式 store（`defineStore`）
+  - 支持 Composition API 风格的 `setup store`
+  - 体积小（~1KB），天然支持 TS
+  - DevTools 支持
+- **项目角色**：`useAdminStore` / `useProjectStore` / `useArticleStore` / `useChatStore`（AI 会话）
+- **面试可讲点**：Pinia vs Vuex（移除 mutations、完整 TS 支持）
+
+### 2.6 Tailwind CSS（样式）
+
+- **关键能力**：
+  - 原子化 CSS：`flex` / `grid` / `text-lg` / `bg-blue-500`
+  - JIT 引擎按需生成
+  - 暗色模式（`dark:` 前缀）
+- **项目角色**：所有页面与组件样式
+- **面试可讲点**：原子化 CSS vs BEM，JIT 原理
+
+### 2.7 shadcn-vue（基础组件）
+
+- **关键能力**：
+  - 基于 **Radix Vue**（无样式可访问性组件）
+  - **不是组件库，而是源码**：复制组件代码到项目，自由修改
+  - 与 Tailwind 完美集成
+- **项目角色**：Button / Modal / Input / Dropdown / Toast 等基础组件
+- **面试可讲点**：可访问性（a11y）、Radix 抽象思想
+
+### 2.8 markdown-it（Markdown 解析）
+
+- **关键能力**：
+  - 遵循 CommonMark 规范
+  - 插件机制：标题锚点、目录生成、Emoji、脚注
+  - 自定义渲染规则
+- **项目角色**：把后端返回 / 上传的 Markdown 文本转为 HTML
+
+### 2.9 Shiki（代码高亮）
+
+- **关键能力**：
+  - 基于 **VSCode TextMate 语法** + 主题
+  - 服务端 / 构建期高亮，零运行时开销
+  - 支持 200+ 语言
+- **项目角色**：Markdown 文章内代码块语法高亮
+- **面试可讲点**：Shiki vs highlight.js vs Prism
+
+### 2.10 front-matter（YAML 头解析）
+
+- **关键能力**：解析 Markdown 文件头部的 YAML 元数据（标题、标签、日期、作者）
+- **项目角色**：文章 front-matter → 文章元信息
+
+### 2.11 VueUse（工具集）
+
+- **关键能力**：80+ 组合式工具函数（`useLocalStorage`、`useIntersectionObserver`、`useDebounceFn` 等）
+- **项目角色**：阅读进度条、滚动监听、防抖、主题切换
+
+### 2.12 Axios（HTTP 客户端）
+
+- **关键能力**：
+  - 请求 / 响应拦截器（统一注入 Token、统一错误处理）
+  - 请求取消（`AbortController`）
+  - 自动 JSON 转换
+- **项目角色**：与后端 API 通信
+
+### 2.13 @vueuse/motion（动画）
+
+- **关键能力**：声明式入场动画、滚动驱动动画
+- **项目角色**：首页 Hero、项目卡片、AI 回答打字机效果
+
+---
+
+## 三、后端技术栈
+
+### 3.1 Spring Boot 3（后端框架）
+
+- **选用版本**：3.2+
+- **关键能力**：
+  - 基于 Spring 6 + Jakarta EE 9+
+  - 自动配置（`@AutoConfiguration`）
+  - 内嵌 Tomcat
+  - Java 17+ 基线
+- **面试可讲点**：Spring Boot 自动配置原理、`AutoConfiguration.imports`
+
+### 3.2 MyBatis Plus（ORM）
+
+- **关键能力**：
+  - 内置 CRUD：`BaseMapper<T>`
+  - 分页插件 `PaginationInnerInterceptor`
+  - 逻辑删除、字段自动填充
+  - LambdaQueryWrapper 链式查询
+- **面试可讲点**：MyBatis Plus 与 MyBatis 区别、`#{}` vs `${}`、插件原理
+
+### 3.3 SQLite 3（数据库 · 本地文件库）
+
+- **选用版本**：3.45+
+- **关键能力**：
+  - 零运维：单文件 `tech_community.db`，无需安装数据库服务
+  - 事务 / 索引 / 视图 / CTE 完整支持
+  - WAL 日志模式：读写并发友好
+  - 通过 `sqlite-jdbc` 驱动 + MyBatis Plus SQLite 方言接入
+- **项目角色**：个人信息 / 项目 / 文章 / 留言 / 浏览量主存储
+- **面试可讲点**：
+  - 为什么个人作品集选 SQLite 而不是 MySQL
+  - SQLite 文件级锁与 WAL 模式如何提升并发
+  - TEXT 存 JSON vs MySQL 原生 JSON 字段
+  - 与 MyBatis Plus 集成的 `DbType.SQLITE` 分页方言
+  - 数据备份 / 迁移：`cp` 一个文件就够了
+
+### 3.4 Redis 7（缓存）
+
+- **关键能力**：
+  - 数据结构：String / Hash / List / Set / ZSet
+  - 持久化：RDB / AOF
+  - 过期策略、内存淘汰
+- **项目角色**：
+  - 首页 Profile 缓存（`profile:home`）
+  - 浏览量计数器（防刷）
+  - 留言频次限制（滑动窗口）
+- **面试可讲点**：缓存击穿 / 雪崩 / 穿透、滑动窗口限流
+
+### 3.5 JWT（认证）
+
+- **关键能力**：
+  - 无状态 Token：Header.Payload.Signature
+  - 使用 jjwt 库签发与解析
+- **项目角色**：**管理端**单点登录（访客无需登录）
+- **面试可讲点**：JWT vs Session、密钥安全管理、Token 刷新
+
+### 3.6 springdoc-openapi（API 文档）
+
+- **关键能力**：自动生成 OpenAPI 3 规范 + Swagger UI
+- **项目角色**：开发与联调时接口文档
+
+### 3.7 Lombok + MapStruct
+
+- **Lombok**：`@Data` / `@Builder` / `@Slf4j`
+- **MapStruct**：编译期生成 Bean 映射代码
+
+---
+
+## 四、AI 相关（核心差异化）
+
+### 4.1 LLM 接入（OpenAI 兼容接口）
+
+- **能力**：AI 个人助手问答、文章摘要、自动标签
+- **实现方式**：通过 `RestTemplate` / `WebClient` 调用 `/v1/chat/completions`
+- **可选模型**：GPT-4o / DeepSeek / 通义千问 / Ollama 本地
+
+### 4.2 Prompt 工程
+
+- **角色设定**：袁正宇的个人 AI 助手
+- **限定规则**：「仅基于已知资料回答，资料外问题明确告知」
+- **输出格式**：第一人称、Markdown
+- **温度控制**：问答 0.5 / 摘要 0.3 / 标签 0.2
+
+### 4.3 RAG（检索增强生成）
+
+- **极简实现**：不依赖向量数据库
+  - 「个人类」问题 → 检索 `profile` 表
+  - 「项目类」问题 → 关键词匹配 `project` 表
+  - 「技术类」问题 → 关键词检索 `article` 表 topN
+- **进阶**：可后续接入向量数据库（pgvector / Milvus）
+
+### 4.4 SSE 流式输出
+
+- **后端**：`SseEmitter` 推送 `data: {content:"..."}`
+- **前端**：EventSource 或 `fetch` + ReadableStream
+
+---
+
+## 五、基础设施
+
+### 5.1 Docker + docker-compose
+
+- **作用**：一键拉起 MySQL / Redis / 后端 / 前端（Nginx）
+- **关键文件**：`docker-compose.yml` / Dockerfile / `.dockerignore`
+
+### 5.2 Nginx
+
+- **作用**：静态资源服务 + 反向代理后端 API
+- **关键配置**：`location /api/` 代理到后端 `8080`
+
+---
+
+## 六、工程化
+
+| 工具 | 用途 |
+| --- | --- |
+| ESLint | JS / TS 静态检查 |
+| Prettier | 代码格式化 |
+| Husky | Git hooks |
+| lint-staged | 暂存区文件 lint |
+| EditorConfig | 编辑器统一配置 |
+
+---
+
+## 七、为什么选 Vue 3 而不是 React
+
+| 维度 | Vue 3 | React 18 |
+| --- | --- | --- |
+| 中文生态 | 极佳 | 良好 |
+| 学习曲线 | 平缓 | 略陡 |
+| 模板 vs JSX | SFC 模板（HTML-like） | JSX（JS-like） |
+| 国内岗位 | 较多 | 较多 |
+| 状态管理 | Pinia（官方） | Redux / Zustand（多选） |
+| 组件库 | shadcn-vue | shadcn/ui |
+
+> 选择 Vue 3 主要因为：**国内岗位匹配度高 + Composition API + `<script setup>` 模板直观 + Pinia 体验简洁 + Shiki 高亮生态成熟**。
+
+---
+
+## 八、可选扩展（按需引入）
+
+- **向量数据库**（pgvector / Milvus）：升级 RAG 体验
+- **博客评论**：Giscus（GitHub Issues 驱动）
+- **访问统计**：轻量自建 / Umami
+- **简历 PDF 导出**：`html2pdf.js` 或 `jsPDF` + `html2canvas`
+- **动画强化**：Motion One / GSAP
+- **Vue I18n**：中英双语
