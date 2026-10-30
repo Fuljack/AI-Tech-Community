@@ -28,15 +28,17 @@ P1 开发
 - [x] 管理端登录（Task-B008）：JWT + BCrypt + 路由守卫 + axios 拦截器
 - [x] Task-C012 后台编辑器（M11）：文章 / 项目 CRUD + 实时预览
 - [x] Task-C009 简历页 + PDF 导出（M8）：`/resume` + html2pdf.js + 打印兜底
+- [x] Task-C010 留言板（M9）：后端 Message 模块 + Redis 滑动窗口限流 + 前台留言板 + 管理端留言管理
 
 ## 当前任务
 
-P1 开发中。下一个任务：**Task-C010 留言板（M9）**。
+P1 开发中。下一个任务：**Task-C011 访问统计（M10）**。
 
 ## 下一步
 
-Task-C010 留言板（M9）—— 依赖 M1 / M4（已实现）
-注意：`message` 表已在 init.sql 中建好，但 Message 相关 Java 类（Entity / Mapper / Service / DTO / VO）当前不存在，需从零实现。
+Task-C011 访问统计（M10）—— 依赖 M1 / M4（已实现）
+内容：`pv:counter:{date}` INCR + `pv:uv:{date}:{ip}` SETEX 86400 + 前端进页调 `POST /api/stats/pv` + 管理端 Dashboard 展示当日 PV/UV。
+注意：`ai_chat_log` 表已在 init.sql 建好，但 M10 的 `stats` 相关接口尚不存在，需从零实现。
 
 ## 进行中 / 阻塞
 
@@ -51,10 +53,26 @@ Task-C010 留言板（M9）—— 依赖 M1 / M4（已实现）
 | R1 | **管理端无法编辑个人信息** —— `PUT /api/admin/profile` 只有设计稿，后端未实现、前端无编辑页 | 简历里的教育背景 / 工作经历只能直接改数据库 | FUNCTION_REQUIREMENTS.md（Task-C009 遗留表）/ API_DOCUMENT.md § 1.2 / `ProfileService.java` TODO |
 | R2 | **简历只展示「首页推荐」项目** —— `fetchProjects({ highlight: 1 })` | 某项目取消推荐后会从简历中消失 | FUNCTION_REQUIREMENTS.md（Task-C009 遗留表）/ `ResumeView.vue` TODO |
 | R3 | **后台上传图片接口未实现** —— `POST /api/admin/upload/image` | 后台编辑器的 Gallery / 封面目前靠手填 URL | FUNCTION_REQUIREMENTS.md（Task-C012）/ API_DOCUMENT.md § 9 |
-| R4 | **项目无 git 仓库** | 改动只能靠文档人工追踪，考古成本高 | DEVELOPMENT_PLAN.md（Day 7 产出） |
+| R4 | **git 仓库已建，但需养成及时提交的习惯** —— 仓库已存在（`origin` = GitHub `Fuljack/AI-Tech-Community`，分支 `main`），2026-10-30 复查确认此前「无 git 仓库」的记录有误 | 无阻塞影响；仅提醒每次功能完成后立即 commit，避免只靠文档人工追踪 | DEVELOPMENT_PLAN.md（Day 7 产出）/ `docs/` 历史记录 |
+| R5 | **管理端无法删除留言** —— `DELETE /api/admin/messages/{id}` 未实现 | 垃圾留言只能「隐藏」不能物理删除 | FUNCTION_REQUIREMENTS.md（Task-C010 遗留表）/ API_DOCUMENT.md § 5.3 |
 
 ## 最近更新
 
+- ✅ Task-C010 留言板（M9）：
+  - **后端**：新增 `Message` 实体 + `MessageMapper` + `MessageService(Impl)` + `MessageSaveDTO` / `MessageQuery` + `MessageVO`；新增 `MessageController`（`POST /api/messages` 提交 / `GET /api/messages` 列表）+ `AdminMessageController`（`GET /api/admin/messages` 全部列表 / `PUT /api/admin/messages/{id}/status` 显隐切换）；`message` 表沿用 init.sql 里已建好的表，无需改 DDL。
+  - **限流**：Redis **ZSET 滑动窗口**（key = `message:rate:{ip}`，60s 内 1 条），不是固定窗口计数器 —— 固定窗口在窗口边界会漏放 2 条。Redis 不可用时降级放行并打日志，避免 Redis 抖动导致留言功能整体不可用。超限抛 429 业务异常。
+  - **数据隔离**：`email` / `ip` 只在管理端返回，前台列表一律抹掉（`toVO(m, stripPrivate)`）。`targetType=article` 必须带 `targetId`；`home` 场景强制清空 `targetId`。
+  - **前端**：新增 `api/message.ts`（`fetchMessages` / `createMessage`，带 `unwrap()` 业务码守卫）；新增 `components/business/MessageBoard.vue`（列表 + 表单 + 提交后乐观更新）；首页新增 Section 04「留言板」，文章详情页正文下方接入留言板；新增 `views/admin/AdminMessageListView.vue`（关键字搜索 / 状态筛选 / 分页 / 显隐切换），`/admin/messages` 路由 + 侧边栏导航项 + Dashboard 快速入口。
+  - **联调**：`mvn package` + `npm run build`（410 modules）通过；接口实测：提交 200 / 二次提交 429 / 缺字段 400 / 非法 targetType 400 / 管理端无 token 401 / 显隐切换后前台列表同步增减；浏览器实测：首页与文章页留言板渲染、提交、隔离（文章页只显示本文章留言）全部通过，管理端显隐切换联动前台通过，控制台无报错。
+  - **测试数据**：本次产生的 13 条测试留言已全部从数据库删除，留言表归零。
+  - **状态**：✅ 功能完成并验收通过。遗留 R5（管理端无删除接口）见上方「已知遗留」，**本轮明确不补**。
+- 🐛 修复【严重 · 假成功 + 静默丢数据】留言提交被限流/校验拦截时，前端仍提示「留言已提交」：
+  - **根因**：后端业务错误一律返回 **HTTP 200**，错误码只放在 body（`{code:429}` / `{code:400}`）。而 `request.ts` 的响应拦截器只在 **HTTP 层出错**时 reject，业务码 `code !== 200` 从未被检查 —— 于是 `await createMessage()` 走成功分支，执行乐观更新插入一条实际不存在的留言并把 `total` +1，用户以为成功，刷新后留言凭空消失。
+  - **修复**：`api/message.ts` 加 `unwrap()` 守卫（与 `api/admin.ts` / `api/auth.ts` 同款），业务码非 200 时抛错 reject。修复后：429 → 红色提示「留言太频繁，请 1 分钟后再试」，不插入列表、计数不变、textarea 内容保留可改后重试；400 → 红色提示「content: 留言内容不能为空」。
+  - **注意**：这是**通用坑**，本项目所有后端业务错误都是 HTTP 200 + body 业务码。新增 API 时必须带 `unwrap()`，否则业务错误会被静默当成成功。
+- 🐛 修复【时间差 8 小时】乐观插入的留言时间显示错误：
+  - **根因**：前端乐观更新用 `new Date().toISOString()` 拼时间（UTC），服务端返回的是本地时间（Asia/Shanghai），导致提交后到刷新前这段时间列表顶部显示的时间比真实时间早 8 小时。
+  - **修复**：后端 `POST /api/messages` 改为返回完整 `MessageVO`（insert 后回查一次拿 DB 权威 `create_time`）；前端乐观更新直接用服务端返回值，不再本地拼时间。实测提交后显示 `10:54`、刷新后仍 `10:54`，与系统本地时间一致。
 - ✅ Task-C009 简历页 + PDF 导出（M8）：
   - **后端**：`profile` 表新增 `education` / `experience` 两个 TEXT 字段（JSON 数组字符串），`init.sql` 灌入 1 条教育 + 1 条经历种子；`Profile` 实体加两个字段；`ProfileVO` 加 `EducationVO` / `ExperienceVO` 静态内部类；`ProfileServiceImpl` 加 `parseEducation` / `parseExperience` 反序列化（与既有 `parseList` 同款容错风格）。
   - **前端**：新增 `views/ResumeView.vue`（A4 版式：头部 / 技能三段 / 工作经历 / 教育背景 / 亮点项目）；`router/index.ts` 注册 `/resume`；`Hero.vue` 加「查看简历」入口；新增 `types/html2pdf.d.ts`（该包无自带 types）；`types/index.ts` 加 `Education` / `Experience` 接口。

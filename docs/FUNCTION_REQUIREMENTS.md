@@ -75,7 +75,7 @@ FUNCTION_REQUIREMENTS.md ⭐  ← 本文档（拆功能 / 排任务）
 
 ```
 [x] Task-009  简历页 + PDF 导出（M8）
-[ ] Task-010  留言板（M9）
+[x] Task-010  留言板（M9）
 [ ] Task-011  访问统计（M10）
 [x] Task-012  后台文章 / 项目编辑器（M11）
 [ ] Task-013  搜索功能（M7）
@@ -487,14 +487,14 @@ AdminMessageManager（后台）
 | 行为 | 接口 |
 | --- | --- |
 | 提交 | `POST /api/messages` |
-| 列表 | `GET /api/messages?targetType=&targetId=&page=&size=` |
+| 列表 | `GET /api/messages?targetType=&targetId=&current=&size=` |
 | 后台管理 | `GET /api/admin/messages` / `PUT /api/admin/messages/{id}/status` |
 
 #### 验收标准
 
-- [ ] 提交留言 IP 限流 60s / 1 次
-- [ ] 后台可切换状态
-- [ ] 前台只展示 `status=1`
+- [x] 提交留言 IP 限流 60s / 1 次（Redis ZSET 滑动窗口）
+- [x] 后台可切换状态
+- [x] 前台只展示 `status=1`
 
 #### 依赖
 
@@ -845,20 +845,38 @@ Editor
 
 ---
 
-### ✅ Task-C010 · 留言板（M9 / F08）
+### ✅ Task-C010 · 留言板（M9 / F08）· 已完成
 
 ```
-[ ] 后端 Message 模块
-    [ ] Entity + Mapper + Service + Controller
-    [ ] Redis 滑动窗口限流（message:rate:{ip} 60s）
-    [ ] targetType 支持 home / article
-[ ] 前端 MessageBoard.vue 组件
-    [ ] 列表 + 表单
-    [ ] 提交 +1 乐观更新
-[ ] Admin MessageManager.vue
-    [ ] 全部列表
-    [ ] 显示/隐藏切换
+[x] 后端 Message 模块
+    [x] Entity + Mapper + Service + Controller
+    [x] Redis 滑动窗口限流（message:rate:{ip} 60s）
+    [x] targetType 支持 home / article
+[x] 前端 MessageBoard.vue 组件
+    [x] 列表 + 表单
+    [x] 提交 +1 乐观更新
+[x] Admin MessageManager.vue
+    [x] 全部列表
+    [x] 显示/隐藏切换
 ```
+
+**验收**：`mvn package` + `npm run build`（410 modules）通过；接口实测：提交 200 / 二次提交 429 / 缺字段 400 / 非法 targetType 400 / 管理端无 token 401 / 显隐切换后前台列表同步增减；浏览器实测：首页与文章页留言板渲染 + 提交 + 隔离（文章页只显示本文章留言）全部通过，管理端显隐切换联动前台通过，控制台无报错。
+
+**关键文件**：
+- 后端 [MessageServiceImpl.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/example/techcommunity/service/impl/MessageServiceImpl.java)（ZSET 滑动窗口限流 + email/ip 隔离）
+- 后端 [MessageController.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/example/techcommunity/controller/MessageController.java) / [AdminMessageController.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/example/techcommunity/controller/AdminMessageController.java)
+- 前端 [MessageBoard.vue](file:///d:/项目/AI-Tech-Community/frontend/src/components/business/MessageBoard.vue)
+- 前端 [AdminMessageListView.vue](file:///d:/项目/AI-Tech-Community/frontend/src/views/admin/AdminMessageListView.vue)
+- 前端 [message.ts](file:///d:/项目/AI-Tech-Community/frontend/src/api/message.ts)（含 `unwrap()` 业务码守卫，**新增 API 必须照做**）
+
+#### ⚠️ 本任务遗留（暂缓实现 · 不阻塞验收）
+
+| # | 遗留项 | 现状 | 补齐时需要动的地方 |
+| --- | --- | --- | --- |
+| R5 | **管理端无法删除留言** | `AdminMessageController` 只有 `GET` 和 `PUT /{id}/status`，没有 `DELETE` 接口；垃圾留言只能「隐藏」不能物理删除 | ① 后端：`MessageService.deleteMessage(id)` + `AdminMessageController` 加 `@DeleteMapping("/{id}")`<br>② 前端：`api/admin.ts` 加 `deleteAdminMessage()` + `AdminMessageListView.vue` 加删除按钮（带二次确认）<br>③ 注意：`status=0` 已隐藏的留言可批量清理，别漏了 `email` / `ip` 的脱敏 |
+
+> **影响范围提示**：R5 不影响留言板功能本身的可用性，只是垃圾留言的清理手段受限。
+
 
 ---
 

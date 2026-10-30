@@ -97,10 +97,11 @@
 
 ### Day 9：留言板 + 访问统计
 
-- [ ] `message` 表 + 提交 / 列表接口
-- [ ] IP 滑动窗口限流（Redis）
-- [ ] 前端 `MessageBoard` 组件
-- [ ] 首页 / 博客页 PV 计数（Redis）
+- [x] `message` 表 + 提交 / 列表接口（Task-C010）
+- [x] IP 滑动窗口限流（Redis ZSET，60s / 1 次）
+- [x] 前端 `MessageBoard` 组件（首页 Section 04 + 文章详情页底部）
+- [x] 管理端留言管理（显隐切换）
+- [ ] 首页 / 博客页 PV 计数（Redis）—— Task-C011 访问统计
 
 ### Day 10：体验优化
 
@@ -246,6 +247,7 @@ git commit -m "docs: 补充数据库设计文档"
 cd AI-Tech-Community
 
 # 2. 初始化 git
+# ✅ 已完成（2026-10-30 复查确认）：仓库已存在，origin = GitHub Fuljack/AI-Tech-Community，分支 main
 git init
 echo "node_modules/" > .gitignore
 echo "target/" >> .gitignore

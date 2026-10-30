@@ -18,6 +18,9 @@
 - [管理端创建记录缺必填字段时返回 500](#管理端创建记录缺必填字段时返回-500)
 - [`@media print` 写在 scoped 样式里导致打印兜底失效](#media-print-写在-scoped-样式里导致打印兜底失效)
 - [接口文档写了但后端没实现的接口没有标注](#接口文档写了但后端没实现的接口没有标注)
+- [留言提交被限流拦截时前端却提示「提交成功」](#留言提交被限流拦截时前端却提示提交成功)
+- [乐观插入的留言时间比真实时间早 8 小时](#乐观插入的留言时间比真实时间早-8-小时)
+- [SQLite JDBC 驱动无法处理含中文的数据库路径](#sqlite-jdbc-驱动无法处理含中文的数据库路径)
 
 ---
 
@@ -742,6 +745,7 @@ Task-C009 做简历页时发现：`API_DOCUMENT.md` 里定义了 `PUT /api/admin
 ### 最终结果
 
 - 4 项已知遗留（R1 个人信息编辑 / R2 简历项目范围 / R3 图片上传 / R4 无 git 仓库）在**文档正文、接口清单表、代码 TODO、CURRENT_STATUS 汇总表**四处都能查到
+  - ⚠️ 勘误（2026-10-30）：R4「无 git 仓库」与实际不符 —— 仓库已存在且已配置 GitHub 远程（`origin` = `Fuljack/AI-Tech-Community`，分支 `main`）。CURRENT_STATUS.md 中的 R4 已同步修正。
 - 读者不会再误以为 `PUT /api/admin/profile` 能用
 - Task-C009 明确标记为「功能完成并验收通过」，遗留项单独挂账，不影响验收结论
 
@@ -751,3 +755,188 @@ Task-C009 做简历页时发现：`API_DOCUMENT.md` 里定义了 `PUT /api/admin
 - **文档必须能反映代码的真实状态**：API 清单表是别人查接口的第一入口，未实现的接口必须显式标注，不能默认「文档写了就是有的」。
 - **在代码里留 TODO 比只在文档里写更有效**：改代码的人一定会看到 TODO，不一定会去翻 MD。
 - **遗留不等于没做完**：本轮任务的功能验收标准已全部满足，遗留项是「产品决策待定 / 排期靠后」，两者要分开表述，否则会让人以为任务没做完而重做一遍。
+
+---
+
+## 留言提交被限流拦截时前端却提示「提交成功」
+
+### 问题描述
+
+Task-C010 留言板的浏览器实测中发现：连续提交两条留言，第二条被后端限流（429）拒绝，但前端**显示绿色「留言已提交，感谢你的关注！」**，列表里也插入了这条留言。刷新页面后它却凭空消失。
+
+### 错误表现
+
+- 后端实际返回（HTTP 状态码仍是 **200**，错误码只在 body 里）：
+
+  ```json
+  {"code":429,"message":"留言太频繁，请 1 分钟后再试","data":null,"ts":1793327963717}
+  ```
+
+- 前端表现：绿色成功提示 + 列表顶部插入该留言 + 计数 +1 + textarea 被清空
+- 刷新后：计数回落，该留言消失，**数据库无此记录**
+- 同样的现象也出现在参数校验错误上（`{"code":400,"message":"nickname: 昵称不能为空"}`）
+
+确定性复现：UI 提交 A（成功，占用限流窗口）→ 立刻 UI 提交 B → UI 显示成功 → 查 DB 无 B。
+
+### 问题原因
+
+**新写的 `api/message.ts` 漏掉了业务码守卫。**
+
+本项目的既有约定是：后端业务错误一律返回 HTTP 200，错误码放在 body 的 `code` 字段。前端 `utils/request.ts` 的响应拦截器只在 **HTTP 层出错**时 reject，业务码从未被检查 —— 所以 `await createMessage()` 会走成功分支。
+
+`api/admin.ts`（Task-C012）和 `api/auth.ts`（Task-B008）都各自写了 `unwrap()` / 内联判断来防御，**新文件没有照做**。
+
+更危险的是写入路径：写接口拿到 null 会执行乐观更新，把失败当成成功，属于**静默数据丢失**（读接口顶多渲染空白）。
+
+### 解决方案
+
+在 `frontend/src/api/message.ts` 补上与 `api/admin.ts` 同款的 `unwrap()` 守卫，`fetchMessages` / `createMessage` 全部经过它：
+
+```ts
+async function unwrap<T>(p: Promise<ApiResult<T>>): Promise<ApiResult<T>> {
+  const res = await p
+  if (res?.code !== 200) {
+    throw new Error(res?.message || '请求失败')
+  }
+  return res
+}
+```
+
+组件侧不需要改：`catch` 分支把 `error.message` 写进 `errorMsg`（红色样式），而 `form.content` 只在 try 分支里清空 —— 错误时 textarea 内容保留，用户能改后重试。
+
+### 涉及模块
+
+- 前端 API 层（`api/message.ts`）
+- 前端 axios 封装（`utils/request.ts`）
+- 前端留言板组件（`components/business/MessageBoard.vue`）
+- 后端留言模块（`service/impl/MessageServiceImpl.java` 的限流逻辑本身是正确的）
+
+### 最终结果
+
+浏览器复测通过：429 → 红色提示「留言太频繁，请 1 分钟后再试」，不插入列表、计数不变、textarea 保留；400 → 红色提示「content: 留言内容不能为空」。F5 刷新后被限流的那条确实不在数据库里，**无假成功、无静默丢数据**。
+
+### 经验总结
+
+- **这是本项目的通用坑，不是留言板独有**：所有后端业务错误都是 HTTP 200 + body 业务码。任何新增 api 文件如果裸调 `request.get/post`，业务错误都会被静默当成成功。
+- **写路径必须比读路径更严格**：读接口失败顶多空白，写接口失败会让用户以为「保存成功」却什么都没存。前端所有 `post/put/delete` 调用一律走 `unwrap()`。
+- **`unwrap()` 的复制成本比抽象成本低**：项目里已有两份同样的实现（admin.ts / auth.ts），本次再复制第三份。抽成 `utils/api.ts` 公共方法会更干净，但属于跨文件重构，本轮没做 —— **下次新增 api 文件时优先抽到公共处**，避免第 4 份副本。
+- **浏览器实测不可省**：这个 bug 在接口直连测试里完全测不出来（PowerShell 直接调接口能看到 429），只有走完整 UI 链路才会暴露「假成功」。
+
+---
+
+## 乐观插入的留言时间比真实时间早 8 小时
+
+### 问题描述
+
+留言提交成功后，列表顶部立即出现的新留言显示时间为 `2026-10-30 02:29`，而数据库里的真实值是 `2026-10-30 10:29`。刷新页面后（数据重新从服务端拉取）又变回正确的 `10:29`。
+
+### 错误表现
+
+| 阶段 | 显示时间 |
+| --- | --- |
+| 提交成功后（乐观更新，未刷新） | `2026-10-30 02:29` ❌ |
+| F5 刷新后（服务端数据） | `2026-10-30 10:29` ✅ |
+
+### 问题原因
+
+前端乐观更新时自己拼时间戳：
+
+```ts
+createTime: new Date().toISOString().slice(0, 19).replace('T', ' ')
+//                    ^^^^^^^^^^^ UTC，不是本地时间
+```
+
+`toISOString()` 返回 **UTC** 时间，而服务端返回的是本地时间（`application.yml` 里 `jackson.time-zone: Asia/Shanghai`，DB 用 `datetime('now','localtime')`）。相差 8 小时。
+
+组件里的 `formatDate` 只做 `slice(0,16)` 截取，不做时区换算，于是 UTC 值被原样显示。
+
+### 解决方案
+
+**让服务端成为时间的唯一权威**，前端不再自己拼：
+
+1. 后端 `MessageService.createMessage` 返回类型从 `Long` 改为 `MessageVO`；insert 后回查一次拿 DB 权威的 `create_time`（Java 侧插入后该字段仍是 null，且 Jackson 配了 `non_null` 会直接省略它）：
+
+   ```java
+   messageMapper.insert(entity);
+   // create_time 由数据库默认值（datetime('now','localtime')）填充，插入后 Java 侧仍是 null，
+   // 回查一次拿服务端权威值，前端乐观更新直接用，避免客户端拼时间导致时区偏差。
+   Message saved = messageMapper.selectById(entity.getId());
+   return toVO(saved == null ? entity : saved, true);
+   ```
+
+2. 前端乐观更新直接用服务端返回值：
+
+   ```ts
+   const created = res.data
+   if (created?.id) {
+     list.value.unshift(created)
+     total.value += 1
+   } else {
+     await load()   // 兜底：服务端没返回实体时重新拉一次列表
+   }
+   ```
+
+### 涉及模块
+
+- 后端留言模块（`service/MessageService.java` / `service/impl/MessageServiceImpl.java` / `controller/MessageController.java`）
+- 前端留言板组件（`components/business/MessageBoard.vue`）
+
+### 最终结果
+
+浏览器复测：提交后立即显示 `2026-10-30 10:54`，F5 刷新后仍为 `10:54`，与系统本地时间（GMT+0800）一致。
+
+### 经验总结
+
+- **前端永远不要自己造时间戳**：客户端时钟可被改、时区可不同、格式可能不一致。让服务端生成并回传，前端只负责显示。
+- **乐观更新不等于本地生成数据**：乐观更新的本意是「先渲染、后校正」，不是「先编造、后丢弃」。用服务端返回值渲染才是真乐观。
+- **insert 后回查一次很便宜**：主键自增场景下多一次 SELECT 的成本远低于「时间对不上」这种玄学 bug 的排查成本。
+- **`toISOString()` 是个陷阱**：它永远输出 UTC。需要本地时间字符串就用 `new Date().toLocaleString('sv-SE')` 之类的写法，或干脆不用 —— 服务端有值就用服务端的。
+
+---
+
+## SQLite JDBC 驱动无法处理含中文的数据库路径
+
+### 问题描述
+
+想清理测试数据时，用 `sqlite-jdbc` 驱动以绝对路径连库报：
+
+```
+java.sql.SQLException: path to 'D:/项目/AI-Tech-Community/.data/sqlite/tech_community.db': 'D:\项目' does not exist
+```
+
+### 错误表现
+
+路径明明存在（`Test-Path` 返回 True），驱动却报「不存在」。`ShortPath` 取到的也是原路径（该卷未启用 8.3 短名）。
+
+### 问题原因
+
+`sqlite-jdbc` 3.45.x 在解析 JDBC URL 里的文件路径时，按平台默认编码处理，在 Windows 中文路径（GBK 字符）下解析失败，把 `D:/项目` 截断成了 `D:`。这是驱动对非 ASCII 路径的已知限制。
+
+注意：应用本身**不受影响** —— Spring Boot 用的是 `${user.dir}/../.data/sqlite/tech_community.db` 相对路径，且 `application.yml` 注释里已说明「绝对路径，避免与启动时的 cwd 不一致」。
+
+### 解决方案
+
+临时脚本改用**相对路径 + 把工作目录切到数据库所在目录**：
+
+```java
+String url = "jdbc:sqlite:tech_community.db";
+```
+
+```powershell
+cd D:\项目\AI-Tech-Community\.data\sqlite
+java -cp "$sqlite;$slf4j" ...\CleanupMessages.java
+```
+
+### 涉及模块
+
+- 仅测试辅助脚本，不涉及业务代码
+
+### 最终结果
+
+13 条测试留言全部删除，留言表归零，前台与管理端列表均为 0 条。
+
+### 经验总结
+
+- **清理测试数据优先走应用层接口**：本项目有 `PUT /api/admin/messages/{id}/status` 可隐藏、也有管理端 CRUD，直接用 HTTP 接口更安全（不会误删生产数据），也不会踩驱动 / 编码问题。
+- **绕不开时用相对路径**：Windows 中文路径下 JDBC 驱动有坑，`cd` 到目标目录 + 相对文件名是最省事的绕法。
+- **本机没有 sqlite3 CLI 时**：可以用 `mvn dependency:build-classpath` 导出 classpath 拿到驱动 jar，再 `java -cp <jar> Xxx.java`（Java 11+ 单文件源码直接运行）。

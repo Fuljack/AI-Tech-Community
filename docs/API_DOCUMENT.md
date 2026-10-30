@@ -389,6 +389,8 @@ data: [DONE]
 
 ## 五、Message 模块（留言）
 
+> **Task-C010 已实现**（2026-10-30）。`message` 表沿用 init.sql 既有建表，无需改 DDL。
+
 ### 5.1 提交留言（公开）
 
 - **POST** `/api/messages`
@@ -404,17 +406,76 @@ data: [DONE]
 }
 ```
 
-- **限制**：同一 IP 60 秒内最多 1 条。
+- **字段约束**：
+  - `nickname`：必填，最长 30 字符
+  - `content`：必填，最长 500 字符
+  - `email`：可选，**需符合邮箱格式**，最长 100 字符
+  - `targetType`：必填，只能是 `home` / `article`
+  - `targetId`：`targetType=article` 时**必填**（文章 ID）；`home` 时忽略
+
+- **限制**：同一 IP 60 秒内最多 1 条（Redis ZSET 滑动窗口，key = `message:rate:{ip}`）。超限返回业务码 `429`，Redis 不可用时降级放行。
+
+- **响应**（返回完整留言实体，便于前端乐观更新时直接使用服务端权威 `createTime`）：
+
+```json
+{
+  "code": 200,
+  "message": "留言成功",
+  "data": {
+    "id": 1,
+    "nickname": "访客",
+    "email": null,
+    "content": "留言内容",
+    "targetType": "home",
+    "targetId": null,
+    "ip": null,
+    "status": 1,
+    "createTime": "2026-10-30 10:54:27"
+  }
+}
+```
 
 ### 5.2 留言列表（前台展示已通过的）
 
 - **GET** `/api/messages`
 - **Query**：`targetType` / `targetId` / `current` / `size`
+- **返回**：只含 `status=1` 的留言；**`email` / `ip` 一律为 null**（反垃圾信息不对外暴露）
+
+```json
+{
+  "code": 200,
+  "message": "ok",
+  "data": {
+    "records": [
+      {
+        "id": 1,
+        "nickname": "访客",
+        "content": "留言内容",
+        "targetType": "home",
+        "targetId": null,
+        "status": 1,
+        "createTime": "2026-10-30 10:54:27"
+      }
+    ],
+    "total": 1,
+    "current": 1,
+    "size": 20
+  }
+}
+```
 
 ### 5.3 留言管理（管理端）
 
-- **GET** `/api/admin/messages`：全部留言
-- **PUT** `/api/admin/messages/{id}/status`：显示 / 隐藏
+- **GET** `/api/admin/messages`：全部留言（含隐藏）
+  - **Query**：`targetType` / `targetId` / `status`（0隐藏 / 1显示）/ `keyword`（昵称或内容模糊匹配）/ `current` / `size`
+  - **返回**：含 `email` / `ip`（管理端可见）
+- **PUT** `/api/admin/messages/{id}/status?status=0|1`：显示 / 隐藏
+  - `status=0` 隐藏、`status=1` 显示；传其它值返回业务码 `400`
+  - 留言不存在返回业务码 `404`
+
+> **遗留 R5**：`DELETE /api/admin/messages/{id}`（物理删除）尚未实现，垃圾留言目前只能「隐藏」。见 [FUNCTION_REQUIREMENTS.md](file:///d:/项目/AI-Tech-Community/docs/FUNCTION_REQUIREMENTS.md) Task-C010 遗留表。
+
+> ⚠️ **业务错误约定**：本项目所有业务错误都返回 **HTTP 200**，错误码在 body 的 `code` 字段（如 `400` / `401` / `404` / `429`）。前端新增 API 调用时**必须**检查 `code !== 200` 并转 reject，否则业务错误会被静默当成成功。参考 [message.ts](file:///d:/项目/AI-Tech-Community/frontend/src/api/message.ts) 的 `unwrap()`。
 
 ---
 
@@ -523,9 +584,10 @@ data: [DONE]
 | AI | POST | /api/admin/ai/summary | 管理端 | 文章摘要 |
 | AI | POST | /api/admin/ai/tags | 管理端 | 文章标签 |
 | Message | POST | /api/messages | 公开 | 提交留言 |
-| Message | GET | /api/messages | 公开 | 留言列表 |
+| Message | GET | /api/messages | 公开 | 留言列表（仅 status=1） |
 | Message | GET | /api/admin/messages | 管理端 | 全部留言 |
 | Message | PUT | /api/admin/messages/{id}/status | 管理端 | 显示 / 隐藏 |
+| Message | DELETE | /api/admin/messages/{id} | 管理端 | 🚧 **未实现**（遗留 R5，见 § 5.3） |
 | Auth | POST | /api/auth/login | 公开 | 登录 |
 | Auth | POST | /api/auth/logout | 管理端 | 退出 |
 | Auth | PUT | /api/admin/auth/password | 管理端 | 改密码 |

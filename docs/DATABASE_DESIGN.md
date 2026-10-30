@@ -239,6 +239,8 @@ CREATE        INDEX idx_article_status_create_time ON article(status, create_tim
 ### 3.4 message（留言表）
 
 > 访客在主页 / 博客下留言。无须登录，仅留昵称与内容。
+>
+> **Task-C010 已实现**：表结构无需改动，`init.sql` 沿用既有建表。`email` / `ip` 仅管理端可见，前台接口一律抹掉。
 
 | 字段 | 类型 | 约束 | 说明 |
 | --- | --- | --- | --- |
@@ -439,7 +441,7 @@ project.setTechStack(objectMapper.writeValueAsString(stack));
 | `profile:home` | JSON Profile | 首页 Profile（高读低写） | 30 min |
 | `project:highlight` | JSON 推荐项目列表 | 首页推荐项目 | 30 min |
 | `article:view:{id}` | 浏览量计数器 | 防刷计数 | 永久 + 定时落库 |
-| `message:rate:{ip}` | 访客留言频次 | 滑动窗口限流 | 60 s |
+| `message:rate:{ip}` | ZSET（member=随机串，score=时间戳） | 留言滑动窗口限流，60s 内 1 条 | 60 s |
 | `ai:chat:lock:{ip}` | null | AI 接口防刷 | 5 s |
 
 ---
