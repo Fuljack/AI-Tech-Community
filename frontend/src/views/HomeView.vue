@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 首页 HomeView（Task-B004 / F01）
- *  Section 节奏：Hero(深) → Skills(白) → Projects(浅灰) → Articles(白) → Contact(深)
+ *  Section 节奏：Hero(深) → Skills(白) → Projects(浅灰) → Articles(白) → Messages(浅灰) → Contact(深)
  *  参考 UI_DESIGN.md § 页面结构。
  */
 import { onMounted } from 'vue'
@@ -10,6 +10,7 @@ import SkillCloud from '@/components/business/SkillCloud.vue'
 import ProjectCard from '@/components/business/ProjectCard.vue'
 import ArticleCard from '@/components/business/ArticleCard.vue'
 import SectionHeader from '@/components/business/SectionHeader.vue'
+import MessageBoard from '@/components/business/MessageBoard.vue'
 import { useHomeData } from '@/composables/useHomeData'
 
 const { profile, projects, articles, loading, stacks, load } = useHomeData()
@@ -92,11 +93,23 @@ onMounted(load)
       </div>
     </section>
 
-    <!-- Section 04 · 联系方式 / CTA（深色） -->
+    <!-- Section 04 · 留言板（浅灰） -->
+    <section id="messages" class="bg-slate-50">
+      <div class="mx-auto max-w-[1120px] px-6 py-24 sm:px-12 sm:py-32">
+        <SectionHeader
+          index="04."
+          title="留言板"
+          caption="有任何想法、建议或合作意向，都可以直接留言，我会尽快回复。"
+        />
+        <MessageBoard target-type="home" />
+      </div>
+    </section>
+
+    <!-- Section 05 · 联系方式 / CTA（深色） -->
     <section v-if="profile" id="contact" class="bg-slate-900 text-slate-200">
       <div class="mx-auto max-w-[1120px] px-6 py-24 text-center sm:px-12 sm:py-32">
         <p class="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-emerald-400">
-          04.
+          05.
         </p>
         <h2 class="text-3xl font-bold tracking-tight text-white sm:text-4xl">
           想聊聊？

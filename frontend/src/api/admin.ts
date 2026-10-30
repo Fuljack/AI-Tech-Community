@@ -126,3 +126,25 @@ export const updateAdminArticle = (id: number, payload: ArticleSavePayload) =>
 
 export const deleteAdminArticle = (id: number) =>
   unwrap(request.delete<unknown, ApiResult<null>>(`/admin/articles/${id}`))
+
+// ===== Message =====
+
+/** 管理端留言条目（含 email / ip，前台列表不返回） */
+export interface AdminMessageItem {
+  id: number
+  nickname: string
+  email?: string
+  content: string
+  targetType?: string
+  targetId?: number
+  ip?: string
+  status?: number
+  createTime?: string
+}
+
+export const fetchAdminMessages = (params: AdminPageQuery = {}) =>
+  unwrap(request.get<unknown, ApiResult<PageResult<AdminMessageItem>>>('/admin/messages', { params }))
+
+/** 切换留言显示 / 隐藏状态（0 隐藏 / 1 显示） */
+export const updateAdminMessageStatus = (id: number, status: number) =>
+  unwrap(request.put<unknown, ApiResult<null>>(`/admin/messages/${id}/status`, null, { params: { status } }))

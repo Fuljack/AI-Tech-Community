@@ -21,6 +21,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', to: '/admin/dashboard', icon: '◧', matchPrefix: '/admin/dashboard' },
   { label: '文章管理', to: '/admin/articles', icon: '✎', matchPrefix: '/admin/articles' },
   { label: '项目管理', to: '/admin/projects', icon: '◫', matchPrefix: '/admin/projects' },
+  { label: '留言管理', to: '/admin/messages', icon: '✉', matchPrefix: '/admin/messages' },
 ]
 
 const router = useRouter()

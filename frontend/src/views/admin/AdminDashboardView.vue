@@ -28,8 +28,8 @@ const adminStore = useAdminStore()
       </div>
       <div class="rounded-xl bg-white border border-slate-200 p-6 shadow-sm">
         <p class="text-xs uppercase tracking-wider text-slate-500">当前阶段</p>
-        <p class="mt-2 text-xl font-semibold">P1 · 后台编辑器</p>
-        <p class="mt-1 text-sm text-slate-500">Task-C012</p>
+        <p class="mt-2 text-xl font-semibold">P1 · 留言板</p>
+        <p class="mt-1 text-sm text-slate-500">Task-C010</p>
       </div>
     </div>
 
@@ -53,6 +53,16 @@ const adminStore = useAdminStore()
           ◫ 新建项目
         </p>
         <p class="mt-1 text-sm text-slate-500">展示一个新作品到「项目」页</p>
+      </button>
+      <button
+        class="group text-left rounded-xl border border-slate-200 bg-white p-6 hover:border-emerald-400 hover:shadow-sm transition"
+        @click="router.push('/admin/messages')"
+      >
+        <p class="text-xs uppercase tracking-wider text-slate-500">快速入口</p>
+        <p class="mt-2 text-lg font-semibold text-slate-900 group-hover:text-emerald-700">
+          ✉ 管理留言
+        </p>
+        <p class="mt-1 text-sm text-slate-500">查看访客留言，显示 / 隐藏</p>
       </button>
     </div>
   </section>

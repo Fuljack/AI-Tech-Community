@@ -13,6 +13,7 @@ import { useScroll } from '@vueuse/core'
 import { fetchArticleDetail } from '@/api/article'
 import MarkdownViewer, { type TocItem } from '@/components/business/MarkdownViewer.vue'
 import ArticleTOC from '@/components/business/ArticleTOC.vue'
+import MessageBoard from '@/components/business/MessageBoard.vue'
 import type { ArticleDetail } from '@/types'
 
 const route = useRoute()
@@ -153,6 +154,13 @@ function onHeadingsUpdate(h: TocItem[]) {
           <div class="rounded-lg border border-violet-100 bg-white p-5 text-sm leading-relaxed text-slate-700">
             {{ article.aiSummary }}
           </div>
+        </div>
+      </section>
+
+      <!-- 留言板 -->
+      <section v-if="article.id" class="bg-slate-50">
+        <div class="mx-auto max-w-[1120px] px-6 py-16 sm:px-12 sm:py-20">
+          <MessageBoard target-type="article" :target-id="article.id" />
         </div>
       </section>
 

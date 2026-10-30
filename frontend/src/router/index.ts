@@ -91,6 +91,12 @@ const routes: RouteRecordRaw[] = [
         name: 'admin-project-edit',
         component: () => import('@/views/admin/AdminProjectEditorView.vue'),
       },
+      // 留言
+      {
+        path: 'messages',
+        name: 'admin-messages',
+        component: () => import('@/views/admin/AdminMessageListView.vue'),
+      },
     ],
   },
   {
