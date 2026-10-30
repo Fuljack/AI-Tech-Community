@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useAdminStore } from '@/stores/admin'
+import { reportPageView } from '@/api/stats'
 
 const routes: RouteRecordRaw[] = [
   {
@@ -136,6 +137,16 @@ router.beforeEach((to) => {
     return { path: '/admin/dashboard' }
   }
   return true
+})
+
+/**
+ * 访问统计上报（Task-C011 / M10）：每次路由切换上报一次页面访问。
+ * - 管理端路由不计入前台统计
+ * - 上报是旁路能力，失败静默忽略，不影响页面渲染
+ */
+router.afterEach((to) => {
+  if (to.path.startsWith('/admin')) return
+  reportPageView(to.path)
 })
 
 export default router

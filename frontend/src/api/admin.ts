@@ -148,3 +148,33 @@ export const fetchAdminMessages = (params: AdminPageQuery = {}) =>
 /** 切换留言显示 / 隐藏状态（0 隐藏 / 1 显示） */
 export const updateAdminMessageStatus = (id: number, status: number) =>
   unwrap(request.put<unknown, ApiResult<null>>(`/admin/messages/${id}/status`, null, { params: { status } }))
+
+// ===== Stats =====
+
+/** 单日 PV / UV */
+export interface DailyCount {
+  date: string
+  pv: number
+  uv: number
+}
+
+/** 单页面 PV / UV */
+export interface PageCount {
+  path: string
+  pv: number
+  uv: number
+}
+
+/** 访问统计概览（对齐 GET /api/admin/stats/overview） */
+export interface StatsOverview {
+  date: string
+  todayPv: number
+  todayUv: number
+  yesterdayPv: number
+  yesterdayUv: number
+  trend: DailyCount[]
+  topPages: PageCount[]
+}
+
+export const fetchStatsOverview = () =>
+  unwrap(request.get<unknown, ApiResult<StatsOverview>>('/admin/stats/overview'))
