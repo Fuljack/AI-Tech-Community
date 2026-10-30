@@ -443,6 +443,16 @@ project.setTechStack(objectMapper.writeValueAsString(stack));
 | `article:view:{id}` | 浏览量计数器 | 防刷计数 | 永久 + 定时落库 |
 | `message:rate:{ip}` | ZSET（member=随机串，score=时间戳） | 留言滑动窗口限流，60s 内 1 条 | 60 s |
 | `ai:chat:lock:{ip}` | null | AI 接口防刷 | 5 s |
+| `pv:counter:{date}` | String（整数） | 当日 PV 计数器（INCR） | 永久 |
+| `pv:uv:{date}:{ip}` | String `"1"` | 访客去重标记（SETNX），标记存在即当日已计过该 IP 的 UV | 1 天 |
+| `pv:uvset:{date}` | Set（member=IP） | 当日 UV 访客集合（SADD/SCARD），支撑 O(1) 取 UV 与 7 日趋势 | 8 天 |
+| `pv:page:{date}:{path}` | String（整数） | 当日单页面 PV（INCR） | 永久 |
+| `pv:page:uvset:{date}:{path}` | Set（member=IP） | 当日单页面 UV 集合 | 8 天 |
+| `pv:page:uv:{date}:{path}:{ip}` | String `"1"` | 单页面访客去重标记 | 1 天 |
+
+> **为什么 UV 需要两套 key**：`pv:uv:{date}:{ip}` 用 TTL 实现「按天独立计 UV」语义（标记过期即视为新访客），但 `SCARD` 需要一个集合才能 O(1) 拿到当日 UV 数量。`pv:uvset:{date}` 补上了这个能力，TTL 设为 8 天，保证近 7 日趋势里前几天的 UV 仍可查。
+>
+> **为什么不用 KEYS 扫库**：生产环境 `KEYS *` 会阻塞 Redis 主线程。页面维度分布用 `SCAN` 游标遍历当日计数器（`pv:page:{date}:*`），UV 数量直接读已维护好的 Set。
 
 ---
 
@@ -470,5 +480,5 @@ sqlite3 backend/data/tech_community.db < dump.sql
 - **project_tag**：项目与标签多对多（当前用 `category` 简化）
 - **article_view_log**：浏览日志（详细分析）
 - **comment**：文章评论（如需自建，否则用 Giscus）
-- **访问统计表**：PV / UV 落地
+- **访问统计表**：PV / UV 落地（Task-C011 已用纯 Redis 实现；若后续需要长期留存 / 复杂报表，再落库到 `visit_log` 表）
 - **FTS5 全文检索**：当文章量 > 1000 时，将 `article.title + content` 同步到 FTS5 虚拟表

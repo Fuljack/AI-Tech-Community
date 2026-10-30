@@ -29,16 +29,18 @@ P1 开发
 - [x] Task-C012 后台编辑器（M11）：文章 / 项目 CRUD + 实时预览
 - [x] Task-C009 简历页 + PDF 导出（M8）：`/resume` + html2pdf.js + 打印兜底
 - [x] Task-C010 留言板（M9）：后端 Message 模块 + Redis 滑动窗口限流 + 前台留言板 + 管理端留言管理
+- [x] Task-C011 访问统计（M10）：Redis PV/UV 计数 + 页面维度统计 + 管理端 Dashboard 可视化
 
 ## 当前任务
 
-P1 开发中。下一个任务：**Task-C011 访问统计（M10）**。
+P1 开发中。下一个任务：**Task-C013 搜索功能（M7）**。
 
 ## 下一步
 
-Task-C011 访问统计（M10）—— 依赖 M1 / M4（已实现）
-内容：`pv:counter:{date}` INCR + `pv:uv:{date}:{ip}` SETEX 86400 + 前端进页调 `POST /api/stats/pv` + 管理端 Dashboard 展示当日 PV/UV。
-注意：`ai_chat_log` 表已在 init.sql 建好，但 M10 的 `stats` 相关接口尚不存在，需从零实现。
+Task-C013 搜索功能（M7）—— 依赖 M3 / M4（已实现）
+内容：前端 `SearchBar` 组件（300ms 防抖）+ 关键字高亮 + 结果分组（项目 / 文章）+ 调用 `GET /api/projects?keyword=` / `GET /api/articles?keyword=`。
+后端 `ProjectQuery` / `ArticleQuery` 的 `keyword` 参数已支持模糊匹配，无需改接口。
+注意：`FTS5` 全文检索未启用，当前用 LIKE 模糊匹配；文章量 > 1000 时再考虑落 FTS5 虚拟表（见 DATABASE_DESIGN § 八）。
 
 ## 进行中 / 阻塞
 
@@ -58,6 +60,19 @@ Task-C011 访问统计（M10）—— 依赖 M1 / M4（已实现）
 
 ## 最近更新
 
+- ✅ Task-C011 访问统计（M10）：
+  - **后端**：新增 `StatsService` + `StatsServiceImpl` + `StatsController`（`POST /api/stats/pv`）+ `AdminStatsController`（`GET /api/admin/stats/overview`）；新增 `StatsReportDTO` / `StatsReportVO` / `StatsOverviewVO`。纯 Redis 方案，**未新增数据表**，init.sql 无需改动。
+  - **Redis Key 设计**：`pv:counter:{date}`（当日 PV，INCR）+ `pv:uv:{date}:{ip}`（访客去重标记，TTL 86400）+ `pv:uvset:{date}`（当日 UV 集合，TTL 8 天）+ `pv:page:{date}:{path}`（页面 PV）+ `pv:page:uvset:{date}:{path}`（页面 UV 集合）。UV 用「每 IP 一个 TTL 标记 + 一份当日 Set」双 key：TTL 实现按天独立计 UV，Set 让 SCARD 能 O(1) 取当日 UV 与 7 日趋势。
+  - **页面维度**：额外统计每页独立 PV / UV，Dashboard 按路径分组展示，PV 倒序取前 10。
+  - **路径归一化**（服务端统一处理）：剥离 query string 与 hash、去末尾斜杠（根路径保留 `/`）、`/admin/**` 直接忽略（作者后台浏览不计入访客）、超长截断至 200 字符。
+  - **前端**：新增 `api/stats.ts`（`reportPageView`）；`router/index.ts` 加 `afterEach` 钩子 —— 每次路由切换上报一次页面路径，`/admin/*` 跳过；上报失败静默忽略（统计是旁路能力，不阻塞页面渲染）。
+  - **管理端**：`api/admin.ts` 新增 `fetchStatsOverview` + `StatsOverview` 类型；`AdminDashboardView.vue` 新增「访问统计」区 —— 今日 PV / 今日 UV / 昨日 PV / 昨日 UV 四张卡 + 近 7 日 PV 趋势柱状图 + 今日页面访问分布（带进度条与中文路径标签）。
+  - **Redis 不可用降级**：所有 Redis 操作包 try/catch，异常时打日志并返回零值，不影响前台页面渲染。
+  - **联调**：`mvn package` + `npm run build` 通过；接口实测：同 IP 连报 PV 1→2 而 UV 恒为 1 / 换 IP 后 UV +1 / `/admin/dashboard` 上报返回 pv=0（不计数）/ `/blog/?page=2` 归一化为 `/blog` / 空 path 返 400 / 管理端无 token 返 401；Redis key 与 TTL 实测正确（`pv:uv:*` TTL≈86387s，`pv:uvset:*` TTL≈691195s）。
+  - **浏览器实测**：5 个前台页面（`/` `/about` `/projects` `/blog` `/resume`）均上报且渲染正常，站内跳转同样生效；`/admin/dashboard` 加载 PV 增量 0；Dashboard 四张卡 + 趋势图 + 分布列表全部渲染正常；控制台无 error（仅 `front-matter` 依赖的 Vite 外部化 warning，与本功能无关）。
+  - **Bug 修复**：趋势柱状图柱体渲染高度为 **0px**（`height:%` 的父级 flex 容器被压成内容高度，`100%` 相对 43px 计算后取整为 0）—— 改为在固定 `h-24` 轨道内填充百分比，实测今日柱 96px、其余日 1.91px，渲染正常。
+  - **测试数据**：本次产生的 Redis `pv:*` 测试 key 已全部清理，归零。
+  - **状态**：✅ 功能完成并验收通过。无新增遗留。
 - ✅ Task-C010 留言板（M9）：
   - **后端**：新增 `Message` 实体 + `MessageMapper` + `MessageService(Impl)` + `MessageSaveDTO` / `MessageQuery` + `MessageVO`；新增 `MessageController`（`POST /api/messages` 提交 / `GET /api/messages` 列表）+ `AdminMessageController`（`GET /api/admin/messages` 全部列表 / `PUT /api/admin/messages/{id}/status` 显隐切换）；`message` 表沿用 init.sql 里已建好的表，无需改 DDL。
   - **限流**：Redis **ZSET 滑动窗口**（key = `message:rate:{ip}`，60s 内 1 条），不是固定窗口计数器 —— 固定窗口在窗口边界会漏放 2 条。Redis 不可用时降级放行并打日志，避免 Redis 抖动导致留言功能整体不可用。超限抛 429 业务异常。

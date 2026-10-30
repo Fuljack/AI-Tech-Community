@@ -479,6 +479,78 @@ data: [DONE]
 
 ---
 
+## 五-A、Stats 模块（访问统计）
+
+> **Task-C011 已实现**（2026-10-30）。纯 Redis 方案，无需新增数据表。
+
+### 5-A.1 上报页面访问（公开）
+
+- **POST** `/api/stats/pv`
+- **请求体**：
+
+```json
+{ "path": "/blog/vue3-composition-api" }
+```
+
+- **字段约束**：
+  - `path`：必填，最长 200 字符
+
+- **服务端归一化规则**（写入统计前自动处理）：
+  - 剥离 query string 与 hash（`/blog?page=2` → `/blog`）
+  - 去掉末尾斜杠（`/blog/` → `/blog`，根路径保留 `/`）
+  - `/admin/**` 路径**直接忽略**，不计入前台统计（作者自己的后台浏览不算访客）
+  - 超长路径截断至 200 字符
+
+- **计数逻辑**：
+  - **PV**：`pv:counter:{date}` INCR，每次上报 +1
+  - **UV**：按 IP 去重 —— 每 IP 一个标记 key `pv:uv:{date}:{ip}`（TTL 86400），首次访问时 SADD 进当日集合 `pv:uvset:{date}`
+  - **页面维度**：`pv:page:{date}:{path}` INCR + `pv:page:uvset:{date}:{path}` 集合
+
+- **响应**（返回上报后的当日累计值，便于自测）：
+
+```json
+{
+  "code": 200,
+  "message": "ok",
+  "data": { "date": "2026-10-30", "pv": 12, "uv": 5 }
+}
+```
+
+> Redis 不可用时降级：记录日志并返回 `pv=0 / uv=0`，不影响前台页面渲染。
+
+### 5-A.2 访问统计概览（管理端）
+
+- **GET** `/api/admin/stats/overview`
+- **权限**：管理端（`Authorization: Bearer <token>`），未登录返回业务码 `401`
+- **响应**：
+
+```json
+{
+  "code": 200,
+  "message": "ok",
+  "data": {
+    "date": "2026-10-30",
+    "todayPv": 66,
+    "todayUv": 8,
+    "yesterdayPv": 0,
+    "yesterdayUv": 0,
+    "trend": [
+      { "date": "2026-10-24", "pv": 0, "uv": 0 },
+      { "date": "2026-10-30", "pv": 66, "uv": 8 }
+    ],
+    "topPages": [
+      { "path": "/", "pv": 16, "uv": 2 },
+      { "path": "/blog", "pv": 15, "uv": 3 }
+    ]
+  }
+}
+```
+
+- `trend`：固定返回**近 7 日**（从早到晚），供 Dashboard 画柱状图
+- `topPages`：当日页面访问分布，按 PV 倒序，最多 10 条
+
+---
+
 ## 六、Admin 模块（管理端认证）
 
 > 前台访客无需登录，此模块只用于作者本人维护内容。
@@ -588,6 +660,8 @@ data: [DONE]
 | Message | GET | /api/admin/messages | 管理端 | 全部留言 |
 | Message | PUT | /api/admin/messages/{id}/status | 管理端 | 显示 / 隐藏 |
 | Message | DELETE | /api/admin/messages/{id} | 管理端 | 🚧 **未实现**（遗留 R5，见 § 5.3） |
+| Stats | POST | /api/stats/pv | 公开 | 上报页面访问（PV +1 / UV 按 IP 去重） |
+| Stats | GET | /api/admin/stats/overview | 管理端 | 访问统计概览（当日 / 昨日、7 日趋势、页面分布） |
 | Auth | POST | /api/auth/login | 公开 | 登录 |
 | Auth | POST | /api/auth/logout | 管理端 | 退出 |
 | Auth | PUT | /api/admin/auth/password | 管理端 | 改密码 |

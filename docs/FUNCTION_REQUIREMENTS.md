@@ -76,7 +76,7 @@ FUNCTION_REQUIREMENTS.md ⭐  ← 本文档（拆功能 / 排任务）
 ```
 [x] Task-009  简历页 + PDF 导出（M8）
 [x] Task-010  留言板（M9）
-[ ] Task-011  访问统计（M10）
+[x] Task-011  访问统计（M10）
 [x] Task-012  后台文章 / 项目编辑器（M11）
 [ ] Task-013  搜索功能（M7）
 [ ] Task-014  主题切换（M12）
@@ -558,7 +558,7 @@ Editor
 
 ---
 
-### F11 · 访问统计（M10 · P1）
+### F11 · 访问统计（M10 · P1）· ✅ 已完成
 
 #### 功能描述
 
@@ -571,8 +571,8 @@ Editor
 
 #### 验收标准
 
-- [ ] 后端 Redis 计数
-- [ ] 管理端 Dashboard 展示当日 PV/UV
+- [x] 后端 Redis 计数
+- [x] 管理端 Dashboard 展示当日 PV/UV
 
 ---
 
@@ -880,13 +880,22 @@ Editor
 
 ---
 
-### ✅ Task-C011 · 访问统计（M10 / F11）
+### ✅ Task-C011 · 访问统计（M10 / F11）· 已完成
 
 ```
-[ ] 后端：pv:counter:{date} INCR + pv:uv:{date}:{ip} SETEX 86400
-[ ] 前端：进入页面调 POST /api/stats/pv（页面路径）
-[ ] Admin Dashboard：当日 PV/UV
+[x] 后端：pv:counter:{date} INCR + pv:uv:{date}:{ip} SETEX 86400
+[x] 前端：进入页面调 POST /api/stats/pv（页面路径）
+[x] Admin Dashboard：当日 PV/UV
 ```
+
+**验收**：`mvn package` + `npm run build` 通过；接口实测 PV 逐次 +1、同 IP UV 不变 / 换 IP UV +1、`/admin/**` 不计数、路径归一化正确、无 token 返 401；浏览器实测 5 个前台页面均上报且 Dashboard 四张卡 + 7 日趋势 + 页面分布全部渲染正常。
+
+**扩展（超出原始需求）**：
+- Dashboard 除当日 PV/UV 外，增加昨日 PV/UV 对比、近 7 日趋势柱状图、今日页面访问分布（按路径分组）
+- 页面维度统计支持每页独立 PV / UV
+- 服务端路径归一化：剥离 query / hash、去末尾斜杠、`/admin/**` 排除、超长截断
+
+**遗留**：无。纯 Redis 方案，不新增数据表；若后续需要长期留存再做 `visit_log` 落库（见 DATABASE_DESIGN § 八）。
 
 ---
 

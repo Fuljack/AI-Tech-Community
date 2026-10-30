@@ -1,4 +1,4 @@
-# Problem Resolution
+﻿# Problem Resolution
 
 > 项目问题解决知识库。记录开发过程中遇到的 Bug、异常、配置错误、架构问题、数据问题，以及最终解决方案。
 
@@ -21,6 +21,7 @@
 - [留言提交被限流拦截时前端却提示「提交成功」](#留言提交被限流拦截时前端却提示提交成功)
 - [乐观插入的留言时间比真实时间早 8 小时](#乐观插入的留言时间比真实时间早-8-小时)
 - [SQLite JDBC 驱动无法处理含中文的数据库路径](#sqlite-jdbc-驱动无法处理含中文的数据库路径)
+- [趋势柱状图柱子渲染高度为 0px](#趋势柱状图柱子渲染高度为-0px)
 
 ---
 
@@ -940,3 +941,63 @@ java -cp "$sqlite;$slf4j" ...\CleanupMessages.java
 - **清理测试数据优先走应用层接口**：本项目有 `PUT /api/admin/messages/{id}/status` 可隐藏、也有管理端 CRUD，直接用 HTTP 接口更安全（不会误删生产数据），也不会踩驱动 / 编码问题。
 - **绕不开时用相对路径**：Windows 中文路径下 JDBC 驱动有坑，`cd` 到目标目录 + 相对文件名是最省事的绕法。
 - **本机没有 sqlite3 CLI 时**：可以用 `mvn dependency:build-classpath` 导出 classpath 拿到驱动 jar，再 `java -cp <jar> Xxx.java`（Java 11+ 单文件源码直接运行）。
+
+---
+
+## 趋势柱状图柱子渲染高度为 0px
+
+### 问题描述
+
+Task-C011 访问统计的管理端 Dashboard 加了「近 7 日 PV 趋势」柱状图。接口数据正常（7 根柱子的数值和 inline style 里的百分比都对：10-24~10-29 为 `2%`，10-30 为 `100%`），但浏览器实测所有柱子的 `getBoundingClientRect().height` 全是 **0px**，图表区域一片空白，只能看到数值和日期标签。
+
+### 根因
+
+柱子的高度用的是**百分比**，但百分比需要一个**有确定高度**的父容器才能解析：
+
+```html
+<!-- 修复前 -->
+<div class="flex h-36 items-end gap-2">
+  <div class="flex flex-1 flex-col items-center gap-1.5">
+    <span>66</span>
+    <div style="height: 100%" />   <!-- ← 百分比基准是父容器 -->
+    <span>10-30</span>
+  </div>
+</div>
+```
+
+外层 `h-36`（144px）是**固定高度**，但柱子的直接父容器是 `flex flex-col` —— 它的**高度由内容撑开**（数值 + 柱体 + 日期 ≈ 43px），不是 144px。于是 `height: 100%` 相对 43px 计算 = 43px，浏览器取整后本该是 43px……但这个父容器本身又处在 `items-end` 的 flex 上下文里，被压缩到只剩内容高度，**百分比高度在「内容高度 + 百分比」互相依赖**时无法解析，回退为 `auto` → 高度 0。
+
+关键点是：**`height: %` 与 flex 父容器的 `align-items: stretch` 叠加时会出现循环依赖**，柱子最终高度为 0。
+
+### 解决方案
+
+把「柱体」和「轨道」拆成两层：**轨道给固定高度，柱子用百分比填轨道**。
+
+```html
+<!-- 修复后 -->
+<div class="flex gap-2">
+  <div class="flex flex-1 flex-col items-center gap-1.5">
+    <span>66</span>
+    <div class="flex h-24 w-full items-end">      <!-- 轨道：确定高度 96px -->
+      <div style="height: 100%" />                <!-- 柱子：相对轨道解析 -->
+    </div>
+    <span>10-30</span>
+  </div>
+</div>
+```
+
+外层去掉 `h-36` 和 `items-end`，改由轨道自己撑高度（`h-24` = 96px）。百分比基准从「内容高度」变成「确定的 96px」，循环依赖消失。
+
+### 涉及模块
+
+- `frontend/src/views/admin/AdminDashboardView.vue`（访问统计趋势图）
+
+### 最终结果
+
+浏览器复测：今日柱 `getBoundingClientRect().height = 96px`（满格），其余 6 根 `1.91px`（≈2% 最小可见细条），基线对齐（top 坐标一致），柱体数量为 0 的情况消失。页面访问分布的进度条宽度也全部非零。
+
+### 经验总结
+
+- **百分比高度必须配确定高度的父容器**：`height: %` 的基准是父元素的**内容盒高度**，父元素若是 `flex` + 内容撑开，就会形成「百分比 ↔ 内容高度」的循环依赖，浏览器解析失败回退 0。
+- **画柱状图的标准解法是「轨道 + 填充」两层结构**：外层轨道给固定像素高度（`h-24`），内层柱子用 `%` 填充轨道。这样既保留了按数值比例缩放的能力，又让百分比有了确定基准。
+- **别只看数据对不对**：接口返回的数值、inline style 的百分比都正确，但渲染结果为 0 —— 这类问题只有用 `getBoundingClientRect()` 实测才能发现。单元测试和类型检查都测不出来。

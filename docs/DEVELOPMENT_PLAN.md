@@ -95,13 +95,16 @@
 - [x] 管理端 `ArticleEditor.vue`：基础 Markdown 编辑 + 实时预览
 - [x] 管理端 `ProjectEditor.vue`：项目信息维护
 
-### Day 9：留言板 + 访问统计
+### Day 9：留言板 + 访问统计 · ✅ 已完成
 
 - [x] `message` 表 + 提交 / 列表接口（Task-C010）
 - [x] IP 滑动窗口限流（Redis ZSET，60s / 1 次）
 - [x] 前端 `MessageBoard` 组件（首页 Section 04 + 文章详情页底部）
 - [x] 管理端留言管理（显隐切换）
-- [ ] 首页 / 博客页 PV 计数（Redis）—— Task-C011 访问统计
+- [x] 首页 / 博客页 PV 计数（Redis）—— Task-C011 访问统计
+  - Redis：`pv:counter:{date}` INCR + `pv:uv:{date}:{ip}` SETEX 86400 + 页面维度 key
+  - 前端：`router.afterEach` 钩子调 `POST /api/stats/pv`
+  - Dashboard：当日 / 昨日 PV-UV + 近 7 日趋势 + 今日页面访问分布
 
 ### Day 10：体验优化
 
