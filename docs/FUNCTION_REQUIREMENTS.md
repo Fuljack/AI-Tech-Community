@@ -78,7 +78,7 @@ FUNCTION_REQUIREMENTS.md ⭐  ← 本文档（拆功能 / 排任务）
 [x] Task-010  留言板（M9）
 [x] Task-011  访问统计（M10）
 [x] Task-012  后台文章 / 项目编辑器（M11）
-[ ] Task-013  搜索功能（M7）
+[x] Task-013  搜索功能（M7）
 [ ] Task-014  主题切换（M12）
 ```
 
@@ -958,12 +958,14 @@ Editor
 ### ✅ Task-C013 · 搜索功能（M7 / F10）
 
 ```
-[ ] 顶栏 SearchBar.vue（全局组件）
-[ ] 防抖 300ms（VueUse useDebounceFn）
-[ ] 搜索页 /search?q=
-[ ] 调用 /api/projects?keyword= + /api/articles?keyword=
-[ ] 关键字高亮组件
+[x] 顶栏 SearchBar.vue（全局组件）
+[x] 防抖 300ms（VueUse useDebounceFn）
+[x] 搜索页 /search?q=
+[x] 调用 /api/projects?keyword= + /api/articles?keyword=
+[x] 关键字高亮组件
 ```
+
+**实现说明**：新增 `SearchBar.vue` / `HighlightText.vue` / `useSearchData.ts` / `SearchView.vue`；入口放在首页 Hero、项目页、博客页三处（非固定顶栏，避免改动公共布局）。
 
 ---
 
@@ -972,9 +974,11 @@ Editor
 ```
 [ ] useThemeStore（Pinia）
 [ ] localStorage 持久化
-[ ] 顶栏切换按钮
+[ ] 顶栏切换按钮（挂在 SiteNav 上）
 [ ] Tailwind dark: 全量适配
 ```
+
+**实现说明**：`SiteNav` 已就位，切换按钮直接挂在导航栏右侧即可（`useThemeStore` + localStorage + `<html>` 上挂 `dark` class）。注意现有页面大量使用固定色（`bg-white` / `text-slate-900`），需逐页补 `dark:` 变体，工作量偏大。
 
 ---
 

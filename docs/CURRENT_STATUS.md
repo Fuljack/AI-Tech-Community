@@ -30,17 +30,18 @@ P1 开发
 - [x] Task-C009 简历页 + PDF 导出（M8）：`/resume` + html2pdf.js + 打印兜底
 - [x] Task-C010 留言板（M9）：后端 Message 模块 + Redis 滑动窗口限流 + 前台留言板 + 管理端留言管理
 - [x] Task-C011 访问统计（M10）：Redis PV/UV 计数 + 页面维度统计 + 管理端 Dashboard 可视化
+- [x] Task-C013 搜索功能（M7）：`SearchBar` 组件（300ms 防抖）+ `HighlightText` 关键字高亮 + `SearchView` 结果分组（项目 / 文章）+ 站内入口（首页 / 项目页 / 博客页）
+- [x] 全站导航栏（`SiteNav` + `SiteLayout`）：所有前台页面统一顶部导航，任意页面一键回首页；404 页也纳入
 
 ## 当前任务
 
-P1 开发中。下一个任务：**Task-C013 搜索功能（M7）**。
+P1 开发中。下一个任务：**Task-C014 主题切换（M12）**。
 
 ## 下一步
 
-Task-C013 搜索功能（M7）—— 依赖 M3 / M4（已实现）
-内容：前端 `SearchBar` 组件（300ms 防抖）+ 关键字高亮 + 结果分组（项目 / 文章）+ 调用 `GET /api/projects?keyword=` / `GET /api/articles?keyword=`。
-后端 `ProjectQuery` / `ArticleQuery` 的 `keyword` 参数已支持模糊匹配，无需改接口。
-注意：`FTS5` 全文检索未启用，当前用 LIKE 模糊匹配；文章量 > 1000 时再考虑落 FTS5 虚拟表（见 DATABASE_DESIGN § 八）。
+Task-C014 主题切换（M12）—— 与 Day 10「暗色模式切换」是同一件事，做的时候一起完成。
+内容：暗色 / 亮色主题切换，`tailwind.config.js` 补 `darkMode: 'class'`，`useTheme` composable 持久化到 localStorage，`<html>` 上挂 `dark` class。
+注意：现有页面大量使用 `bg-white` / `text-slate-900` 等固定色，切换暗色需要逐页补 `dark:` 变体，工作量比看上去大，建议按页面优先级分批做。
 
 ## 进行中 / 阻塞
 
@@ -60,6 +61,41 @@ Task-C013 搜索功能（M7）—— 依赖 M3 / M4（已实现）
 
 ## 最近更新
 
+- ✅ 全站导航栏（SiteNav + SiteLayout）：
+  - **问题**：此前**所有前台页面都是各自独立的视图**，`App.vue` 里只有一个裸 `<RouterView />`，**没有任何全局导航组件**。后果是：`/search`、`/about` 等页面进入后**无法回到首页** —— 只有首页 Hero 里有锚点按钮，项目详情 / 文章详情各有一个「← 返回列表」，但**列表页本身没有回首页的入口**，用户只能靠浏览器后退键或手改 URL 回家。这是信息架构层面的缺陷，不是单个页面的 bug。
+  - **根因**：`UI_DESIGN.md` 定义的页面结构是「单页纵向滚动 + Section 交替」，**默认站点只有首页一个长页面**，其余页面（`/about` `/projects` `/blog` `/resume` `/search`）是后来陆续加的，加的时候没有补全局导航 —— 每加一个页面就多一处「进得去出不来」的死角。
+  - **解决方案**：
+    - 新增 `components/layout/SiteNav.vue` —— 全站导航栏。左侧 Logo（`A` 头像块 + 姓名）**始终是回首页的入口**；右侧桌面端导航「首页 / 关于 / 项目 / 博客 / 简历」+ 搜索按钮，当前路由高亮（`aria-current="page"` + emerald-50 底色）；移动端折叠为汉堡按钮 + 抽屉，路由变化自动收起。
+    - 新增 `components/layout/SiteLayout.vue` —— 前台统一布局壳：`SiteNav` + `<RouterView />` + 统一页脚。管理端路由（`/admin/**`）通过 `showSiteChrome` 判断跳过，不影响 `AdminLayout`。
+    - `router/index.ts` 改为**嵌套路由**：`/` 下挂全部前台页面（`home` / `about` / `projects` / `project-detail` / `blog` / `article-detail` / `resume` / `search` / `not-found`），父级 `component` 指向 `SiteLayout.vue`。**404 页也移进前台布局** —— 出错时同样能导航回首页。
+    - 新增 `stores/site.ts`（`useSiteStore`）—— 缓存站点名，避免每个页面各拉一次 `/api/profile`。
+    - 收敛重复页脚：`HomeView.vue` / `AboutView.vue` / `ResumeView.vue` 原本各自带一份 footer，统一删掉，页脚只保留在 `SiteLayout` 一处。
+    - `NotFoundView.vue` 顺手修正配色 —— 原来用的是 `primary-500`（蓝），与站点 emerald 主题不符，改为 `emerald-500`；`primary` 色板在 `tailwind.config.js` 里定义但全站未使用。
+  - **打印兼容**：简历页有 PDF 导出，`SiteNav` 与页脚都加 `print:hidden`，实测 `@media print` 规则里 `.print\:hidden { display: none; }` 生效，导出 PDF 不含导航栏。`ResumeView` 原本的 `print:hidden` 页脚删除后，打印效果不受影响。
+  - **踩坑记录**：布局组件里最初写的是 `<slot />`，嵌套路由**完全不渲染子页面**（页面全空白，只剩导航栏）—— 嵌套路由的渲染出口必须是 `<RouterView />`，`<slot />` 只对手动传参的组件有效。详见 `PROBLEM_RESOLUTION.md`。
+  - **浏览器实测**：9 个前台路由（`/` `/about` `/projects` `/projects/1` `/blog` `/blog/:slug` `/resume` `/search?q=Vue` `/no-such-page`）全部有导航栏 + logo 回首页入口 + 正确的高亮项，无横向滚动条（`scrollWidth == clientWidth`）；点 logo 从 `/search` 成功跳回 `/` 且首页内容完整渲染（Hero + 6 个 Section + h1「袁正宇」）；404 页也带导航；管理端 `/admin/dashboard` **不出现**前台导航、侧边栏 4 个菜单项完整、控制台无报错。
+  - **移动端**：临时去掉 `md:hidden` 验证抽屉逻辑 —— 点汉堡按钮抽屉展开含 6 个入口、`aria-expanded` 变为 `true`、图标切换为 X；点抽屉里的「关于」跳转成功且抽屉自动收起、`aria-expanded` 回到 `false`。随后已恢复 `md:hidden`。
+  - **状态**：✅ 完成。导航栏成为后续所有前台页面的默认基础设施，新增页面只需放进 `SiteLayout` 的 children 即自动获得导航。
+- ✅ Task-C013 搜索功能（M7）：
+  - **后端**：**零改动** —— `ProjectQuery.keyword` / `ArticleQuery.keyword` 早已支持 LIKE 模糊匹配（`ProjectServiceImpl.pageProjects` 匹配 title/subtitle/description，`ArticleServiceImpl` 匹配 title/summary/content/tags），本次仅实测确认可用。
+  - **前端**：
+    - 新增 `components/business/SearchBar.vue` —— 受控搜索框，`useDebounceFn` 300ms 防抖，`@search` 在防抖结束后触发；带清空按钮（清空时立即触发 `@search('')`，不走防抖）。
+    - 新增 `components/business/HighlightText.vue` —— 关键字高亮，先对原文做 HTML 转义再把命中片段包进 `<mark>`，**只允许 `<mark>` 一个标签进 DOM**，杜绝 XSS。
+    - 新增 `composables/useSearchData.ts` —— 并行拉 `/api/projects?keyword=` 与 `/api/articles?keyword=`，用 `Promise.allSettled` + 逐组 `catch`，任一接口失败只清空该组，不影响另一组。
+    - 新增 `views/SearchView.vue` —— `/search` 路由页，顶部大号搜索框 + 结果按「项目 / 文章」分组卡片；关键字写入 URL query（`?q=xxx`），支持分享与前进后退；`route.query.q` 变化时回填输入框。
+    - `router/index.ts` 注册 `/search`；入口：`Hero.vue` 加「搜索」按钮，`ProjectsView.vue` / `ArticlesView.vue` 加「全站搜索」入口。
+  - **联调**：`npm run build`（vue-tsc 类型检查 + vite build）通过；`SearchView` 单独打包 8.99KB chunk；接口实测 `keyword=AI` → 项目 3 个 + 文章 1 篇，`keyword=Vue` → 1+1，`keyword=Spring` → 1+1，`keyword=RAG` → 项目 1 + 文章 1，`keyword=Pinia` → 项目 0（技术栈字段不参与项目搜索，符合预期）。
+  - **浏览器实测**：
+    - 防抖生效 —— 逐字输入 `Spring`（6 字符）只触发 **1 轮** 请求（`/api/projects?keyword=Spring` + `/api/articles?keyword=Spring`），未出现逐字符请求风暴。
+    - 结果分组正确 —— `?q=Vue` 渲染「项目 1 个 / 文章 1 篇」两组，高亮 `<mark>` 共 3 处（标题 + 副标题 + 标签）。
+    - 三种状态齐全 —— 未输入（"输入关键字开始搜索"）/ 无结果（"没有找到与「xxx」相关的内容"）/ 有结果，均渲染正常。
+    - 清空按钮生效 —— 点 × 后输入框清空、URL 回退到 `/search`、结果区重置为初始态。
+    - XSS 验证 —— 输入 `<img src=x onerror=alert(1)>`，DOM 内 `img` 标签数 = 0、`script` 数 = 0、原始 HTML 不含注入串，仅作为纯文本显示在提示语里，控制台无报错。
+    - 链接可达 —— 结果卡片跳 `/projects/1` 与 `/blog/rag-llm-in-practice` 均正常渲染详情页，无 404。
+    - 回归 —— 博客页原有的本地搜索框（标题/摘要/标签）仍正常，输入 `RAG` 过滤出 1 篇，未被本次改动影响。
+    - 控制台无 error（仅 `html2pdf.js` 依赖的 Vite 外部化 warning，与本功能无关）。
+  - **已知限制**：当前为 LIKE 模糊匹配，未启用 `FTS5` 全文检索；文章量 > 1000 时再考虑落 FTS5 虚拟表（见 DATABASE_DESIGN § 八）。项目搜索只匹配 title/subtitle/description，**技术栈字段不参与匹配**（`Pinia` 搜不到属预期行为）。
+  - **状态**：✅ 功能完成并验收通过。无新增遗留。
 - ✅ Task-C011 访问统计（M10）：
   - **后端**：新增 `StatsService` + `StatsServiceImpl` + `StatsController`（`POST /api/stats/pv`）+ `AdminStatsController`（`GET /api/admin/stats/overview`）；新增 `StatsReportDTO` / `StatsReportVO` / `StatsOverviewVO`。纯 Redis 方案，**未新增数据表**，init.sql 无需改动。
   - **Redis Key 设计**：`pv:counter:{date}`（当日 PV，INCR）+ `pv:uv:{date}:{ip}`（访客去重标记，TTL 86400）+ `pv:uvset:{date}`（当日 UV 集合，TTL 8 天）+ `pv:page:{date}:{path}`（页面 PV）+ `pv:page:uvset:{date}:{path}`（页面 UV 集合）。UV 用「每 IP 一个 TTL 标记 + 一份当日 Set」双 key：TTL 实现按天独立计 UV，Set 让 SCARD 能 O(1) 取当日 UV 与 7 日趋势。

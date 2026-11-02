@@ -108,10 +108,12 @@
 
 ### Day 10：体验优化
 
-- [ ] 暗色模式切换
+- [ ] 暗色模式切换（= Task-C014 主题切换，M12）
 - [ ] 首页 Hero 动画（@vueuse/motion）
 - [x] 路由懒加载
 - [x] 图片懒加载（`loading="lazy"`）
+- [x] 搜索功能（Task-C013 / M7）：`SearchBar` 300ms 防抖 + 关键字高亮 + 结果分组（项目 / 文章）
+- [x] 全站导航栏（`SiteNav` + `SiteLayout`）：顶部导航 + logo 回首页 + 移动端抽屉，404 页纳入
 - [ ] SEO（动态 title / description）
 
 **P1 完结标准**：作品集所有内容展示完整，作者可维护，访客体验流畅。

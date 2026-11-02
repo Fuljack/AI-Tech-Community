@@ -22,6 +22,8 @@
 - [乐观插入的留言时间比真实时间早 8 小时](#乐观插入的留言时间比真实时间早-8-小时)
 - [SQLite JDBC 驱动无法处理含中文的数据库路径](#sqlite-jdbc-驱动无法处理含中文的数据库路径)
 - [趋势柱状图柱子渲染高度为 0px](#趋势柱状图柱子渲染高度为-0px)
+- [前台页面没有全局导航，进入后回不了首页](#前台页面没有全局导航进入后回不了首页)
+- [嵌套路由布局用 `<slot />` 导致子页面全部空白](#嵌套路由布局用-slot-导致子页面全部空白)
 
 ---
 
@@ -1001,3 +1003,162 @@ Task-C011 访问统计的管理端 Dashboard 加了「近 7 日 PV 趋势」柱�
 - **百分比高度必须配确定高度的父容器**：`height: %` 的基准是父元素的**内容盒高度**，父元素若是 `flex` + 内容撑开，就会形成「百分比 ↔ 内容高度」的循环依赖，浏览器解析失败回退 0。
 - **画柱状图的标准解法是「轨道 + 填充」两层结构**：外层轨道给固定像素高度（`h-24`），内层柱子用 `%` 填充轨道。这样既保留了按数值比例缩放的能力，又让百分比有了确定基准。
 - **别只看数据对不对**：接口返回的数值、inline style 的百分比都正确，但渲染结果为 0 —— 这类问题只有用 `getBoundingClientRect()` 实测才能发现。单元测试和类型检查都测不出来。
+
+---
+
+## 前台页面没有全局导航，进入后回不了首页
+
+### 问题描述
+
+Task-C013 搜索功能验收时发现：进入 `/search` 页面后**没有办法回到首页**。进一步排查发现这不是搜索页的个别问题 —— `/about`、`/projects`、`/blog`、`/resume` 等**所有非首页的前台页面都没有回首页的入口**，用户只能靠浏览器后退键或手改 URL 回家。
+
+### 错误表现
+
+- `/search?q=Vue` 页面上没有任何「首页」链接，只有搜索框和结果卡片
+- `/projects` 和 `/blog` 列表页同样没有回首页入口（只有分类筛选 chips）
+- 各详情页有局部返回链接（`/projects/1` 有「← 返回项目列表」，`/blog/:slug` 有「← 返回文章列表」），但**这些链接只能回列表页，列表页本身是死胡同**
+- `App.vue` 里只有一个裸 `<RouterView />`，项目里**不存在任何全局导航组件**
+
+影响范围：全部 8 个前台路由的信息架构 —— 用户从首页进入二级页面后，站点变成「只能进不能出」。
+
+### 问题原因
+
+**根因是页面架构与设计稿的假设不一致，不是某个页面漏写链接。**
+
+`UI_DESIGN.md` 定义的页面结构是「**单页纵向滚动** + Section 交替」，即默认整个站点就是首页一个长页面（Hero → 技术能力 → 亮点项目 → 最新文章 → 留言板 → 联系），顶部靠 `#projects` / `#articles` 这类**锚点**跳转。
+
+这个假设在只有首页时完全成立。但项目后来陆续加了 `/about`、`/projects`、`/blog`、`/resume`、`/search` 等独立路由页面 —— **每加一个页面，就多一处「进得去出不来」的死角**，因为没有任何一个共享的导航层负责兜底。
+
+具体表现：
+
+1. `App.vue` 只渲染 `<RouterView />`，没有 layout 壳层 → 没有放全局导航的位置
+2. 每个视图各自独立渲染完整的 `<main>`，连页脚都是各写一份（`HomeView` / `AboutView` / `ResumeView` 各有一份 footer）
+3. 路由表是**扁平的顶层路由**，没有嵌套结构 → 即使想加 layout 也无处挂载
+
+深层原因：**每次新增页面只考虑了「这个页面怎么进」，没考虑「从别的页面怎么进、进来之后怎么出去」**。
+
+### 解决方案
+
+引入「布局壳层 + 全局导航」两层结构，把导航从「每个页面的责任」变成「框架的默认能力」。
+
+**1. 新增 `components/layout/SiteNav.vue`（全局导航栏）**
+
+- 左侧 Logo（`A` 渐变方块 + 姓名）**始终是回首页的入口**，带 `aria-label="回到首页"`
+- 右侧桌面端导航：首页 / 关于 / 项目 / 博客 / 简历 + 搜索按钮
+- 当前路由高亮：`isActive()` 判断 + `aria-current="page"` + `bg-emerald-50 text-emerald-700`
+- 移动端（`< md`）折叠为汉堡按钮 + 抽屉，`watch(() => route.fullPath)` 自动收起
+- `sticky top-0 z-50` 吸顶 + `backdrop-blur` 毛玻璃
+
+**2. 新增 `components/layout/SiteLayout.vue`（前台布局壳）**
+
+```
+SiteLayout
+├── SiteNav        ← 顶部导航
+├── <RouterView /> ← 子路由出口
+└── footer         ← 统一页脚
+```
+
+管理端路由通过 `showSiteChrome = !route.path.startsWith('/admin')` 判断跳过，不干扰 `AdminLayout`。
+
+**3. 路由改为嵌套结构**
+
+`router/index.ts` 里把 `/` 作为父路由、`component` 指向 `SiteLayout.vue`，所有前台页面挂到它的 `children` 下。**404 页也移进 children** —— 出错时同样能导航回首页。
+
+**4. 收敛重复代码**
+
+- `HomeView` / `AboutView` / `ResumeView` 各自删掉 footer，统一由 `SiteLayout` 提供
+- 新增 `stores/site.ts`（`useSiteStore`）缓存站点名，避免每个页面各拉一次 `/api/profile`
+
+**5. 打印兼容**
+
+简历页有 PDF 导出，`SiteNav` 与页脚都加 `print:hidden`，实测 `@media print` 中 `.print\:hidden { display: none; }` 生效，导出的 PDF 不含导航栏。
+
+**6. 顺手修正配色不一致**
+
+`NotFoundView.vue` 原来用 `primary-500`（蓝色系），与站点 emerald 主色不符，改为 `emerald-500`。`tailwind.config.js` 里定义的 `primary` 色板全站未被使用，属于历史遗留。
+
+### 涉及模块
+
+- `frontend/src/router/index.ts`（改为嵌套路由）
+- `frontend/src/components/layout/SiteNav.vue`（新增）
+- `frontend/src/components/layout/SiteLayout.vue`（新增）
+- `frontend/src/stores/site.ts`（新增）
+- `frontend/src/views/HomeView.vue` / `AboutView.vue` / `ResumeView.vue`（删除重复 footer）
+- `frontend/src/views/NotFoundView.vue`（配色修正）
+
+### 最终结果
+
+浏览器实测 9 个前台路由全部正常：`/` `/about` `/projects` `/projects/1` `/blog` `/blog/:slug` `/resume` `/search?q=Vue` `/no-such-page`
+
+- 均有导航栏 + logo 回首页入口 + 正确高亮项
+- 无横向滚动条（`scrollWidth === clientWidth`）
+- 点 logo 从 `/search` 跳回 `/`，首页完整渲染（Hero + 6 Section + h1「袁正宇」）
+- 404 页带导航；管理端 `/admin/dashboard` **不出现**前台导航，侧边栏 4 个菜单项完整
+- 移动端抽屉逻辑验证通过（展开 6 入口 / `aria-expanded` 切换 / 跳转后自动收起）
+
+### 经验总结
+
+- **多页面站点的导航必须放在框架层，不能放在页面层**：从「每个页面各写一个返回链接」改为「布局壳层统一提供」，才能根治「进得去出不来」。逐页补链接是打补丁 —— 这次补了 5 个页面，下次加第 6 个还会忘。
+- **新增路由时先想清楚三件事**：从哪进（入口）、到哪去（出口）、当前在哪（高亮）。本次问题的本质是只答了第一问。
+- **布局壳层的引入要一次做全**：路由嵌套、页脚收敛、站点信息缓存、404 归属、移动端适配、打印样式 —— 缺一项就会留下新的死角（比如漏了 404 页面，出错时仍是死胡同）。
+- **设计稿的「单页」假设会传染**：UI_DESIGN.md 定义的「单页纵向滚动」没约束「多页面时必须有全局导航」，导致后续每加一个页面都在裸奔。**架构约定要写进文档，否则后来的页面作者看不到**。
+- **`<slot />` 和 `<RouterView />` 不能互换**：见下一条记录。
+
+---
+
+## 嵌套路由布局用 `<slot />` 导致子页面全部空白
+
+### 问题描述
+
+实现 `SiteLayout` 时，最初把子路由的渲染出口写成了 `<slot />`。结果：导航栏正常显示，但**页面主体区域完全空白** —— 所有前台页面的内容都不渲染。
+
+### 错误表现
+
+- DOM 里 `#app` 只有 2720 字符，内容是 `<header>...</header>` + 一个空的 `<div class="flex-1">`
+- `document.querySelectorAll('main section').length === 0`
+- `document.querySelector('h1')` 返回 `null`（首页应该有 h1「袁正宇」）
+- 控制台**无任何报错** —— 这是最难排查的一点，Vue 不会警告「你用错了组件」，只是静默不渲染
+- `App.vue` 的 `<RouterView />` 正常（导航栏渲染出来了），只有嵌套层级断掉
+
+### 问题原因
+
+**`<slot />` 和 `<RouterView />` 是两套完全不同的机制：**
+
+| | `<slot />` | `<RouterView />` |
+|---|---|---|
+| 用途 | 父组件向子组件**传内容** | 渲染**当前路由匹配的组件** |
+| 内容来源 | 父组件使用子组件时传入的模板内容 | 路由表里 `component` 字段指向的组件 |
+| 嵌套路由 | ❌ 不参与 | ✅ 唯一的渲染出口 |
+
+嵌套路由的渲染链路是：`App.vue` 的 `<RouterView />` → 渲染 `SiteLayout.vue` → `SiteLayout` 内部的 `<RouterView />` → 渲染 `children` 里匹配到的 `HomeView.vue`。
+
+我用 `<slot />` 替换了链路上的最后一环，`SiteLayout` 就变成了一个「只接收外部传参」的普通组件 —— 而 `App.vue` 用 `<RouterView />` 使用它时**没有传任何 slot 内容**，于是渲染出空 div。没有报错，因为语法完全合法，只是语义不对。
+
+### 解决方案
+
+把 `SiteLayout.vue` 里的 `<slot />` 换成 `<RouterView />`，并显式 import：
+
+```ts
+import { useRoute, RouterView } from 'vue-router'
+```
+
+```html
+<div class="flex-1">
+  <RouterView />
+</div>
+```
+
+### 涉及模块
+
+- `frontend/src/components/layout/SiteLayout.vue`
+
+### 最终结果
+
+修复后 9 个前台路由全部正常渲染内容（首页 h1「袁正宇」+ 6 个 Section，各详情页标题正确），`npm run build`（含 `vue-tsc` 类型检查）通过。
+
+### 经验总结
+
+- **`<slot />` 不会报错，只是静默不渲染**：这类「页面全白但控制台干净」的问题，先怀疑渲染出口用错，而不是先去翻业务逻辑。
+- **布局组件的判断标准**：如果它是用 `<RouterView />` 在路由表里 `component` 字段挂载的（嵌套路由），那它内部**必须**用 `<RouterView />`；只有被当作普通组件 `<MyLayout>...</MyLayout>` 使用时，才用 `<slot />`。
+- **Vue Router 官方推荐的两种布局写法**：① 嵌套路由 + 父路由 `component` 指向布局（布局内用 `<RouterView />`）；② 每个路由各自 import 布局组件包一层（`<RouterView />` 不出现在布局里）。**两种写法混用是最容易出错的**。本项目采用①，好处是新增前台页面只需往 `children` 里加一条即自动获得导航与页脚。
+- **静默失败比报错更危险**：报错至少会提示方向。这次没有任何报错，只能靠「检查渲染链路每一环的输出」来定位 —— 遇到「组件存在但内容为空」，先确认渲染出口组件名，再看数据。
