@@ -88,6 +88,23 @@ const onSearch = (e: Event) => {
               placeholder="搜索标题 / 摘要 / 标签…"
               class="w-full flex-1 min-w-[200px] rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 placeholder:text-slate-400 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-200"
             />
+            <RouterLink
+              to="/search"
+              class="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600 transition hover:border-emerald-400 hover:text-emerald-600"
+            >
+              <svg
+                aria-hidden
+                class="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" stroke-linecap="round" />
+              </svg>
+              全站搜索
+            </RouterLink>
           </div>
           <div class="flex flex-wrap gap-2">
             <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 self-center">

@@ -3,40 +3,58 @@ import { useAdminStore } from '@/stores/admin'
 import { reportPageView } from '@/api/stats'
 
 const routes: RouteRecordRaw[] = [
+  // ===== 前台（统一套 SiteLayout：顶部全局导航 + 页脚，保证任意页面都能回首页） =====
   {
     path: '/',
-    name: 'home',
-    component: () => import('@/views/HomeView.vue'),
-  },
-  {
-    path: '/about',
-    name: 'about',
-    component: () => import('@/views/AboutView.vue'),
-  },
-  {
-    path: '/projects',
-    name: 'projects',
-    component: () => import('@/views/ProjectsView.vue'),
-  },
-  {
-    path: '/projects/:id',
-    name: 'project-detail',
-    component: () => import('@/views/ProjectDetailView.vue'),
-  },
-  {
-    path: '/blog',
-    name: 'blog',
-    component: () => import('@/views/ArticlesView.vue'),
-  },
-  {
-    path: '/blog/:idOrSlug',
-    name: 'article-detail',
-    component: () => import('@/views/ArticleDetailView.vue'),
-  },
-  {
-    path: '/resume',
-    name: 'resume',
-    component: () => import('@/views/ResumeView.vue'),
+    component: () => import('@/components/layout/SiteLayout.vue'),
+    children: [
+      {
+        path: '',
+        name: 'home',
+        component: () => import('@/views/HomeView.vue'),
+      },
+      {
+        path: 'about',
+        name: 'about',
+        component: () => import('@/views/AboutView.vue'),
+      },
+      {
+        path: 'projects',
+        name: 'projects',
+        component: () => import('@/views/ProjectsView.vue'),
+      },
+      {
+        path: 'projects/:id',
+        name: 'project-detail',
+        component: () => import('@/views/ProjectDetailView.vue'),
+      },
+      {
+        path: 'blog',
+        name: 'blog',
+        component: () => import('@/views/ArticlesView.vue'),
+      },
+      {
+        path: 'blog/:idOrSlug',
+        name: 'article-detail',
+        component: () => import('@/views/ArticleDetailView.vue'),
+      },
+      {
+        path: 'resume',
+        name: 'resume',
+        component: () => import('@/views/ResumeView.vue'),
+      },
+      {
+        path: 'search',
+        name: 'search',
+        component: () => import('@/views/SearchView.vue'),
+      },
+      {
+        // 404 也套前台布局，保证出错时仍能导航回首页
+        path: ':pathMatch(.*)*',
+        name: 'not-found',
+        component: () => import('@/views/NotFoundView.vue'),
+      },
+    ],
   },
   // ===== 管理端（Task-B008 起启用） =====
   {
@@ -99,11 +117,6 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/admin/AdminMessageListView.vue'),
       },
     ],
-  },
-  {
-    path: '/:pathMatch(.*)*',
-    name: 'not-found',
-    component: () => import('@/views/NotFoundView.vue'),
   },
 ]
 

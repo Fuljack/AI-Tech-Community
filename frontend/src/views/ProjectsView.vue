@@ -66,6 +66,24 @@ const pageNumbers = computed(() => Array.from({ length: totalPages.value }, (_, 
           >
             {{ c.label }}
           </button>
+
+          <RouterLink
+            to="/search"
+            class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-1.5 text-sm text-slate-600 transition hover:border-emerald-400 hover:text-emerald-600"
+          >
+            <svg
+              aria-hidden
+              class="h-4 w-4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" stroke-linecap="round" />
+            </svg>
+            全站搜索
+          </RouterLink>
         </div>
 
         <!-- 网格 -->

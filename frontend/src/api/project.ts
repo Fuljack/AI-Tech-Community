@@ -10,6 +10,8 @@ import type {
 export interface ProjectQuery extends PageQuery {
   category?: string
   highlight?: number
+  /** 关键字搜索（标题 / 副标题 / 描述），后端 LIKE 模糊匹配 */
+  keyword?: string
 }
 
 export const fetchProjects = (params: ProjectQuery = {}) =>

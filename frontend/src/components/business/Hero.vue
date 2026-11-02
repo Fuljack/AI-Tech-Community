@@ -93,6 +93,23 @@ defineProps<{
             >
               查看简历
             </RouterLink>
+            <RouterLink
+              to="/search"
+              class="inline-flex items-center gap-1.5 rounded-md border border-slate-600 px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-emerald-400 hover:text-emerald-400"
+            >
+              <svg
+                aria-hidden
+                class="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" stroke-linecap="round" />
+              </svg>
+              搜索
+            </RouterLink>
             <a
               v-if="profile.github"
               :href="profile.github"

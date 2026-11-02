@@ -138,12 +138,5 @@ onMounted(load)
         </div>
       </div>
     </section>
-
-    <!-- Footer -->
-    <footer class="bg-slate-900 text-slate-500">
-      <div class="mx-auto max-w-[1120px] px-6 py-8 text-center text-xs sm:px-12">
-        © {{ new Date().getFullYear() }} {{ profile?.name ?? '' }} · Built with Vue 3 + Vite
-      </div>
-    </footer>
   </main>
 </template>

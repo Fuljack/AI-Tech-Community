@@ -255,13 +255,6 @@ const exportPdf = async () => {
         提示：若自动导出失败，浏览器会弹出打印面板，可选择「另存为 PDF」。
       </p>
     </div>
-
-    <!-- Footer -->
-    <footer class="print:hidden bg-slate-900 text-slate-500">
-      <div class="mx-auto max-w-[1120px] px-6 py-8 text-center text-xs sm:px-12">
-        © {{ new Date().getFullYear() }} {{ profile?.name ?? '' }} · Built with Vue 3 + Vite
-      </div>
-    </footer>
   </main>
 </template>
 
