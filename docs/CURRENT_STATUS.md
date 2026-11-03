@@ -32,16 +32,19 @@ P1 开发
 - [x] Task-C011 访问统计（M10）：Redis PV/UV 计数 + 页面维度统计 + 管理端 Dashboard 可视化
 - [x] Task-C013 搜索功能（M7）：`SearchBar` 组件（300ms 防抖）+ `HighlightText` 关键字高亮 + `SearchView` 结果分组（项目 / 文章）+ 站内入口（首页 / 项目页 / 博客页）
 - [x] 全站导航栏（`SiteNav` + `SiteLayout`）：所有前台页面统一顶部导航，任意页面一键回首页；404 页也纳入
+- [x] Task-C014 主题切换（M12）：`darkMode: 'class'` + `stores/theme.ts`（light / dark / system 三档）+ `ThemeToggle.vue` 切换按钮 + 全站 `dark:` 变体适配
 
 ## 当前任务
 
-P1 开发中。下一个任务：**Task-C014 主题切换（M12）**。
+P1 开发中。Task-C014 主题切换（M12）已完成，**P1 阶段 6/6 全部完成**。下一个任务：**Day 10 剩余两项**（首页 Hero 动画 + SEO 动态 title/description）。
 
 ## 下一步
 
-Task-C014 主题切换（M12）—— 与 Day 10「暗色模式切换」是同一件事，做的时候一起完成。
-内容：暗色 / 亮色主题切换，`tailwind.config.js` 补 `darkMode: 'class'`，`useTheme` composable 持久化到 localStorage，`<html>` 上挂 `dark` class。
-注意：现有页面大量使用 `bg-white` / `text-slate-900` 等固定色，切换暗色需要逐页补 `dark:` 变体，工作量比看上去大，建议按页面优先级分批做。
+Day 10 剩余两项（与 Task-C014 同属 Day 10）：
+1. **首页 Hero 动画** —— `@vueuse/motion` 实现进场动画 / 滚动视差。
+2. **SEO** —— 动态 `title` / `description`（路由 `afterEach` 里按路由元信息改写 + `useHead` 或手动改写 `document.title`）。
+
+之后进入 **P2 AI 差异化**（LLM 接入 / AI 摘要标签 / AI 助手 RAG + SSE）与发布阶段（Docker 部署 / README / 面试稿）。
 
 ## 进行中 / 阻塞
 
@@ -61,6 +64,29 @@ Task-C014 主题切换（M12）—— 与 Day 10「暗色模式切换」是同�
 
 ## 最近更新
 
+- ✅ Task-C014 主题切换（M12）：
+  - **问题**：项目原本只有亮色一套配色 —— 全部 28 个 `.vue` 文件共约 700 处颜色 utility 写死为 `bg-white` / `text-slate-900` / `bg-slate-50` 等固定值，没有暗色方案，也不跟随操作系统偏好。
+  - **解决方案**（分 4 批做，先基础设施后逐层适配）：
+    - **批次 1 · 基础设施**：`tailwind.config.js` 加 `darkMode: 'class'`；新增 `stores/theme.ts` —— 三档偏好（`light` / `dark` / `system`），`system` 通过 `matchMedia('(prefers-color-scheme: dark)')` 跟随操作系统并监听变化；偏好持久化到 `localStorage`（key = `theme_preference`）；`index.html` 加**内联同步脚本**，在 Vue 加载前就把 `.dark` 挂到 `<html>` 上（否则暗色用户会看到一帧亮色白闪）；`main.ts` 挂载后调 `initTheme()` 让 store 状态与 DOM 类名对齐；`style.css` 补 `html.dark` 基础底色 + `color-scheme`；新增 `components/business/ThemeToggle.vue`（太阳/月亮图标 + `aria-pressed` + `aria-label`）。
+    - **批次 2 · 布局与导航**：`SiteNav`（导航项高亮 / 抽屉 / 搜索入口 / 切换按钮）、`SiteLayout`（页脚 + 外层底色）。
+    - **批次 3 · 前台页面**：首页 / 关于 / 项目列表 / 项目详情 / 博客列表 / 文章详情 / 搜索 / 404 / 简历，以及 `Hero` / `SkillCloud` / `ProjectCard` / `ArticleCard` / `SectionHeader` / `SearchBar` / `HighlightText` / `ArticleTOC` / `MessageBoard` 等业务组件。
+    - **批次 4 · 管理端**：`AdminLayout`（侧边栏 + 顶栏 + 切换按钮）、`AdminLoginView`、`AdminDashboardView`、`AdminArticleListView`、`AdminArticleEditorView`、`AdminMessageListView`、`AdminProjectListView`、`AdminProjectEditorView`。
+  - **暗色三档配色基准**（对齐 `UI_DESIGN.md` 的「白 / 浅灰 / 深色」三档背景）：页面底 `slate-900`、交替区 `slate-950`、卡片 `slate-800`；主文 `slate-100`、次文 `slate-300` / `slate-400`、弱文 `slate-500`；边框 `slate-700` / `slate-800`。**emerald 强调色在暗色下降饱和提亮**（`emerald-600` → `emerald-400`，`emerald-50` 底 → `emerald-500/15`），保持单一强调色不喧宾夺主。
+  - **v-html 内容的暗色**：`MarkdownViewer` 的正文是 `v-html` 注入的，Tailwind 的 `dark:` 变体作用不到 —— 改用 `:global(html.dark) .markdown-body :deep(...)` 覆盖代码块 / 引用 / 表格 / 链接等 10 处硬编码 hex。
+  - **PDF 导出保持白纸**：简历页导出 PDF 与浏览器打印时**必须**是亮色（简历是「白纸」，不该是黑底）。做法是 `stores/theme.ts` 的 `withoutDark(fn)` —— 临时摘掉 `<html>` 上的 `.dark` 类名，执行完再恢复。Tailwind 的 dark 变体是 `.dark .dark\:xxx` 形式，摘掉类名即整棵子树回落到亮色，比逐元素写 `print:` 覆盖可靠得多。`window.print()` 另用 `beforeprint` / `afterprint` 事件兜底。
+  - **踩坑记录**：
+    - **管理端 22 个表单控件缺背景色** —— `AdminArticleEditorView` / `AdminMessageListView` / `AdminProjectEditorView` / `AdminProjectListView` 里的 `input` / `textarea` 只写了 `border` 没写 `bg`，暗色下落到浏览器 UA 默认的 `rgb(59,59,59)` 灰底（不是 Tailwind 的 slate-800），且文字仍是默认黑 —— 暗色下几乎不可读。已统一补 `bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500`。**教训：加暗色变体时不能只盯着「有 `bg-white` 的地方」，还要扫「压根没写颜色的控件」**。
+    - **后端 jar 被锁导致 `mvn package` 失败** —— 旧后端进程仍在运行，Windows 下无法重命名被占用的 jar，`repackage` 报 `Unable to rename ... .jar.original`。先停进程再删旧 jar 重新打包即可。**注意：`mvn package` 会覆盖运行中的 jar，务必先停后端**。
+  - **联调**：`npm run build`（vue-tsc 类型检查 + vite build）通过；核对源码用到的 **58 个** `dark:` 工具类全部正确生成进构建产物 CSS（`/` 会被转义成 `\/`，校验时要用转义后的写法比对，否则全是假阴性）。
+  - **浏览器实测**（Chromium，亮/暗两套各跑一遍）：
+    - 切换生效 —— 点导航栏月亮图标 → `<html class="dark">` 挂上、body 底色 `rgb(15,23,42)`、图标变太阳、按钮 `aria-label` 变「切换到亮色模式」；再点一次回亮色，body 恢复 `rgb(255,255,255)`。
+    - 持久化 —— 切到暗色后刷新页面，`<html class="dark">` 仍在、localStorage `theme_preference=dark` 保留、导航栏底色仍是 `rgba(15,23,42,0.95)`；切到亮色刷新同样保持。
+    - `system` 模式 —— 存 `theme_preference=system` 后刷新，实际主题跟随系统（本机系统为亮色 → 解析为亮色），与 `matchMedia` 结果一致。
+    - 逐页配色 —— 前台 6 个页面（`/` `/about` `/projects` `/blog` `/resume` `/search`）+ 详情页（`/projects/1` `/blog/1`）在暗色下：body/主区底色 `rgb(15,23,42)`、卡片 `rgb(30,41,59)`、卡片边框同色系、标题 `rgb(241,245,249)`；亮色下：body `rgb(255,255,255)`、卡片 `rgb(255,255,255)`、边框 `rgb(226,232,240)`、标题 `rgb(15,23,42)`。
+    - 管理端 —— `/admin/dashboard` 侧边栏 `rgb(2,6,23)`、卡片 `rgb(30,41,59)`；`/admin/projects` `/admin/articles/new` `/admin/messages` 的输入框底色 `rgb(30,41,59)`、文字 `rgb(241,245,249)`、边框 `rgb(71,85,105)`，修复前的 UA 灰底已消除。
+    - 控制台无 error（仅 `front-matter` 依赖的 Vite 外部化 warning，与本功能无关）。
+  - **已知限制**：移动端抽屉（`md:hidden`）的暗色样式已按同一套规范写好，但测试环境视口固定 1272px 宽，未能实际触发抽屉态验证 —— 需手动用窄视口 / 真机确认。
+  - **状态**：✅ 功能完成并验收通过。P1 阶段 6/6 全部完成。
 - ✅ 全站导航栏（SiteNav + SiteLayout）：
   - **问题**：此前**所有前台页面都是各自独立的视图**，`App.vue` 里只有一个裸 `<RouterView />`，**没有任何全局导航组件**。后果是：`/search`、`/about` 等页面进入后**无法回到首页** —— 只有首页 Hero 里有锚点按钮，项目详情 / 文章详情各有一个「← 返回列表」，但**列表页本身没有回首页的入口**，用户只能靠浏览器后退键或手改 URL 回家。这是信息架构层面的缺陷，不是单个页面的 bug。
   - **根因**：`UI_DESIGN.md` 定义的页面结构是「单页纵向滚动 + Section 交替」，**默认站点只有首页一个长页面**，其余页面（`/about` `/projects` `/blog` `/resume` `/search`）是后来陆续加的，加的时候没有补全局导航 —— 每加一个页面就多一处「进得去出不来」的死角。

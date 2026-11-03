@@ -60,6 +60,33 @@
 
 > 这条约束是 Task-C013 之后补写的 —— 此前站点没有全局导航层，每加一个独立页面就多一处「进得去出不来」的死角，详见 `PROBLEM_RESOLUTION.md` 的「前台页面没有全局导航」记录。
 
+### 主题（亮 / 暗）
+
+站点支持 **亮色 / 暗色 / 跟随系统** 三档（Task-C014 实现），切换开关在导航栏右侧。
+
+**切换机制**：Tailwind `darkMode: 'class'` —— 由 `<html>` 上的 `.dark` 类名控制，而非 `prefers-color-scheme` 媒体查询（媒体查询无法覆盖用户手动选择）。
+
+**暗色三档背景** —— 与下方「视觉节奏」里的「白色 / 浅灰色 / 深色」三档一一对应：
+
+| 亮色 | 暗色 | 用途 |
+| --- | --- | --- |
+| `bg-white` | `dark:bg-slate-900` | 页面底色 / 白色内容 Section |
+| `bg-slate-50` | `dark:bg-slate-950` | 浅灰交替 Section |
+| `bg-slate-900` | `dark:bg-slate-950`（深色区） | Hero / CTA / Footer |
+| 卡片 `bg-white` | `dark:bg-slate-800` | 卡片、面板、表单控件 |
+| 边框 `border-slate-200` | `dark:border-slate-700` / `dark:border-slate-800` | 分隔线、卡片描边 |
+
+**文字层级**：主文 `dark:text-slate-100`、次文 `dark:text-slate-300`、弱文 / 元信息 `dark:text-slate-400`、占位符 `dark:text-slate-500`。
+
+**强调色**：保持单一 emerald 强调色，暗色下**降饱和提亮** —— `emerald-600` → `dark:text-emerald-400`，浅色底 `emerald-50` → `dark:bg-emerald-500/15`（半透明而非实色，避免大面积高饱和）。
+
+**硬性约定（新增页面 / 组件时必须遵守）：**
+
+- 用 `dark:` 变体，**不要**写死颜色；新页面直接复用 `dark:` 变体，不要引入第三套配色
+- 表单控件（`input` / `textarea` / `select`）**必须**同时写 `bg` 和 `text` —— 只写 `border` 会落到浏览器 UA 默认样式，暗色下不可读
+- `v-html` 注入的内容（如 Markdown 正文）Tailwind 的 `dark:` 作用不到，需用 `:global(html.dark)` + `:deep()` 单独覆盖
+- **打印 / PDF 导出必须保持亮色** —— 简历是「白纸」。用 `useThemeStore().withoutDark(fn)` 临时摘掉 `.dark` 类名
+
 ### 视觉节奏（Section 交替）
 
 通过背景色变化区分不同内容区域，避免所有内容连续堆叠在同一个背景中。

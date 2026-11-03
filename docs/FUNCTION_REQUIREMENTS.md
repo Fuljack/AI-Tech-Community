@@ -79,7 +79,7 @@ FUNCTION_REQUIREMENTS.md ⭐  ← 本文档（拆功能 / 排任务）
 [x] Task-011  访问统计（M10）
 [x] Task-012  后台文章 / 项目编辑器（M11）
 [x] Task-013  搜索功能（M7）
-[ ] Task-014  主题切换（M12）
+[x] Task-014  主题切换（M12）
 ```
 
 ### 3.3 P2（差异化 · 目标 = AI 亮点）
@@ -579,9 +579,9 @@ Editor
 ### F12 · 主题切换（M12 · P2）
 
 ```
-[ ] 实现亮色 / 暗色切换
-[ ] 用户偏好保存到 localStorage
-[ ] Tailwind dark: 模式
+[x] 实现亮色 / 暗色切换
+[x] 用户偏好保存到 localStorage
+[x] Tailwind dark: 模式
 ```
 
 ### F13 · 性能优化（M13 · P2）
@@ -972,13 +972,23 @@ Editor
 ### ✅ Task-C014 · 主题切换（M12 / F12）
 
 ```
-[ ] useThemeStore（Pinia）
-[ ] localStorage 持久化
-[ ] 顶栏切换按钮（挂在 SiteNav 上）
-[ ] Tailwind dark: 全量适配
+[x] useThemeStore（Pinia）
+[x] localStorage 持久化
+[x] 顶栏切换按钮（挂在 SiteNav 上）
+[x] Tailwind dark: 全量适配
 ```
 
-**实现说明**：`SiteNav` 已就位，切换按钮直接挂在导航栏右侧即可（`useThemeStore` + localStorage + `<html>` 上挂 `dark` class）。注意现有页面大量使用固定色（`bg-white` / `text-slate-900`），需逐页补 `dark:` 变体，工作量偏大。
+**实现说明**：分 4 批完成 —— ①基础设施（`tailwind.config.js` 加 `darkMode: 'class'`；新增 `stores/theme.ts`，三档偏好 `light` / `dark` / `system`，`system` 跟随操作系统；`index.html` 内联同步脚本在 Vue 加载前挂 `.dark` 防首屏白闪；`main.ts` 挂载后 `initTheme()`；新增 `components/business/ThemeToggle.vue`）②布局与导航（`SiteNav` / `SiteLayout`）③前台页面 + 业务组件 ④管理端全部视图。
+
+**暗色配色基准**（对齐 `UI_DESIGN.md` 三档背景）：页面底 `slate-900` / 交替区 `slate-950` / 卡片 `slate-800`；主文 `slate-100`、次文 `slate-300`·`slate-400`、弱文 `slate-500`；边框 `slate-700`·`slate-800`；emerald 强调色降饱和提亮（`emerald-600` → `emerald-400`，`emerald-50` → `emerald-500/15`）。
+
+**两个特殊处理**：
+- `MarkdownViewer` 正文是 `v-html` 注入，Tailwind 的 `dark:` 变体作用不到 → 用 `:global(html.dark) .markdown-body :deep(...)` 覆盖硬编码 hex。
+- 简历 PDF 导出 / 浏览器打印必须保持亮色「白纸」→ `stores/theme.ts` 的 `withoutDark(fn)` 临时摘掉 `<html>` 上的 `.dark` 类名，执行完恢复。
+
+**踩坑**：管理端 22 个表单控件只写了 `border` 没写 `bg`，暗色下落到浏览器 UA 默认灰底（`rgb(59,59,59)`）且文字仍是默认黑。**加暗色变体时要同时扫「压根没写颜色的控件」**。另：`mvn package` 会覆盖运行中的后端 jar，Windows 下会报 `Unable to rename ... .jar.original`，需先停后端。
+
+**验收**：`npm run build` 通过；58 个 `dark:` 工具类全部生成进产物 CSS；浏览器实测切换 / 刷新持久化 / system 跟随 / 前台 8 页 + 管理端 5 视图配色均正确，控制台无 error。详见 `CURRENT_STATUS.md` → 最近更新。
 
 ---
 

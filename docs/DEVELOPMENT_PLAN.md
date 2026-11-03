@@ -108,7 +108,7 @@
 
 ### Day 10：体验优化
 
-- [ ] 暗色模式切换（= Task-C014 主题切换，M12）
+- [x] 暗色模式切换（= Task-C014 主题切换，M12）—— `darkMode: 'class'` + `stores/theme.ts`（light/dark/system）+ `ThemeToggle` + 全站 `dark:` 变体
 - [ ] 首页 Hero 动画（@vueuse/motion）
 - [x] 路由懒加载
 - [x] 图片懒加载（`loading="lazy"`）

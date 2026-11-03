@@ -83,7 +83,7 @@
   - 支持 Composition API 风格的 `setup store`
   - 体积小（~1KB），天然支持 TS
   - DevTools 支持
-- **项目角色**：`useAdminStore` / `useProjectStore` / `useArticleStore` / `useChatStore`（AI 会话）
+- **项目角色**：`useAdminStore` / `useThemeStore` / `useSiteStore` / `useChatStore`（AI 会话）
 - **面试可讲点**：Pinia vs Vuex（移除 mutations、完整 TS 支持）
 
 ### 2.6 Tailwind CSS（样式）
@@ -92,6 +92,10 @@
   - 原子化 CSS：`flex` / `grid` / `text-lg` / `bg-blue-500`
   - JIT 引擎按需生成
   - 暗色模式（`dark:` 前缀）
+- **暗色模式策略**（Task-C014 实现）：`darkMode: 'class'` —— 由 `<html>` 上的 `.dark` 类名控制，**不是** `prefers-color-scheme` 媒体查询（媒体查询无法覆盖用户手动切换）。
+  - 切换开关：`stores/theme.ts` 的 `useThemeStore`（`light` / `dark` / `system` 三档，偏好持久化到 `localStorage`）
+  - 防首屏白闪：`index.html` 内联同步脚本在 Vue 加载前就把 `.dark` 挂上 —— CSS 加载和 JS 初始化之间不会有亮色一帧
+  - 三档背景对应 `UI_DESIGN.md` 的白 / 浅灰 / 深色：`slate-900`（页面底）/ `slate-950`（交替区）/ `slate-800`（卡片）
 - **项目角色**：所有页面与组件样式
 - **面试可讲点**：原子化 CSS vs BEM，JIT 原理
 
