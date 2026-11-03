@@ -1,5 +1,6 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
+import { MotionPlugin } from '@vueuse/motion'
 import App from './App.vue'
 import router from './router'
 import { useThemeStore } from './stores/theme'
@@ -8,6 +9,8 @@ import './style.css'
 const app = createApp(App)
 app.use(createPinia())
 app.use(router)
+// @vueuse/motion（Day 10 · Hero 动画）：注册 v-motion 指令，支持进场动画 / 滚动驱动变体
+app.use(MotionPlugin)
 app.mount('#app')
 
 // 主题同步（Task-C014）

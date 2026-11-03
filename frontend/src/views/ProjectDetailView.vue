@@ -11,6 +11,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { fetchProjectDetail } from '@/api/project'
 import MarkdownViewer from '@/components/business/MarkdownViewer.vue'
+import { applyDocumentTitle, cleanTextForMeta } from '@/utils/seo'
 import type { ProjectDetail } from '@/types'
 
 const route = useRoute()
@@ -31,9 +32,16 @@ onMounted(async () => {
   try {
     const res = await fetchProjectDetail(id)
     project.value = res.data ?? null
-    if (!project.value) notFound.value = true
+    if (!project.value) {
+      notFound.value = true
+      applyDocumentTitle('项目不存在', '您访问的项目不存在或已下线。')
+    } else {
+      // SEO：数据到达后，用具体项目标题 / 副标题覆盖路由元信息的通用标题
+      applyDocumentTitle(project.value.title, cleanTextForMeta(project.value.subtitle || project.value.description))
+    }
   } catch {
     notFound.value = true
+    applyDocumentTitle('项目不存在', '您访问的项目不存在或已下线。')
   } finally {
     loading.value = false
   }

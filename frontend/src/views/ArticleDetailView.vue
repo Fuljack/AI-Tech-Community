@@ -11,6 +11,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { useScroll } from '@vueuse/core'
 import { fetchArticleDetail } from '@/api/article'
+import { applyDocumentTitle, cleanTextForMeta } from '@/utils/seo'
 import MarkdownViewer, { type TocItem } from '@/components/business/MarkdownViewer.vue'
 import ArticleTOC from '@/components/business/ArticleTOC.vue'
 import MessageBoard from '@/components/business/MessageBoard.vue'
@@ -48,9 +49,19 @@ onMounted(async () => {
   try {
     const res = await fetchArticleDetail(idOrSlug)
     article.value = res.data ?? null
-    if (!article.value) notFound.value = true
+    if (!article.value) {
+      notFound.value = true
+      applyDocumentTitle('文章不存在', '您访问的文章不存在或已下线。')
+    } else {
+      // SEO：数据到达后，用具体文章标题 / 摘要覆盖路由元信息的通用标题
+      applyDocumentTitle(
+        article.value.title,
+        cleanTextForMeta(article.value.summary || article.value.aiSummary || article.value.content),
+      )
+    }
   } catch {
     notFound.value = true
+    applyDocumentTitle('文章不存在', '您访问的文章不存在或已下线。')
   } finally {
     loading.value = false
   }

@@ -1,6 +1,23 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useAdminStore } from '@/stores/admin'
 import { reportPageView } from '@/api/stats'
+import { applyDocumentTitle } from '@/utils/seo'
+
+// 路由元信息类型增强（SEO：title / description）
+declare module 'vue-router' {
+  interface RouteMeta {
+    /** 页面标题（SEO 动态 title 的页面部分） */
+    title?: string
+    /** 页面描述（SEO <meta name="description">） */
+    description?: string
+    /** 管理端标记 */
+    admin?: boolean
+    /** 免登录访问 */
+    public?: boolean
+    /** 需要登录 */
+    requiresAuth?: boolean
+  }
+}
 
 const routes: RouteRecordRaw[] = [
   // ===== 前台（统一套 SiteLayout：顶部全局导航 + 页脚，保证任意页面都能回首页） =====
@@ -11,47 +28,84 @@ const routes: RouteRecordRaw[] = [
       {
         path: '',
         name: 'home',
+        meta: {
+          title: '首页',
+          description:
+            '袁正宇的个人开发者主页——Vue3 + Spring Boot 全栈作品集，专注 AI 应用落地，展示项目、博客与在线简历。',
+        },
         component: () => import('@/views/HomeView.vue'),
       },
       {
         path: 'about',
         name: 'about',
+        meta: {
+          title: '关于我',
+          description: '了解袁正宇的技术栈、关注方向与个人经历——一个专注 AI 应用落地的全栈开发者。',
+        },
         component: () => import('@/views/AboutView.vue'),
       },
       {
         path: 'projects',
         name: 'projects',
+        meta: {
+          title: '项目作品',
+          description: '袁正宇的项目作品集——AI 应用、小程序、全栈工程等完整项目展示与技术栈详解。',
+        },
         component: () => import('@/views/ProjectsView.vue'),
       },
       {
         path: 'projects/:id',
         name: 'project-detail',
+        meta: {
+          title: '项目详情',
+          description: '项目背景、技术栈、架构与实现细节。',
+        },
         component: () => import('@/views/ProjectDetailView.vue'),
       },
       {
         path: 'blog',
         name: 'blog',
+        meta: {
+          title: '博客文章',
+          description: '袁正宇的技术博客——AI、全栈开发、工程实践与学习笔记。',
+        },
         component: () => import('@/views/ArticlesView.vue'),
       },
       {
         path: 'blog/:idOrSlug',
         name: 'article-detail',
+        meta: {
+          title: '文章详情',
+          description: '技术博客文章正文。',
+        },
         component: () => import('@/views/ArticleDetailView.vue'),
       },
       {
         path: 'resume',
         name: 'resume',
+        meta: {
+          title: '在线简历',
+          description: '袁正宇的在线简历——技能栈、工作经历、教育背景与亮点项目，支持导出 PDF。',
+        },
         component: () => import('@/views/ResumeView.vue'),
       },
       {
         path: 'search',
         name: 'search',
+        meta: {
+          title: '搜索',
+          description: '搜索袁正宇主页中的项目与博客文章。',
+        },
         component: () => import('@/views/SearchView.vue'),
       },
       {
         // 404 也套前台布局，保证出错时仍能导航回首页
         path: ':pathMatch(.*)*',
         name: 'not-found',
+        meta: {
+          title: '页面不存在',
+          description: '您访问的页面不存在或已被移除。',
+        },
         component: () => import('@/views/NotFoundView.vue'),
       },
     ],
@@ -60,7 +114,12 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/admin/login',
     name: 'admin-login',
-    meta: { admin: true, public: true },
+    meta: {
+      admin: true,
+      public: true,
+      title: '管理后台登录',
+      description: 'AI-Tech-Community 管理后台登录。',
+    },
     component: () => import('@/views/admin/AdminLoginView.vue'),
   },
   // 登录后区域：共享 AdminLayout（侧边栏 + 顶部条）
@@ -76,44 +135,52 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'dashboard',
         name: 'admin-dashboard',
+        meta: { title: '管理后台', description: '站点数据概览与访问统计。' },
         component: () => import('@/views/admin/AdminDashboardView.vue'),
       },
       // 文章
       {
         path: 'articles',
         name: 'admin-articles',
+        meta: { title: '文章管理', description: '管理博客文章。' },
         component: () => import('@/views/admin/AdminArticleListView.vue'),
       },
       {
         path: 'articles/new',
         name: 'admin-article-new',
+        meta: { title: '新建文章', description: '撰写并发布新博客文章。' },
         component: () => import('@/views/admin/AdminArticleEditorView.vue'),
       },
       {
         path: 'articles/:id/edit',
         name: 'admin-article-edit',
+        meta: { title: '编辑文章', description: '编辑博客文章。' },
         component: () => import('@/views/admin/AdminArticleEditorView.vue'),
       },
       // 项目
       {
         path: 'projects',
         name: 'admin-projects',
+        meta: { title: '项目管理', description: '管理项目作品。' },
         component: () => import('@/views/admin/AdminProjectListView.vue'),
       },
       {
         path: 'projects/new',
         name: 'admin-project-new',
+        meta: { title: '新建项目', description: '创建新项目作品。' },
         component: () => import('@/views/admin/AdminProjectEditorView.vue'),
       },
       {
         path: 'projects/:id/edit',
         name: 'admin-project-edit',
+        meta: { title: '编辑项目', description: '编辑项目作品。' },
         component: () => import('@/views/admin/AdminProjectEditorView.vue'),
       },
       // 留言
       {
         path: 'messages',
         name: 'admin-messages',
+        meta: { title: '留言管理', description: '管理访客留言。' },
         component: () => import('@/views/admin/AdminMessageListView.vue'),
       },
     ],
@@ -153,11 +220,17 @@ router.beforeEach((to) => {
 })
 
 /**
- * 访问统计上报（Task-C011 / M10）：每次路由切换上报一次页面访问。
- * - 管理端路由不计入前台统计
- * - 上报是旁路能力，失败静默忽略，不影响页面渲染
+ * 路由后置钩子（Day 10 / SEO + Task-C011 / M10 访问统计）：
+ *  - SEO：按路由元信息改写 document.title 与 <meta name="description">；
+ *    项目 / 文章详情页在数据到达后由组件内 applyDocumentTitle 覆盖为具体标题与摘要
+ *  - 访问统计：管理端路由不计入前台统计；上报失败静默忽略
  */
 router.afterEach((to) => {
+  const title = to.meta.title
+  if (title) {
+    applyDocumentTitle(title, to.meta.description)
+  }
+
   if (to.path.startsWith('/admin')) return
   reportPageView(to.path)
 })

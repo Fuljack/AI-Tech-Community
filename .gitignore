@@ -35,4 +35,7 @@ installers/
 
 # Sandbox 调试日志
 data/mysql-data/
-mysql-data/
+mysql-data/# Build artifacts
+frontend/build_check.txt
+frontend/temp/
+
