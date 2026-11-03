@@ -62,7 +62,7 @@ const onClear = () => {
   <div class="relative">
     <svg
       aria-hidden
-      class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+      class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500"
       fill="none"
       stroke="currentColor"
       stroke-width="2"
@@ -76,7 +76,7 @@ const onClear = () => {
       type="search"
       :value="inner"
       :placeholder="placeholder"
-      class="w-full rounded-md border border-slate-200 bg-white text-slate-700 placeholder:text-slate-400 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+      class="w-full rounded-md border border-slate-200 bg-white text-slate-700 placeholder:text-slate-400 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-emerald-500 dark:focus:ring-emerald-500/30"
       :class="size === 'lg' ? 'py-3 pl-9 pr-9 text-base' : 'py-2 pl-9 pr-9 text-sm'"
       @input="onInput"
     />
@@ -85,7 +85,7 @@ const onClear = () => {
       v-if="inner"
       type="button"
       aria-label="清空搜索"
-      class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-slate-600"
+      class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
       @click="onClear"
     >
       <svg

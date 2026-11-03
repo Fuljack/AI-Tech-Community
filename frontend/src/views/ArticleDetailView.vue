@@ -63,7 +63,7 @@ function onHeadingsUpdate(h: TocItem[]) {
 </script>
 
 <template>
-  <main class="bg-white text-slate-900">
+  <main class="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
     <!-- 阅读进度条 -->
     <div
       class="fixed left-0 top-0 z-50 h-[3px] bg-emerald-500 transition-[width] duration-150 ease-out"
@@ -71,21 +71,21 @@ function onHeadingsUpdate(h: TocItem[]) {
     />
 
     <!-- 加载态 -->
-    <section v-if="loading" class="flex min-h-[50vh] items-center justify-center text-slate-400">
+    <section v-if="loading" class="flex min-h-[50vh] items-center justify-center text-slate-400 dark:text-slate-500">
       加载中...
     </section>
 
     <!-- 不存在 -->
     <section v-else-if="notFound" class="flex min-h-[50vh] flex-col items-center justify-center gap-4">
-      <p class="text-lg text-slate-500">文章不存在或已下线</p>
-      <RouterLink to="/blog" class="text-sm text-emerald-600 hover:underline">
+      <p class="text-lg text-slate-500 dark:text-slate-400">文章不存在或已下线</p>
+      <RouterLink to="/blog" class="text-sm text-emerald-600 hover:underline dark:text-emerald-400">
         ← 返回文章列表
       </RouterLink>
     </section>
 
     <template v-else-if="article">
       <!-- 头图 / 标题 -->
-      <section class="bg-slate-900 text-slate-100">
+      <section class="bg-slate-900 text-slate-100 dark:bg-slate-950">
         <div class="mx-auto max-w-[1120px] px-6 py-16 sm:px-12 sm:py-20">
           <RouterLink to="/blog" class="inline-flex items-center text-xs text-emerald-400 hover:text-emerald-300">
             ← 文章列表
@@ -110,7 +110,7 @@ function onHeadingsUpdate(h: TocItem[]) {
           <h1 class="mt-4 text-3xl font-bold tracking-tight sm:text-5xl">
             {{ article.title }}
           </h1>
-          <p v-if="article.summary" class="mt-3 max-w-2xl text-base text-slate-400 sm:text-lg">
+          <p v-if="article.summary" class="mt-3 max-w-2xl text-base text-slate-400 dark:text-slate-400 sm:text-lg">
             {{ article.summary }}
           </p>
 
@@ -127,7 +127,7 @@ function onHeadingsUpdate(h: TocItem[]) {
       </section>
 
       <!-- 两栏：Markdown + TOC -->
-      <section class="bg-white">
+      <section class="bg-white dark:bg-slate-900">
         <div class="mx-auto flex max-w-[1120px] flex-col gap-8 px-6 py-16 sm:px-12 sm:py-20 lg:flex-row">
           <div class="min-w-0 flex-1">
             <MarkdownViewer
@@ -135,7 +135,7 @@ function onHeadingsUpdate(h: TocItem[]) {
               :source="article.content"
               @update:headings="onHeadingsUpdate"
             />
-            <p v-else class="text-slate-400">正文为空。</p>
+            <p v-else class="text-slate-400 dark:text-slate-500">正文为空。</p>
           </div>
           <div class="hidden w-56 shrink-0 lg:block">
             <div class="sticky top-24">
@@ -146,28 +146,28 @@ function onHeadingsUpdate(h: TocItem[]) {
       </section>
 
       <!-- AI 摘要 -->
-      <section v-if="article.aiSummary" class="bg-slate-50">
+      <section v-if="article.aiSummary" class="bg-slate-50 dark:bg-slate-950">
         <div class="mx-auto max-w-[1120px] px-6 py-12 sm:px-12 sm:py-16">
-          <h2 class="mb-4 text-sm font-semibold uppercase tracking-[0.18em] text-violet-600">
+          <h2 class="mb-4 text-sm font-semibold uppercase tracking-[0.18em] text-violet-600 dark:text-violet-400">
             AI 摘要
           </h2>
-          <div class="rounded-lg border border-violet-100 bg-white p-5 text-sm leading-relaxed text-slate-700">
+          <div class="rounded-lg border border-violet-100 bg-white p-5 text-sm leading-relaxed text-slate-700 dark:border-violet-500/30 dark:bg-slate-800 dark:text-slate-300">
             {{ article.aiSummary }}
           </div>
         </div>
       </section>
 
       <!-- 留言板 -->
-      <section v-if="article.id" class="bg-slate-50">
+      <section v-if="article.id" class="bg-slate-50 dark:bg-slate-950">
         <div class="mx-auto max-w-[1120px] px-6 py-16 sm:px-12 sm:py-20">
           <MessageBoard target-type="article" :target-id="article.id" />
         </div>
       </section>
 
       <!-- Footer 区 -->
-      <section class="bg-white">
+      <section class="bg-white dark:bg-slate-900">
         <div class="mx-auto max-w-[1120px] px-6 py-10 sm:px-12">
-          <RouterLink to="/blog" class="text-sm text-emerald-600 hover:underline">
+          <RouterLink to="/blog" class="text-sm text-emerald-600 hover:underline dark:text-emerald-400">
             ← 返回文章列表
           </RouterLink>
         </div>

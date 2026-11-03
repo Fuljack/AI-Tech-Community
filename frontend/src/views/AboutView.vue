@@ -49,15 +49,15 @@ const fallbackAbout = `# 关于我
 </script>
 
 <template>
-  <main class="bg-white text-slate-900">
+  <main class="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
     <!-- Hero · 浅灰（与首页深色 Hero 形成对比） -->
-    <section class="bg-slate-50">
+    <section class="bg-slate-50 dark:bg-slate-950">
       <div class="mx-auto max-w-[1120px] px-6 py-24 sm:px-12 sm:py-32">
-        <div v-if="loading" class="text-slate-400">加载中...</div>
+        <div v-if="loading" class="text-slate-400 dark:text-slate-500">加载中...</div>
         <div v-else-if="profile" class="flex flex-col items-start gap-8 sm:flex-row sm:items-center">
           <div class="shrink-0">
             <div
-              class="h-32 w-32 overflow-hidden rounded-full border-2 border-emerald-400/40 bg-slate-200 sm:h-40 sm:w-40"
+              class="h-32 w-32 overflow-hidden rounded-full border-2 border-emerald-400/40 bg-slate-200 dark:bg-slate-800 sm:h-40 sm:w-40"
             >
               <img
                 v-if="profile.avatar"
@@ -70,16 +70,16 @@ const fallbackAbout = `# 关于我
           </div>
 
           <div class="flex-1">
-            <p class="mb-3 text-sm font-medium uppercase tracking-[0.18em] text-emerald-600">
+            <p class="mb-3 text-sm font-medium uppercase tracking-[0.18em] text-emerald-600 dark:text-emerald-400">
               About
             </p>
-            <h1 class="text-4xl font-bold leading-[1.1] tracking-tight text-slate-900 sm:text-5xl">
+            <h1 class="text-4xl font-bold leading-[1.1] tracking-tight text-slate-900 dark:text-slate-100 sm:text-5xl">
               {{ profile.name }}
             </h1>
-            <p class="mt-3 text-lg font-medium text-slate-600 sm:text-xl">
+            <p class="mt-3 text-lg font-medium text-slate-600 dark:text-slate-300 sm:text-xl">
               {{ profile.title }}
             </p>
-            <p v-if="profile.intro" class="mt-5 max-w-2xl text-base leading-relaxed text-slate-500 sm:text-lg">
+            <p v-if="profile.intro" class="mt-5 max-w-2xl text-base leading-relaxed text-slate-500 dark:text-slate-400 sm:text-lg">
               {{ profile.intro }}
             </p>
 
@@ -87,23 +87,23 @@ const fallbackAbout = `# 关于我
               <span
                 v-for="t in profile.focus"
                 :key="t"
-                class="rounded border border-emerald-200 bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-700"
+                class="rounded border border-emerald-200 bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
               >
                 {{ t }}
               </span>
             </div>
 
-            <p v-if="profile.location" class="mt-6 text-sm text-slate-400">
+            <p v-if="profile.location" class="mt-6 text-sm text-slate-400 dark:text-slate-500">
               📍 {{ profile.location }}
             </p>
           </div>
         </div>
-        <div v-else class="text-slate-400">暂无个人信息。</div>
+        <div v-else class="text-slate-400 dark:text-slate-500">暂无个人信息。</div>
       </div>
     </section>
 
     <!-- Section 01 · 三段技能栈（白色） -->
-    <section id="skills" class="bg-white">
+    <section id="skills" class="bg-white dark:bg-slate-900">
       <div class="mx-auto max-w-[1120px] px-6 py-24 sm:px-12 sm:py-32">
         <SectionHeader
           index="01."
@@ -115,7 +115,7 @@ const fallbackAbout = `# 关于我
     </section>
 
     <!-- Section 02 · 关于我（浅灰 · 长文阅读） -->
-    <section id="about-md" class="bg-slate-50">
+    <section id="about-md" class="bg-slate-50 dark:bg-slate-950">
       <div class="mx-auto max-w-[1120px] px-6 py-24 sm:px-12 sm:py-32">
         <SectionHeader
           index="02."

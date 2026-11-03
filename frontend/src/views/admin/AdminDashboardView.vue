@@ -65,72 +65,72 @@ function formatDate(date: string) {
 <template>
   <section class="mx-auto max-w-[1120px] px-6 py-10">
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-      <div class="rounded-xl bg-white border border-slate-200 p-6 shadow-sm">
-        <p class="text-xs uppercase tracking-wider text-slate-500">登录账号</p>
+      <div class="rounded-xl bg-white border border-slate-200 p-6 shadow-sm dark:border-slate-800 dark:bg-slate-800">
+        <p class="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">登录账号</p>
         <p class="mt-2 text-xl font-semibold">{{ adminStore.admin?.username }}</p>
-        <p class="mt-1 text-sm text-slate-500">
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
           昵称：{{ adminStore.admin?.nickname || '—' }}
         </p>
       </div>
-      <div class="rounded-xl bg-white border border-slate-200 p-6 shadow-sm">
-        <p class="text-xs uppercase tracking-wider text-slate-500">Token 状态</p>
-        <p class="mt-2 text-xl font-semibold text-emerald-600">已登录</p>
-        <p class="mt-1 text-sm text-slate-500">有效期 7 天</p>
+      <div class="rounded-xl bg-white border border-slate-200 p-6 shadow-sm dark:border-slate-800 dark:bg-slate-800">
+        <p class="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Token 状态</p>
+        <p class="mt-2 text-xl font-semibold text-emerald-600 dark:text-emerald-400">已登录</p>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">有效期 7 天</p>
       </div>
-      <div class="rounded-xl bg-white border border-slate-200 p-6 shadow-sm">
-        <p class="text-xs uppercase tracking-wider text-slate-500">当前阶段</p>
-        <p class="mt-2 text-xl font-semibold">P1 · 访问统计</p>
-        <p class="mt-1 text-sm text-slate-500">Task-C011</p>
+      <div class="rounded-xl bg-white border border-slate-200 p-6 shadow-sm dark:border-slate-800 dark:bg-slate-800">
+        <p class="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">当前阶段</p>
+        <p class="mt-2 text-xl font-semibold">P1 · 主题切换</p>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Task-C014</p>
       </div>
     </div>
 
     <!-- 访问统计（Task-C011 / M10） -->
     <div class="mt-8">
       <div class="mb-4 flex items-center justify-between">
-        <h3 class="text-sm font-semibold text-slate-700">访问统计</h3>
-        <span class="text-xs text-slate-500">{{ stats?.date ?? '—' }}</span>
+        <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300">访问统计</h3>
+        <span class="text-xs text-slate-500 dark:text-slate-400">{{ stats?.date ?? '—' }}</span>
       </div>
 
-      <div v-if="statsError" class="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">
+      <div v-if="statsError" class="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300">
         {{ statsError }}
       </div>
 
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm">
-          <p class="text-xs uppercase tracking-wider text-slate-500">今日 PV</p>
-          <p class="mt-2 text-3xl font-semibold tabular-nums text-slate-900">
+        <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-800">
+          <p class="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">今日 PV</p>
+          <p class="mt-2 text-3xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
             {{ stats?.todayPv ?? '—' }}
           </p>
-          <p class="mt-1 text-xs text-slate-400">页面浏览量</p>
+          <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">页面浏览量</p>
         </div>
-        <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm">
-          <p class="text-xs uppercase tracking-wider text-slate-500">今日 UV</p>
-          <p class="mt-2 text-3xl font-semibold tabular-nums text-emerald-600">
+        <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-800">
+          <p class="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">今日 UV</p>
+          <p class="mt-2 text-3xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
             {{ stats?.todayUv ?? '—' }}
           </p>
-          <p class="mt-1 text-xs text-slate-400">独立访客（按 IP）</p>
+          <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">独立访客（按 IP）</p>
         </div>
-        <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm">
-          <p class="text-xs uppercase tracking-wider text-slate-500">昨日 PV</p>
-          <p class="mt-2 text-3xl font-semibold tabular-nums text-slate-700">
+        <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-800">
+          <p class="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">昨日 PV</p>
+          <p class="mt-2 text-3xl font-semibold tabular-nums text-slate-700 dark:text-slate-300">
             {{ stats?.yesterdayPv ?? '—' }}
           </p>
-          <p class="mt-1 text-xs text-slate-400">昨日浏览量</p>
+          <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">昨日浏览量</p>
         </div>
-        <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm">
-          <p class="text-xs uppercase tracking-wider text-slate-500">昨日 UV</p>
-          <p class="mt-2 text-3xl font-semibold tabular-nums text-slate-700">
+        <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-800">
+          <p class="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">昨日 UV</p>
+          <p class="mt-2 text-3xl font-semibold tabular-nums text-slate-700 dark:text-slate-300">
             {{ stats?.yesterdayUv ?? '—' }}
           </p>
-          <p class="mt-1 text-xs text-slate-400">昨日独立访客</p>
+          <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">昨日独立访客</p>
         </div>
       </div>
 
       <div class="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
         <!-- 近 7 日趋势 -->
-        <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm">
-          <p class="text-xs uppercase tracking-wider text-slate-500">近 7 日 PV 趋势</p>
-          <div v-if="!trendBars.length" class="mt-6 text-sm text-slate-400">暂无数据</div>
+        <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-800">
+          <p class="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">近 7 日 PV 趋势</p>
+          <div v-if="!trendBars.length" class="mt-6 text-sm text-slate-400 dark:text-slate-500">暂无数据</div>
           <div v-else class="mt-5 flex gap-2">
             <div
               v-for="d in trendBars"
@@ -138,7 +138,7 @@ function formatDate(date: string) {
               class="flex flex-1 flex-col items-center gap-1.5"
               :title="`${d.date} · PV ${d.pv} / UV ${d.uv}`"
             >
-              <span class="text-xs tabular-nums text-slate-500">{{ d.pv }}</span>
+              <span class="text-xs tabular-nums text-slate-500 dark:text-slate-400">{{ d.pv }}</span>
               <!-- 轨道固定高度，柱子用百分比填充轨道（父级需有确定高度才能解析 %） -->
               <div class="flex h-24 w-full items-end">
                 <div
@@ -146,27 +146,27 @@ function formatDate(date: string) {
                   :style="{ height: `${Math.max(d.heightPercent, 2)}%` }"
                 />
               </div>
-              <span class="text-[10px] text-slate-400">{{ formatDate(d.date) }}</span>
+              <span class="text-[10px] text-slate-400 dark:text-slate-500">{{ formatDate(d.date) }}</span>
             </div>
           </div>
         </div>
 
         <!-- 当日页面分布 -->
-        <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm">
-          <p class="text-xs uppercase tracking-wider text-slate-500">今日页面访问分布</p>
-          <div v-if="!stats?.topPages?.length" class="mt-6 text-sm text-slate-400">暂无数据</div>
+        <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-800">
+          <p class="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">今日页面访问分布</p>
+          <div v-if="!stats?.topPages?.length" class="mt-6 text-sm text-slate-400 dark:text-slate-500">暂无数据</div>
           <ul v-else class="mt-4 space-y-2.5">
             <li v-for="p in stats.topPages" :key="p.path" class="text-sm">
               <div class="flex items-baseline justify-between gap-3">
-                <span class="truncate text-slate-700">
+                <span class="truncate text-slate-700 dark:text-slate-300">
                   {{ pathLabel(p.path) }}
-                  <span class="ml-1 text-xs text-slate-400">{{ p.path }}</span>
+                  <span class="ml-1 text-xs text-slate-400 dark:text-slate-500">{{ p.path }}</span>
                 </span>
-                <span class="shrink-0 text-xs tabular-nums text-slate-500">
+                <span class="shrink-0 text-xs tabular-nums text-slate-500 dark:text-slate-400">
                   PV {{ p.pv }} · UV {{ p.uv }}
                 </span>
               </div>
-              <div class="mt-1 h-1.5 w-full rounded-full bg-slate-100">
+              <div class="mt-1 h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-700">
                 <div
                   class="h-1.5 rounded-full bg-emerald-500"
                   :style="{ width: `${Math.round((p.pv / maxPagePv) * 100)}%` }"
@@ -180,34 +180,34 @@ function formatDate(date: string) {
 
     <div class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
       <button
-        class="group text-left rounded-xl border border-slate-200 bg-white p-6 hover:border-emerald-400 hover:shadow-sm transition"
+        class="group text-left rounded-xl border border-slate-200 bg-white p-6 hover:border-emerald-400 hover:shadow-sm transition dark:border-slate-800 dark:bg-slate-800 dark:hover:border-emerald-500"
         @click="router.push('/admin/articles/new')"
       >
-        <p class="text-xs uppercase tracking-wider text-slate-500">快速入口</p>
-        <p class="mt-2 text-lg font-semibold text-slate-900 group-hover:text-emerald-700">
+        <p class="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">快速入口</p>
+        <p class="mt-2 text-lg font-semibold text-slate-900 group-hover:text-emerald-700 dark:text-slate-100 dark:group-hover:text-emerald-300">
           ✎ 写新文章
         </p>
-        <p class="mt-1 text-sm text-slate-500">创建一篇新的 Markdown 文章</p>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">创建一篇新的 Markdown 文章</p>
       </button>
       <button
-        class="group text-left rounded-xl border border-slate-200 bg-white p-6 hover:border-emerald-400 hover:shadow-sm transition"
+        class="group text-left rounded-xl border border-slate-200 bg-white p-6 hover:border-emerald-400 hover:shadow-sm transition dark:border-slate-800 dark:bg-slate-800 dark:hover:border-emerald-500"
         @click="router.push('/admin/projects/new')"
       >
-        <p class="text-xs uppercase tracking-wider text-slate-500">快速入口</p>
-        <p class="mt-2 text-lg font-semibold text-slate-900 group-hover:text-emerald-700">
+        <p class="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">快速入口</p>
+        <p class="mt-2 text-lg font-semibold text-slate-900 group-hover:text-emerald-700 dark:text-slate-100 dark:group-hover:text-emerald-300">
           ◫ 新建项目
         </p>
-        <p class="mt-1 text-sm text-slate-500">展示一个新作品到「项目」页</p>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">展示一个新作品到「项目」页</p>
       </button>
       <button
-        class="group text-left rounded-xl border border-slate-200 bg-white p-6 hover:border-emerald-400 hover:shadow-sm transition"
+        class="group text-left rounded-xl border border-slate-200 bg-white p-6 hover:border-emerald-400 hover:shadow-sm transition dark:border-slate-800 dark:bg-slate-800 dark:hover:border-emerald-500"
         @click="router.push('/admin/messages')"
       >
-        <p class="text-xs uppercase tracking-wider text-slate-500">快速入口</p>
-        <p class="mt-2 text-lg font-semibold text-slate-900 group-hover:text-emerald-700">
+        <p class="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">快速入口</p>
+        <p class="mt-2 text-lg font-semibold text-slate-900 group-hover:text-emerald-700 dark:text-slate-100 dark:group-hover:text-emerald-300">
           ✉ 管理留言
         </p>
-        <p class="mt-1 text-sm text-slate-500">查看访客留言，显示 / 隐藏</p>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">查看访客留言，显示 / 隐藏</p>
       </button>
     </div>
   </section>

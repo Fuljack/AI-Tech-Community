@@ -56,44 +56,44 @@ async function onSubmit() {
 </script>
 
 <template>
-  <main class="min-h-screen bg-slate-950 flex items-center justify-center px-6 py-12">
+  <main class="min-h-screen bg-slate-100 flex items-center justify-center px-6 py-12 dark:bg-slate-950">
     <div class="w-full max-w-md">
       <!-- Logo -->
       <div class="mb-8 flex flex-col items-center text-center">
         <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-500 text-slate-950 font-black text-xl shadow-lg">
           A
         </div>
-        <h1 class="mt-4 text-2xl font-semibold text-white">管理端登录</h1>
-        <p class="mt-1 text-sm text-slate-400">仅限作者本人维护内容时使用</p>
+        <h1 class="mt-4 text-2xl font-semibold text-slate-900 dark:text-white">管理端登录</h1>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">仅限作者本人维护内容时使用</p>
       </div>
 
       <!-- 表单 -->
       <form
-        class="rounded-2xl bg-slate-900/70 backdrop-blur border border-slate-800 p-8 shadow-2xl space-y-5"
+        class="rounded-2xl bg-white backdrop-blur border border-slate-200 p-8 shadow-2xl space-y-5 dark:bg-slate-900/70 dark:border-slate-800"
         @submit.prevent="onSubmit"
       >
         <div>
-          <label class="block text-sm text-slate-300 mb-1.5">用户名</label>
+          <label class="block text-sm text-slate-600 dark:text-slate-300 mb-1.5">用户名</label>
           <input
             v-model="form.username"
             type="text"
             autocomplete="username"
             placeholder="admin"
-            class="w-full rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2.5 text-slate-100 placeholder-slate-600 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition"
+            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 placeholder-slate-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-100 dark:placeholder-slate-600"
           />
         </div>
         <div>
-          <label class="block text-sm text-slate-300 mb-1.5">密码</label>
+          <label class="block text-sm text-slate-600 dark:text-slate-300 mb-1.5">密码</label>
           <input
             v-model="form.password"
             type="password"
             autocomplete="current-password"
             placeholder="••••••••"
-            class="w-full rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2.5 text-slate-100 placeholder-slate-600 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition"
+            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 placeholder-slate-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-100 dark:placeholder-slate-600"
           />
         </div>
 
-        <p v-if="errorMsg" class="text-sm text-rose-400 -my-1">{{ errorMsg }}</p>
+        <p v-if="errorMsg" class="text-sm text-rose-600 dark:text-rose-400 -my-1">{{ errorMsg }}</p>
 
         <button
           type="submit"
@@ -103,13 +103,13 @@ async function onSubmit() {
           {{ submitting ? '登录中...' : '登录' }}
         </button>
 
-        <p class="text-xs text-slate-500 text-center pt-1">
-          默认账号 <code class="text-slate-400">admin</code> / <code class="text-slate-400">admin123</code>
+        <p class="text-xs text-slate-500 text-center pt-1 dark:text-slate-500">
+          默认账号 <code class="text-slate-600 dark:text-slate-400">admin</code> / <code class="text-slate-600 dark:text-slate-400">admin123</code>
         </p>
       </form>
 
-      <p class="mt-6 text-center text-xs text-slate-500">
-        <RouterLink to="/" class="hover:text-emerald-400 transition">← 返回前台</RouterLink>
+      <p class="mt-6 text-center text-xs text-slate-500 dark:text-slate-500">
+        <RouterLink to="/" class="hover:text-emerald-600 dark:hover:text-emerald-400 transition">← 返回前台</RouterLink>
       </p>
     </div>
   </main>

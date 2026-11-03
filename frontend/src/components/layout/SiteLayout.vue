@@ -20,14 +20,14 @@ const showSiteChrome = computed(() => !route.path.startsWith('/admin'))
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col">
+  <div class="flex min-h-screen flex-col bg-white dark:bg-slate-900">
     <SiteNav v-if="showSiteChrome" class="print:hidden" />
 
     <div class="flex-1">
       <RouterView />
     </div>
 
-    <footer v-if="showSiteChrome" class="print:hidden bg-slate-900 text-slate-500">
+    <footer v-if="showSiteChrome" class="print:hidden bg-slate-900 text-slate-500 dark:bg-slate-950 dark:text-slate-400">
       <div class="mx-auto max-w-[1120px] px-6 py-8 text-center text-xs sm:px-12">
         © {{ new Date().getFullYear() }} {{ siteStore.name }} · Built with Vue 3 + Vite
       </div>

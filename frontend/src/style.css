@@ -10,9 +10,40 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* 暗色模式（Task-C014）：Tailwind 用 darkMode: 'class'，由 <html class="dark"> 触发 */
+html.dark {
+  color-scheme: dark;
+}
+
 html,
 body,
 #app {
   height: 100%;
   margin: 0;
+}
+
+body {
+  background-color: #ffffff;
+}
+
+html.dark body {
+  background-color: #0f172a;
+}
+
+/* 暗色下滚动条跟随主题，避免出现突兀的亮色条 */
+html.dark {
+  scrollbar-color: #334155 #0f172a;
+}
+
+/* 打印一律使用亮色（简历 PDF 导出不应受暗色主题影响） */
+@media print {
+  html,
+  html.dark {
+    color-scheme: light;
+    background: #ffffff;
+  }
+
+  html.dark body {
+    background: #ffffff;
+  }
 }

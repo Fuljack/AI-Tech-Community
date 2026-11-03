@@ -41,23 +41,23 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main class="bg-white text-slate-900">
+  <main class="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
     <!-- 加载态 -->
-    <section v-if="loading" class="flex min-h-[50vh] items-center justify-center text-slate-400">
+    <section v-if="loading" class="flex min-h-[50vh] items-center justify-center text-slate-400 dark:text-slate-500">
       加载中...
     </section>
 
     <!-- 不存在 -->
     <section v-else-if="notFound" class="flex min-h-[50vh] flex-col items-center justify-center gap-4">
-      <p class="text-lg text-slate-500">项目不存在或已下线</p>
-      <RouterLink to="/projects" class="text-sm text-emerald-600 hover:underline">
+      <p class="text-lg text-slate-500 dark:text-slate-400">项目不存在或已下线</p>
+      <RouterLink to="/projects" class="text-sm text-emerald-600 hover:underline dark:text-emerald-400">
         ← 返回项目列表
       </RouterLink>
     </section>
 
     <template v-else-if="project">
       <!-- 头图 / 标题 -->
-      <section class="bg-slate-900 text-slate-100">
+      <section class="bg-slate-900 text-slate-100 dark:bg-slate-950">
         <div class="mx-auto max-w-[1120px] px-6 py-16 sm:px-12 sm:py-20">
           <RouterLink to="/projects" class="inline-flex items-center text-xs text-emerald-400 hover:text-emerald-300">
             ← 项目列表
@@ -81,57 +81,57 @@ onMounted(async () => {
           <h1 class="mt-4 text-3xl font-bold tracking-tight sm:text-5xl">
             {{ project.title }}
           </h1>
-          <p v-if="project.subtitle" class="mt-3 max-w-2xl text-base text-slate-400 sm:text-lg">
+          <p v-if="project.subtitle" class="mt-3 max-w-2xl text-base text-slate-400 dark:text-slate-400 sm:text-lg">
             {{ project.subtitle }}
           </p>
         </div>
       </section>
 
       <!-- 技术栈 + 链接 -->
-      <section class="bg-slate-50">
+      <section class="bg-slate-50 dark:bg-slate-950">
         <div class="mx-auto max-w-[1120px] px-6 py-12 sm:px-12 sm:py-16">
-          <h2 class="mb-6 text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">
+          <h2 class="mb-6 text-sm font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
             技术栈
           </h2>
 
           <div v-if="project.techStack" class="grid grid-cols-1 gap-6 md:grid-cols-3">
             <div v-if="project.techStack.frontend?.length">
-              <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-emerald-600">
+              <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                 Frontend
               </h3>
               <div class="flex flex-wrap gap-1.5">
                 <span
                   v-for="t in project.techStack.frontend"
                   :key="t"
-                  class="rounded border border-emerald-200 bg-white px-2 py-0.5 text-xs text-emerald-700"
+                  class="rounded border border-emerald-200 bg-white px-2 py-0.5 text-xs text-emerald-700 dark:border-emerald-500/30 dark:bg-slate-800 dark:text-emerald-300"
                 >
                   {{ t }}
                 </span>
               </div>
             </div>
             <div v-if="project.techStack.backend?.length">
-              <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-sky-600">
+              <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-sky-600 dark:text-sky-400">
                 Backend
               </h3>
               <div class="flex flex-wrap gap-1.5">
                 <span
                   v-for="t in project.techStack.backend"
                   :key="t"
-                  class="rounded border border-sky-200 bg-white px-2 py-0.5 text-xs text-sky-700"
+                  class="rounded border border-sky-200 bg-white px-2 py-0.5 text-xs text-sky-700 dark:border-sky-500/30 dark:bg-slate-800 dark:text-sky-300"
                 >
                   {{ t }}
                 </span>
               </div>
             </div>
             <div v-if="project.techStack.ai?.length">
-              <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-violet-600">
+              <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-violet-600 dark:text-violet-400">
                 AI
               </h3>
               <div class="flex flex-wrap gap-1.5">
                 <span
                   v-for="t in project.techStack.ai"
                   :key="t"
-                  class="rounded border border-violet-200 bg-white px-2 py-0.5 text-xs text-violet-700"
+                  class="rounded border border-violet-200 bg-white px-2 py-0.5 text-xs text-violet-700 dark:border-violet-500/30 dark:bg-slate-800 dark:text-violet-300"
                 >
                   {{ t }}
                 </span>
@@ -146,7 +146,7 @@ onMounted(async () => {
               :href="project.links.github"
               target="_blank"
               rel="noreferrer"
-              class="inline-flex items-center rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700"
+              class="inline-flex items-center rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
             >
               GitHub ↗
             </a>
@@ -155,14 +155,14 @@ onMounted(async () => {
               :href="project.links.demo"
               target="_blank"
               rel="noreferrer"
-              class="inline-flex items-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-600"
+              class="inline-flex items-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-emerald-500 dark:hover:text-emerald-400"
             >
               在线 Demo ↗
             </a>
             <RouterLink
               v-if="project.links.blog"
               :to="project.links.blog"
-              class="inline-flex items-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-600"
+              class="inline-flex items-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-emerald-500 dark:hover:text-emerald-400"
             >
               相关文章 →
             </RouterLink>
@@ -171,20 +171,20 @@ onMounted(async () => {
       </section>
 
       <!-- 项目介绍 Markdown -->
-      <section class="bg-white">
+      <section class="bg-white dark:bg-slate-900">
         <div class="mx-auto max-w-[1120px] px-6 py-16 sm:px-12 sm:py-20">
-          <h2 class="mb-6 text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">
+          <h2 class="mb-6 text-sm font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
             项目介绍
           </h2>
           <MarkdownViewer v-if="project.description" :source="project.description" />
-          <p v-else class="text-slate-400">暂无介绍。</p>
+          <p v-else class="text-slate-400 dark:text-slate-500">暂无介绍。</p>
         </div>
       </section>
 
       <!-- 截图 Gallery -->
-      <section v-if="project.gallery && project.gallery.length" class="bg-slate-50">
+      <section v-if="project.gallery && project.gallery.length" class="bg-slate-50 dark:bg-slate-950">
         <div class="mx-auto max-w-[1120px] px-6 py-16 sm:px-12 sm:py-20">
-          <h2 class="mb-6 text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">
+          <h2 class="mb-6 text-sm font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
             截图
           </h2>
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -194,7 +194,7 @@ onMounted(async () => {
               :href="src"
               target="_blank"
               rel="noreferrer"
-              class="block overflow-hidden rounded-lg border border-slate-200 bg-white"
+              class="block overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-800"
             >
               <img
                 :src="src"

@@ -27,22 +27,22 @@ const pageNumbers = computed(() => Array.from({ length: totalPages.value }, (_, 
 </script>
 
 <template>
-  <main class="bg-white text-slate-900">
+  <main class="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
     <!-- Banner -->
-    <section class="bg-slate-900 text-slate-100">
+    <section class="bg-slate-900 text-slate-100 dark:bg-slate-950">
       <div class="mx-auto max-w-[1120px] px-6 py-20 sm:px-12 sm:py-28">
         <p class="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-emerald-400">
           Projects
         </p>
         <h1 class="text-4xl font-bold tracking-tight sm:text-5xl">项目展示</h1>
-        <p class="mt-4 max-w-2xl text-base text-slate-400 sm:text-lg">
+        <p class="mt-4 max-w-2xl text-base text-slate-400 dark:text-slate-400 sm:text-lg">
           这里汇总了我最近在做的、能完整讲清楚的项目。点击卡片可查看详细介绍、技术栈与链接。
         </p>
       </div>
     </section>
 
     <!-- 列表 -->
-    <section class="bg-slate-50">
+    <section class="bg-slate-50 dark:bg-slate-950">
       <div class="mx-auto max-w-[1120px] px-6 py-16 sm:px-12 sm:py-20">
         <SectionHeader
           index="01."
@@ -60,7 +60,7 @@ const pageNumbers = computed(() => Array.from({ length: totalPages.value }, (_, 
             :class="
               category === c.value
                 ? 'border-emerald-500 bg-emerald-500 text-white'
-                : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-400 hover:text-emerald-600'
+                : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-400 hover:text-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:text-emerald-400'
             "
             @click="setCategory(c.value)"
           >
@@ -69,7 +69,7 @@ const pageNumbers = computed(() => Array.from({ length: totalPages.value }, (_, 
 
           <RouterLink
             to="/search"
-            class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-1.5 text-sm text-slate-600 transition hover:border-emerald-400 hover:text-emerald-600"
+            class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-1.5 text-sm text-slate-600 transition hover:border-emerald-400 hover:text-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:text-emerald-400"
           >
             <svg
               aria-hidden
@@ -87,7 +87,7 @@ const pageNumbers = computed(() => Array.from({ length: totalPages.value }, (_, 
         </div>
 
         <!-- 网格 -->
-        <div v-if="loading" class="py-12 text-center text-slate-400">加载中...</div>
+        <div v-if="loading" class="py-12 text-center text-slate-400 dark:text-slate-500">加载中...</div>
         <div
           v-else-if="records.length"
           class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
@@ -96,12 +96,12 @@ const pageNumbers = computed(() => Array.from({ length: totalPages.value }, (_, 
             v-for="p in records"
             :key="p.id"
             :to="`/projects/${p.id}`"
-            class="block focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2"
+            class="block focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950"
           >
             <ProjectCard :project="p" />
           </RouterLink>
         </div>
-        <p v-else class="py-12 text-center text-slate-400">该分类下暂无项目。</p>
+        <p v-else class="py-12 text-center text-slate-400 dark:text-slate-500">该分类下暂无项目。</p>
 
         <!-- 分页器 -->
         <nav
@@ -111,7 +111,7 @@ const pageNumbers = computed(() => Array.from({ length: totalPages.value }, (_, 
         >
           <button
             type="button"
-            class="rounded border border-slate-200 bg-white px-3 py-1 text-sm text-slate-600 transition hover:border-emerald-400 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
+            class="rounded border border-slate-200 bg-white px-3 py-1 text-sm text-slate-600 transition hover:border-emerald-400 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:text-emerald-400"
             :disabled="current <= 1"
             @click="setPage(current - 1)"
           >
@@ -125,7 +125,7 @@ const pageNumbers = computed(() => Array.from({ length: totalPages.value }, (_, 
             :class="
               n === current
                 ? 'border-emerald-500 bg-emerald-500 text-white'
-                : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-400 hover:text-emerald-600'
+                : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-400 hover:text-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:text-emerald-400'
             "
             @click="setPage(n)"
           >
@@ -133,7 +133,7 @@ const pageNumbers = computed(() => Array.from({ length: totalPages.value }, (_, 
           </button>
           <button
             type="button"
-            class="rounded border border-slate-200 bg-white px-3 py-1 text-sm text-slate-600 transition hover:border-emerald-400 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
+            class="rounded border border-slate-200 bg-white px-3 py-1 text-sm text-slate-600 transition hover:border-emerald-400 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:text-emerald-400"
             :disabled="current >= totalPages"
             @click="setPage(current + 1)"
           >

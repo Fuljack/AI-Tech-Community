@@ -182,6 +182,12 @@ watch(
   max-width: 70ch;
 }
 
+/* 暗色模式（Task-C014）：Markdown 内容是 v-html 注入的，
+   Tailwind 的 dark: 变体作用不到，所以这里用 :global(.dark) 覆盖 */
+:global(html.dark) .markdown-body {
+  color: #e2e8f0;
+}
+
 .markdown-body :deep(h1) {
   font-size: 1.875rem;
   font-weight: 700;
@@ -303,5 +309,51 @@ watch(
 .markdown-body :deep(strong) {
   font-weight: 600;
   color: #0f172a;
+}
+
+/* ===== 暗色模式覆盖 ===== */
+
+:global(html.dark) .markdown-body :deep(h2) {
+  border-top-color: #334155;
+}
+
+:global(html.dark) .markdown-body :deep(a) {
+  color: #34d399;
+}
+
+:global(html.dark) .markdown-body :deep(a):hover {
+  color: #6ee7b7;
+}
+
+:global(html.dark) .markdown-body :deep(code) {
+  background: #1e293b;
+  color: #e2e8f0;
+}
+
+:global(html.dark) .markdown-body :deep(pre) {
+  background: #020617;
+  color: #e2e8f0;
+}
+
+:global(html.dark) .markdown-body :deep(blockquote) {
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
+:global(html.dark) .markdown-body :deep(th),
+:global(html.dark) .markdown-body :deep(td) {
+  border-color: #334155;
+}
+
+:global(html.dark) .markdown-body :deep(th) {
+  background: #1e293b;
+}
+
+:global(html.dark) .markdown-body :deep(hr) {
+  border-top-color: #334155;
+}
+
+:global(html.dark) .markdown-body :deep(strong) {
+  color: #f1f5f9;
 }
 </style>

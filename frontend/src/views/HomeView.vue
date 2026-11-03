@@ -18,15 +18,15 @@ onMounted(load)
 </script>
 
 <template>
-  <main class="bg-white text-slate-900">
+  <main class="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
     <!-- Hero · 深色 -->
     <Hero v-if="profile" :profile="profile" />
-    <section v-else class="flex min-h-[50vh] items-center justify-center bg-slate-900 text-slate-400">
+    <section v-else class="flex min-h-[50vh] items-center justify-center bg-slate-900 text-slate-400 dark:bg-slate-950">
       Loading...
     </section>
 
     <!-- Section 01 · 技术能力（白色） -->
-    <section id="skills" class="bg-white">
+    <section id="skills" class="bg-white dark:bg-slate-900">
       <div class="mx-auto max-w-[1120px] px-6 py-24 sm:px-12 sm:py-32">
         <SectionHeader
           index="01."
@@ -41,7 +41,7 @@ onMounted(load)
     </section>
 
     <!-- Section 02 · 亮点项目（浅灰） -->
-    <section id="projects" class="bg-slate-50">
+    <section id="projects" class="bg-slate-50 dark:bg-slate-950">
       <div class="mx-auto max-w-[1120px] px-6 py-24 sm:px-12 sm:py-32">
         <SectionHeader
           index="02."
@@ -58,12 +58,12 @@ onMounted(load)
             :project="p"
           />
         </div>
-        <p v-else class="text-slate-400">暂无项目。</p>
+        <p v-else class="text-slate-400 dark:text-slate-500">暂无项目。</p>
       </div>
     </section>
 
     <!-- Section 03 · 最新文章（白色） -->
-    <section id="articles" class="bg-white">
+    <section id="articles" class="bg-white dark:bg-slate-900">
       <div class="mx-auto max-w-[1120px] px-6 py-24 sm:px-12 sm:py-32">
         <SectionHeader
           index="03."
@@ -78,15 +78,15 @@ onMounted(load)
             v-for="a in articles"
             :key="a.id"
             :to="`/blog/${a.slug || a.id}`"
-            class="block focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2"
+            class="block focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
           >
             <ArticleCard :article="a" />
           </RouterLink>
         </div>
-        <p v-else class="text-slate-400">暂无文章。</p>
+        <p v-else class="text-slate-400 dark:text-slate-500">暂无文章。</p>
 
         <div v-if="articles.length" class="mt-8 text-right">
-          <RouterLink to="/blog" class="text-sm text-emerald-600 hover:underline">
+          <RouterLink to="/blog" class="text-sm text-emerald-600 hover:underline dark:text-emerald-400">
             查看全部文章 →
           </RouterLink>
         </div>
@@ -94,7 +94,7 @@ onMounted(load)
     </section>
 
     <!-- Section 04 · 留言板（浅灰） -->
-    <section id="messages" class="bg-slate-50">
+    <section id="messages" class="bg-slate-50 dark:bg-slate-950">
       <div class="mx-auto max-w-[1120px] px-6 py-24 sm:px-12 sm:py-32">
         <SectionHeader
           index="04."
@@ -106,7 +106,7 @@ onMounted(load)
     </section>
 
     <!-- Section 05 · 联系方式 / CTA（深色） -->
-    <section v-if="profile" id="contact" class="bg-slate-900 text-slate-200">
+    <section v-if="profile" id="contact" class="bg-slate-900 text-slate-200 dark:bg-slate-950">
       <div class="mx-auto max-w-[1120px] px-6 py-24 text-center sm:px-12 sm:py-32">
         <p class="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-emerald-400">
           05.
@@ -114,7 +114,7 @@ onMounted(load)
         <h2 class="text-3xl font-bold tracking-tight text-white sm:text-4xl">
           想聊聊？
         </h2>
-        <p class="mx-auto mt-4 max-w-xl text-slate-400">
+        <p class="mx-auto mt-4 max-w-xl text-slate-400 dark:text-slate-400">
           欢迎通过下方方式联系，或者直接在站内留言。
         </p>
 

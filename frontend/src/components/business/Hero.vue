@@ -14,12 +14,12 @@ defineProps<{
 
 <template>
   <section
-    class="relative flex min-h-[85vh] w-full items-center overflow-hidden bg-slate-900 text-slate-100"
+    class="relative flex min-h-[85vh] w-full items-center overflow-hidden bg-slate-900 text-slate-100 dark:bg-slate-950"
   >
     <!-- 背景纹理：低饱和几何 + 半透明遮罩 -->
     <div
       aria-hidden
-      class="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800"
+      class="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900"
     />
     <div
       aria-hidden
@@ -39,7 +39,7 @@ defineProps<{
         <!-- 头像 -->
         <div class="shrink-0">
           <div
-            class="h-28 w-28 overflow-hidden rounded-full border-2 border-emerald-400/40 bg-slate-800 sm:h-36 sm:w-36"
+            class="h-28 w-28 overflow-hidden rounded-full border-2 border-emerald-400/40 bg-slate-800 dark:bg-slate-800 sm:h-36 sm:w-36"
           >
             <img
               v-if="profile.avatar"
@@ -62,13 +62,13 @@ defineProps<{
             {{ profile.name }}
           </h1>
           <p
-            class="mt-4 text-lg font-medium text-slate-300 sm:text-2xl"
+            class="mt-4 text-lg font-medium text-slate-300 sm:text-2xl dark:text-slate-200"
           >
             {{ profile.title }}
           </p>
           <p
             v-if="profile.intro"
-            class="mt-6 max-w-2xl text-base leading-relaxed text-slate-400 sm:text-lg"
+            class="mt-6 max-w-2xl text-base leading-relaxed text-slate-400 sm:text-lg dark:text-slate-400"
           >
             {{ profile.intro }}
           </p>

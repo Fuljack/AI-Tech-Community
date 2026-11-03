@@ -9,6 +9,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAdminStore } from '@/stores/admin'
 import { logout as apiLogout } from '@/api/auth'
+import ThemeToggle from '@/components/business/ThemeToggle.vue'
 
 interface NavItem {
   label: string
@@ -53,19 +54,19 @@ function isActive(to: string) {
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-50 text-slate-900 flex">
+  <div class="min-h-screen bg-slate-50 text-slate-900 flex dark:bg-slate-900 dark:text-slate-100">
     <!-- 侧边栏 -->
     <aside
-      class="bg-white border-r border-slate-200 flex flex-col transition-all duration-200"
+      class="bg-white border-r border-slate-200 flex flex-col transition-all duration-200 dark:bg-slate-950 dark:border-slate-800"
       :class="collapsed ? 'w-16' : 'w-56'"
     >
-      <div class="h-14 flex items-center px-4 border-b border-slate-200 gap-3">
+      <div class="h-14 flex items-center px-4 border-b border-slate-200 gap-3 dark:border-slate-800">
         <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-400 to-cyan-500 text-slate-950 font-black shrink-0">
           A
         </div>
         <span v-if="!collapsed" class="font-semibold tracking-tight">Tech Admin</span>
         <button
-          class="ml-auto text-slate-400 hover:text-slate-700 transition"
+          class="ml-auto text-slate-400 hover:text-slate-700 transition dark:hover:text-slate-200"
           :title="collapsed ? '展开' : '收起'"
           @click="collapsed = !collapsed"
         >
@@ -81,8 +82,8 @@ function isActive(to: string) {
           class="flex items-center gap-3 px-3 py-2 rounded-md text-sm transition"
           :class="
             isActive(item.to)
-              ? 'bg-emerald-50 text-emerald-700 font-medium'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              ? 'bg-emerald-50 text-emerald-700 font-medium dark:bg-emerald-500/15 dark:text-emerald-300'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
           "
         >
           <span class="text-base w-5 text-center shrink-0">{{ item.icon }}</span>
@@ -90,25 +91,26 @@ function isActive(to: string) {
         </RouterLink>
       </nav>
 
-      <div class="p-3 border-t border-slate-200 text-xs text-slate-400" v-if="!collapsed">
+      <div class="p-3 border-t border-slate-200 text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500" v-if="!collapsed">
         v0.1 · P1
       </div>
     </aside>
 
     <!-- 右侧主区域 -->
     <div class="flex-1 flex flex-col min-w-0">
-      <header class="h-14 bg-white border-b border-slate-200 flex items-center px-6 gap-4 shrink-0">
-        <h2 class="text-sm font-medium text-slate-700">
+      <header class="h-14 bg-white border-b border-slate-200 flex items-center px-6 gap-4 shrink-0 dark:bg-slate-950 dark:border-slate-800">
+        <h2 class="text-sm font-medium text-slate-700 dark:text-slate-300">
           {{ NAV_ITEMS.find((n) => n.to === activeKey)?.label ?? 'Admin' }}
         </h2>
         <div class="ml-auto flex items-center gap-3 text-sm">
-          <span class="text-slate-500">
-            <span class="text-slate-900 font-medium">
+          <span class="text-slate-500 dark:text-slate-400">
+            <span class="text-slate-900 font-medium dark:text-slate-100">
               {{ adminStore.admin?.nickname || adminStore.admin?.username || 'Admin' }}
             </span>
           </span>
+          <ThemeToggle />
           <button
-            class="rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-100 transition text-slate-700"
+            class="rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-100 transition text-slate-700 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
             @click="onLogout"
           >
             退出

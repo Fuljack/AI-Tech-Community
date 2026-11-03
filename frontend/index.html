@@ -1,10 +1,29 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <title>袁正宇 · 个人主页</title>
+    <script>
+      // 主题初始化（Task-C014）
+      // 必须在 Vue 加载前同步执行，否则暗色用户会先看到一帧亮色（白屏闪烁）。
+      // 逻辑与 src/stores/theme.ts 保持一致。
+      ;(function () {
+        try {
+          var pref = localStorage.getItem('theme_preference')
+          if (pref !== 'light' && pref !== 'dark' && pref !== 'system') pref = 'system'
+          var dark =
+            pref === 'system'
+              ? window.matchMedia('(prefers-color-scheme: dark)').matches
+              : pref === 'dark'
+          document.documentElement.classList.toggle('dark', dark)
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+        } catch (e) {
+          // localStorage 不可用：保持默认亮色
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="app"></div>

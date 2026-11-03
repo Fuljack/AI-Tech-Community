@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * 项目编辑器（Task-C012 / F09）。
  * 路径：/admin/projects/new 或 /admin/projects/:id/edit
@@ -212,19 +212,19 @@ onMounted(loadForEdit)
         <h1 class="text-xl font-semibold">
           {{ isEdit ? '编辑项目' : '新建项目' }}
         </h1>
-        <p class="text-sm text-slate-500" v-if="isEdit">ID #{{ editId }}</p>
+        <p class="text-sm text-slate-500 dark:text-slate-400" v-if="isEdit">ID #{{ editId }}</p>
       </div>
       <div class="flex items-center gap-2">
         <button
           v-if="isEdit"
-          class="rounded-md border border-rose-300 text-rose-600 px-3 py-1.5 text-sm hover:bg-rose-50 transition disabled:opacity-50"
+          class="rounded-md border border-rose-300 dark:border-rose-500/40 text-rose-600 dark:text-rose-400 px-3 py-1.5 text-sm hover:bg-rose-50 hover:bg-rose-500/10 transition disabled:opacity-50"
           :disabled="saving"
           @click="onDelete"
         >
           删除
         </button>
         <button
-          class="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 transition"
+          class="rounded-md border border-slate-300 dark:border-slate-600 px-3 py-1.5 text-sm hover:bg-slate-100 hover:bg-slate-700 transition"
           @click="onCancel"
         >
           取消
@@ -241,67 +241,67 @@ onMounted(loadForEdit)
 
     <div
       v-if="errorMsg"
-      class="mb-4 rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700"
+      class="mb-4 rounded-md border border-rose-200 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 px-4 py-2 text-sm text-rose-700 dark:text-rose-300"
     >
       {{ errorMsg }}
     </div>
     <div
       v-if="successMsg"
-      class="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-700"
+      class="mb-4 rounded-md border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 px-4 py-2 text-sm text-emerald-700 dark:text-emerald-300"
     >
       {{ successMsg }}
     </div>
 
-    <div v-if="loading" class="py-12 text-center text-slate-400">加载中…</div>
+    <div v-if="loading" class="py-12 text-center text-slate-400 dark:text-slate-500">加载中…</div>
 
     <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- 表单 -->
       <div class="lg:col-span-2 space-y-4">
-        <div class="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-          <h3 class="text-sm font-semibold text-slate-700">基础信息</h3>
+        <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-5 space-y-4">
+          <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300">基础信息</h3>
 
           <label class="block">
-            <span class="text-xs text-slate-500">标题 *</span>
+            <span class="text-xs text-slate-500 dark:text-slate-400">标题 *</span>
             <input
               v-model="form.title"
               type="text"
-              class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              class="mt-1 w-full rounded-md border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
           </label>
 
           <label class="block">
-            <span class="text-xs text-slate-500">副标题</span>
+            <span class="text-xs text-slate-500 dark:text-slate-400">副标题</span>
             <input
               v-model="form.subtitle"
               type="text"
-              class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              class="mt-1 w-full rounded-md border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
               placeholder="Vue3 + Spring Boot + LLM"
             />
           </label>
 
           <div class="grid grid-cols-3 gap-3">
             <label class="block">
-              <span class="text-xs text-slate-500">分类</span>
+              <span class="text-xs text-slate-500 dark:text-slate-400">分类</span>
               <select
                 v-model="form.category"
-                class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm bg-white focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                class="mt-1 w-full rounded-md border border-slate-300 dark:border-slate-600 px-3 py-2 text-sm bg-white dark:bg-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
               >
                 <option v-for="c in CATEGORIES" :key="c" :value="c">{{ c }}</option>
               </select>
             </label>
             <label class="block">
-              <span class="text-xs text-slate-500">排序权重</span>
+              <span class="text-xs text-slate-500 dark:text-slate-400">排序权重</span>
               <input
                 v-model.number="form.sort"
                 type="number"
-                class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                class="mt-1 w-full rounded-md border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
               />
             </label>
             <label class="block">
-              <span class="text-xs text-slate-500">状态</span>
+              <span class="text-xs text-slate-500 dark:text-slate-400">状态</span>
               <select
                 v-model.number="form.status"
-                class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm bg-white focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                class="mt-1 w-full rounded-md border border-slate-300 dark:border-slate-600 px-3 py-2 text-sm bg-white dark:bg-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
               >
                 <option :value="1">显示</option>
                 <option :value="0">隐藏</option>
@@ -310,120 +310,120 @@ onMounted(loadForEdit)
           </div>
 
           <label class="block">
-            <span class="text-xs text-slate-500">封面 URL</span>
+            <span class="text-xs text-slate-500 dark:text-slate-400">封面 URL</span>
             <input
               v-model="form.cover"
               type="text"
-              class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              class="mt-1 w-full rounded-md border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
               placeholder="https://..."
             />
           </label>
 
           <label class="flex items-center gap-2 text-sm">
             <input v-model="form.highlight" type="checkbox" :true-value="1" :false-value="0" />
-            <span class="text-slate-700">设为首页推荐</span>
+            <span class="text-slate-700 dark:text-slate-300">设为首页推荐</span>
           </label>
         </div>
 
         <!-- 技术栈 -->
-        <div class="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-          <h3 class="text-sm font-semibold text-slate-700">技术栈（逗号或换行分隔）</h3>
+        <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-5 space-y-3">
+          <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300">技术栈（逗号或换行分隔）</h3>
           <label class="block">
-            <span class="text-xs text-slate-500">前端</span>
+            <span class="text-xs text-slate-500 dark:text-slate-400">前端</span>
             <input
               v-model="form.skills.frontend"
               type="text"
-              class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              class="mt-1 w-full rounded-md border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
               placeholder="Vue3, TypeScript, Vite"
             />
           </label>
           <label class="block">
-            <span class="text-xs text-slate-500">后端</span>
+            <span class="text-xs text-slate-500 dark:text-slate-400">后端</span>
             <input
               v-model="form.skills.backend"
               type="text"
-              class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              class="mt-1 w-full rounded-md border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
               placeholder="Spring Boot, MySQL"
             />
           </label>
           <label class="block">
-            <span class="text-xs text-slate-500">AI</span>
+            <span class="text-xs text-slate-500 dark:text-slate-400">AI</span>
             <input
               v-model="form.skills.ai"
               type="text"
-              class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              class="mt-1 w-full rounded-md border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
               placeholder="LangChain, LLM, RAG"
             />
           </label>
         </div>
 
         <!-- 链接 -->
-        <div class="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-          <h3 class="text-sm font-semibold text-slate-700">外部链接</h3>
+        <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-5 space-y-3">
+          <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300">外部链接</h3>
           <label class="block">
-            <span class="text-xs text-slate-500">GitHub</span>
-            <input v-model="form.links.github" type="text" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+            <span class="text-xs text-slate-500 dark:text-slate-400">GitHub</span>
+            <input v-model="form.links.github" type="text" class="mt-1 w-full rounded-md border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500" />
           </label>
           <label class="block">
-            <span class="text-xs text-slate-500">Demo</span>
-            <input v-model="form.links.demo" type="text" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+            <span class="text-xs text-slate-500 dark:text-slate-400">Demo</span>
+            <input v-model="form.links.demo" type="text" class="mt-1 w-full rounded-md border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500" />
           </label>
           <label class="block">
-            <span class="text-xs text-slate-500">关联博客 slug</span>
-            <input v-model="form.links.blog" type="text" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+            <span class="text-xs text-slate-500 dark:text-slate-400">关联博客 slug</span>
+            <input v-model="form.links.blog" type="text" class="mt-1 w-full rounded-md border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800 px-3 py-2 text-sm font-mono focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500" />
           </label>
         </div>
 
         <!-- 截图 -->
-        <div class="rounded-xl border border-slate-200 bg-white p-5">
-          <h3 class="text-sm font-semibold text-slate-700 mb-2">截图 URL（每行一个）</h3>
+        <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-5">
+          <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">截图 URL（每行一个）</h3>
           <textarea
             v-model="form.galleryText"
             rows="4"
-            class="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            class="w-full rounded-md border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800 px-3 py-2 font-mono text-xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
             placeholder="https://.../1.png&#10;https://.../2.png"
           />
-          <p class="mt-2 text-xs text-slate-500">
+          <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">
             共 {{ galleryList.length }} 张
           </p>
         </div>
 
         <!-- 描述 Markdown -->
-        <div class="rounded-xl border border-slate-200 bg-white p-5">
-          <h3 class="text-sm font-semibold text-slate-700 mb-2">项目介绍（Markdown）</h3>
+        <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-5">
+          <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">项目介绍（Markdown）</h3>
           <textarea
             v-model="form.description"
             rows="14"
-            class="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm leading-relaxed focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            class="w-full rounded-md border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800 px-3 py-2 font-mono text-sm leading-relaxed focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
           />
         </div>
       </div>
 
       <!-- 预览 -->
-      <div class="rounded-xl border border-slate-200 bg-white p-5 sticky top-4 self-start max-h-[calc(100vh-2rem)] overflow-auto">
-        <h3 class="text-sm font-semibold text-slate-700 mb-3">预览</h3>
+      <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-5 sticky top-4 self-start max-h-[calc(100vh-2rem)] overflow-auto">
+        <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">预览</h3>
         <div v-if="form.title" class="mb-3">
           <h2 class="text-2xl font-bold">{{ form.title }}</h2>
-          <p v-if="form.subtitle" class="mt-1 text-sm text-slate-500">{{ form.subtitle }}</p>
+          <p v-if="form.subtitle" class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ form.subtitle }}</p>
         </div>
 
         <div v-if="previewSkills.frontend.length || previewSkills.backend.length || previewSkills.ai.length" class="space-y-2 mb-4">
           <div v-if="previewSkills.frontend.length">
-            <p class="text-xs text-slate-500">前端</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">前端</p>
             <div class="flex flex-wrap gap-1 mt-1">
-              <span v-for="t in previewSkills.frontend" :key="t" class="rounded bg-cyan-50 px-2 py-0.5 text-xs text-cyan-700">{{ t }}</span>
+              <span v-for="t in previewSkills.frontend" :key="t" class="rounded bg-cyan-50 dark:bg-cyan-500/15 px-2 py-0.5 text-xs text-cyan-700 dark:text-cyan-300">{{ t }}</span>
             </div>
           </div>
           <div v-if="previewSkills.backend.length">
-            <p class="text-xs text-slate-500">后端</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">后端</p>
             <div class="flex flex-wrap gap-1 mt-1">
-              <span v-for="t in previewSkills.backend" :key="t" class="rounded bg-violet-50 px-2 py-0.5 text-xs text-violet-700">{{ t }}</span>
+              <span v-for="t in previewSkills.backend" :key="t" class="rounded bg-violet-50 dark:bg-violet-500/15 px-2 py-0.5 text-xs text-violet-700 dark:text-violet-300">{{ t }}</span>
             </div>
           </div>
           <div v-if="previewSkills.ai.length">
-            <p class="text-xs text-slate-500">AI</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">AI</p>
             <div class="flex flex-wrap gap-1 mt-1">
-              <span v-for="t in previewSkills.ai" :key="t" class="rounded bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">{{ t }}</span>
+              <span v-for="t in previewSkills.ai" :key="t" class="rounded bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-700 dark:text-emerald-300">{{ t }}</span>
             </div>
           </div>
         </div>

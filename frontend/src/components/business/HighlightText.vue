@@ -34,7 +34,7 @@ const highlighted = computed(() => {
   const escapedKeyword = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return escapedText.replace(
     new RegExp(`(${escapedKeyword})`, 'gi'),
-    '<mark class="rounded bg-amber-100 px-0.5 text-slate-900">$1</mark>',
+    '<mark class="rounded bg-amber-100 px-0.5 text-slate-900 dark:bg-amber-400/25 dark:text-amber-100">$1</mark>',
   )
 })
 </script>

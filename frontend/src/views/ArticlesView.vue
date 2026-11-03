@@ -55,22 +55,22 @@ const onSearch = (e: Event) => {
 </script>
 
 <template>
-  <main class="bg-white text-slate-900">
+  <main class="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
     <!-- Banner -->
-    <section class="bg-slate-900 text-slate-100">
+    <section class="bg-slate-900 text-slate-100 dark:bg-slate-950">
       <div class="mx-auto max-w-[1120px] px-6 py-20 sm:px-12 sm:py-28">
         <p class="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-emerald-400">
           Blog
         </p>
         <h1 class="text-4xl font-bold tracking-tight sm:text-5xl">博客文章</h1>
-        <p class="mt-4 max-w-2xl text-base text-slate-400 sm:text-lg">
+        <p class="mt-4 max-w-2xl text-base text-slate-400 dark:text-slate-400 sm:text-lg">
           记录项目经验、技术踩坑与产品思考。点击卡片可阅读全文、代码示例与延伸链接。
         </p>
       </div>
     </section>
 
     <!-- 列表 -->
-    <section class="bg-slate-50">
+    <section class="bg-slate-50 dark:bg-slate-950">
       <div class="mx-auto max-w-[1120px] px-6 py-16 sm:px-12 sm:py-20">
         <SectionHeader
           index="01."
@@ -86,11 +86,11 @@ const onSearch = (e: Event) => {
               :value="keyword"
               @input="onSearch"
               placeholder="搜索标题 / 摘要 / 标签…"
-              class="w-full flex-1 min-w-[200px] rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 placeholder:text-slate-400 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+              class="w-full flex-1 min-w-[200px] rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 placeholder:text-slate-400 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-emerald-500 dark:focus:ring-emerald-500/30"
             />
             <RouterLink
               to="/search"
-              class="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600 transition hover:border-emerald-400 hover:text-emerald-600"
+              class="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600 transition hover:border-emerald-400 hover:text-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:text-emerald-400"
             >
               <svg
                 aria-hidden
@@ -107,7 +107,7 @@ const onSearch = (e: Event) => {
             </RouterLink>
           </div>
           <div class="flex flex-wrap gap-2">
-            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 self-center">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 self-center dark:text-slate-400">
               分类
             </span>
             <button
@@ -118,7 +118,7 @@ const onSearch = (e: Event) => {
               :class="
                 category === c.value
                   ? 'border-emerald-500 bg-emerald-500 text-white'
-                  : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-400 hover:text-emerald-600'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-400 hover:text-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:text-emerald-400'
               "
               @click="setCategory(c.value)"
             >
@@ -126,7 +126,7 @@ const onSearch = (e: Event) => {
             </button>
           </div>
           <div class="flex flex-wrap gap-2">
-            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 self-center">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 self-center dark:text-slate-400">
               标签
             </span>
             <button
@@ -137,7 +137,7 @@ const onSearch = (e: Event) => {
               :class="
                 tag === t.value
                   ? 'border-sky-500 bg-sky-500 text-white'
-                  : 'border-slate-200 bg-white text-slate-600 hover:border-sky-400 hover:text-sky-600'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-sky-400 hover:text-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:text-sky-300'
               "
               @click="setTag(t.value)"
             >
@@ -147,7 +147,7 @@ const onSearch = (e: Event) => {
         </div>
 
         <!-- 网格 -->
-        <div v-if="loading" class="py-12 text-center text-slate-400">加载中...</div>
+        <div v-if="loading" class="py-12 text-center text-slate-400 dark:text-slate-500">加载中...</div>
         <div
           v-else-if="records.length"
           class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
@@ -156,12 +156,12 @@ const onSearch = (e: Event) => {
             v-for="a in records"
             :key="a.id"
             :to="`/blog/${a.slug || a.id}`"
-            class="block focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2"
+            class="block focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950"
           >
             <ArticleCard :article="a" />
           </RouterLink>
         </div>
-        <p v-else class="py-12 text-center text-slate-400">该筛选条件下暂无文章。</p>
+        <p v-else class="py-12 text-center text-slate-400 dark:text-slate-500">该筛选条件下暂无文章。</p>
 
         <!-- 分页器 -->
         <nav
@@ -171,7 +171,7 @@ const onSearch = (e: Event) => {
         >
           <button
             type="button"
-            class="rounded border border-slate-200 bg-white px-3 py-1 text-sm text-slate-600 transition hover:border-emerald-400 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
+            class="rounded border border-slate-200 bg-white px-3 py-1 text-sm text-slate-600 transition hover:border-emerald-400 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:text-emerald-400"
             :disabled="current <= 1"
             @click="setPage(current - 1)"
           >
@@ -185,7 +185,7 @@ const onSearch = (e: Event) => {
             :class="
               n === current
                 ? 'border-emerald-500 bg-emerald-500 text-white'
-                : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-400 hover:text-emerald-600'
+                : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-400 hover:text-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:text-emerald-400'
             "
             @click="setPage(n)"
           >
@@ -193,7 +193,7 @@ const onSearch = (e: Event) => {
           </button>
           <button
             type="button"
-            class="rounded border border-slate-200 bg-white px-3 py-1 text-sm text-slate-600 transition hover:border-emerald-400 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
+            class="rounded border border-slate-200 bg-white px-3 py-1 text-sm text-slate-600 transition hover:border-emerald-400 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:text-emerald-400"
             :disabled="current >= totalPages"
             @click="setPage(current + 1)"
           >

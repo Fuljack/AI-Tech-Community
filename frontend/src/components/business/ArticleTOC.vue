@@ -75,10 +75,10 @@ defineExpose({ slugify })
 
 <template>
   <aside v-if="headings.length" class="text-sm">
-    <h3 class="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+    <h3 class="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
       目录
     </h3>
-    <ul class="space-y-1.5 border-l border-slate-200">
+    <ul class="space-y-1.5 border-l border-slate-200 dark:border-slate-800">
       <li
         v-for="h in headings"
         :key="h.id"
@@ -89,8 +89,8 @@ defineExpose({ slugify })
           class="block border-l-2 py-1 text-xs leading-snug transition"
           :class="
             activeId === h.id
-              ? 'border-emerald-500 font-semibold text-emerald-700'
-              : 'border-transparent text-slate-500 hover:border-emerald-400 hover:text-emerald-600'
+              ? 'border-emerald-500 font-semibold text-emerald-700 dark:text-emerald-300'
+              : 'border-transparent text-slate-500 hover:border-emerald-400 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400'
           "
           @click="scrollTo(h.id)"
         >
