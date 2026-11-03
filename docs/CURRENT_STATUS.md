@@ -33,18 +33,16 @@ P1 开发
 - [x] Task-C013 搜索功能（M7）：`SearchBar` 组件（300ms 防抖）+ `HighlightText` 关键字高亮 + `SearchView` 结果分组（项目 / 文章）+ 站内入口（首页 / 项目页 / 博客页）
 - [x] 全站导航栏（`SiteNav` + `SiteLayout`）：所有前台页面统一顶部导航，任意页面一键回首页；404 页也纳入
 - [x] Task-C014 主题切换（M12）：`darkMode: 'class'` + `stores/theme.ts`（light / dark / system 三档）+ `ThemeToggle.vue` 切换按钮 + 全站 `dark:` 变体适配
+- [x] 首页 Hero 动画（Day 10）：`@vueuse/motion` 进场动画 + 滚动视差
+- [x] SEO 动态 title/description（Day 10）：路由 `afterEach` 按元信息改写 `document.title` / `<meta description>` + 详情页数据驱动覆盖
 
 ## 当前任务
 
-P1 开发中。Task-C014 主题切换（M12）已完成，**P1 阶段 6/6 全部完成**。下一个任务：**Day 10 剩余两项**（首页 Hero 动画 + SEO 动态 title/description）。
+P1 开发中。**Day 10 两项全部完成**：✅ 首页 Hero 动画、✅ SEO 动态 title/description。P1 阶段 6/6 已完成，Day 10 收尾任务全部完成。下一个任务：**P2 AI 差异化**。
 
 ## 下一步
 
-Day 10 剩余两项（与 Task-C014 同属 Day 10）：
-1. **首页 Hero 动画** —— `@vueuse/motion` 实现进场动画 / 滚动视差。
-2. **SEO** —— 动态 `title` / `description`（路由 `afterEach` 里按路由元信息改写 + `useHead` 或手动改写 `document.title`）。
-
-之后进入 **P2 AI 差异化**（LLM 接入 / AI 摘要标签 / AI 助手 RAG + SSE）与发布阶段（Docker 部署 / README / 面试稿）。
+进入 **P2 AI 差异化**（LLM 接入 / AI 摘要标签 / AI 助手 RAG + SSE）与发布阶段（Docker 部署 / README / 面试稿）。
 
 ## 进行中 / 阻塞
 
@@ -64,6 +62,20 @@ Day 10 剩余两项（与 Task-C014 同属 Day 10）：
 
 ## 最近更新
 
+- ✅ SEO 动态 title/description（Day 10 最后一项）：
+  - **方案**：新增 `src/utils/seo.ts` —— `applyDocumentTitle(pageTitle, description?)`（站点名取自 `useSiteStore`，未加载时先 `load()` 再补全，失败兜底「袁正宇」；调用后拼接 ` - 袁正宇` 写入 `document.title`，并 `upsertMetaDescription` 创建 / 更新 `<meta name="description">`）+ `cleanTextForMeta(md, maxLen=160)`（清洗 Markdown 为纯文本摘要，压缩空行、按 160 字截断）。
+  - **路由元信息**：`router/index.ts` 全部前台 / 管理端路由补 `meta: { title, description }`（`declare module 'vue-router'` 增强 `RouteMeta` 类型）；复用既有 `afterEach` 钩子，先 `applyDocumentTitle(to.meta.title, to.meta.description)` 再执行访问统计上报。
+  - **详情页数据驱动覆盖**：项目详情 / 文章详情异步取数后，在组件内用 `project.title` + `subtitle/description`、`article.title` + `summary/aiSummary/content` 再次调用 `applyDocumentTitle` 覆盖通用标题；加载失败 / 不存在时降级为「项目不存在 / 文章不存在」+ 对应描述。
+  - **index.html**：静态兜底保留 `<title>袁正宇 · 个人主页</title>`，新增 `<meta name="description">` 与 `og:title` / `og:description` / `og:type`。
+  - **自动测试**：`npm run build`（vue-tsc + vite build）通过（485 modules）；CDP 实测 13 条路由（首页 / about / projects / projects/1 / blog / blog/rag-llm-in-practice / resume / search / 404 / projects/9999 / blog/nonexist-slug / admin/login / admin/dashboard）title 与 description 全部正确 —— 详情页被数据覆盖（`AI 个人主页助手 - 袁正宇`、`用 RAG 让 LLM 回答更靠谱 - 袁正宇`），404 与详情页 404 均有专用文案，0 JS 异常、0 控制台 error；SPA 站内点击导航跳转 5 条路由 title/description 同步更新；7 个前台路由回归正常（Hero 动画未受影响）。
+  - **状态**：✅ 功能完成并验收通过。**Day 10 两项全部完成**。
+- ✅ 首页 Hero 动画（Day 10）：
+  - **方案**：`@vueuse/motion`（`MotionPlugin` 已在 `main.ts` 全局注册）实现 **6 处 stagger 进场动画** + **三层滚动视差**。
+  - **进场动画**（`Hero.vue` 模板）：头像（左滑入 `x:-48 → 0` + 缩放 `scale:0.9 → 1`）、「Hi, I'm」（上浮 `y:-14 → 0`）、姓名 H1（`y:28 → 0`）、头衔 / 简介 / 锚点按钮组依次上浮，`enter` 用 `delay` 做 stagger（150 / 250 / 400 / 550 / 700ms），transition 统一 `easeOut`。
+  - **滚动视差**（script）：改用 `@vueuse/core` 的 `useWindowScroll`（v14 中 `useScroll` 需传参，`useReducedMotion` 已移除）；三层系数——渐变层 `k=0.5`、点阵纹理层 `k=0.3`、内容层 `k=0.18`；内容层额外随滚动渐隐 `opacity: 1 - min(y/560, 0.75)`；`prefers-reduced-motion: reduce` 时禁用视差位移（保留入场动画）。
+  - **踩坑记录**：`@vueuse/motion` v3 的 `useSpring` 为 controls 风格（无 `value` 属性）、`@vueuse/core` v14 无 `useReducedMotion` 导出、`useScroll` 需要参数 —— 三处 TS 报错均改为 `useWindowScroll` + 原生 `matchMedia` 规避。
+  - **自动测试**：`npm run build`（vue-tsc + vite build）通过；CDP 驱动 Chromium headless 实测——9 个动画目标全部进入完成态（`opacity:1`、transform 归位 `scale(1) translateZ(0)`），滚动 800px 后三层位移精确匹配（`400px / 240px / 144px`）、内容层 opacity `0.25`；7 个前台路由（`/projects` `/projects/1` `/blog` `/blog/rag-llm-in-practice` `/resume` `/search?q=Vue` `/about`）回归 0 JS 异常、0 控制台 error。
+  - **状态**：✅ 功能完成并验收通过。剩余 Day 10 SEO 任务见「下一步」。
 - ✅ Task-C014 主题切换（M12）：
   - **问题**：项目原本只有亮色一套配色 —— 全部 28 个 `.vue` 文件共约 700 处颜色 utility 写死为 `bg-white` / `text-slate-900` / `bg-slate-50` 等固定值，没有暗色方案，也不跟随操作系统偏好。
   - **解决方案**（分 4 批做，先基础设施后逐层适配）：
