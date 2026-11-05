@@ -10,7 +10,7 @@ v0.1
 
 ## 当前阶段
 
-P1 开发
+P2 开发 —— **AI 个人助手（M6）全链路已完成并通过验收**（Task-D015 / D017-1~4）
 
 ## 已完成
 
@@ -35,18 +35,37 @@ P1 开发
 - [x] Task-C014 主题切换（M12）：`darkMode: 'class'` + `stores/theme.ts`（light / dark / system 三档）+ `ThemeToggle.vue` 切换按钮 + 全站 `dark:` 变体适配
 - [x] 首页 Hero 动画（Day 10）：`@vueuse/motion` 进场动画 + 滚动视差
 - [x] SEO 动态 title/description（Day 10）：路由 `afterEach` 按元信息改写 `document.title` / `<meta description>` + 详情页数据驱动覆盖
+- [x] P2 设计定稿（2026-11-04）：范围收缩为**仅 AI 个人助手（M6）**，且改为**访问者可用（无需登录）**；取消 Task-D016（AI 摘要 / 自动标签）及 `/api/admin/ai/summary`、`/api/admin/ai/tags`；相关文档同步（PROJECT_DESIGN § 三 / § 六 / § 九、FUNCTION_REQUIREMENTS § 三.3 / F06 / Task-D015·D016·D017 / § 六、API_DOCUMENT § 四 / § 八 / § 九、DEVELOPMENT_PLAN Day 12、TECH_STACK § 四、本文档）
+- [x] Task-D015 · LLM 接入（P2）：`LLMClient` 走 OpenAI 兼容协议流式（`/v1/chat/completions`，`stream:true`）；连接 5s / 首 token 20s / 整体 60s 超时；401·429·5xx·超时统一抛 `LLMException` 且不透传上游原文；key 仅走环境变量 `LLM_API_KEY`，未配置时 `isAvailable()=false` 上层静默降级；日志 key 打码 `sk-***`；单元测试覆盖缺 key / 正常流式 / 401 三例
+- [x] Task-D017-1 · RagService（P2）：关键词提取（去控制字符与中英标点、去停用词、长度 ≥2、最多 8 个）+ 三类路由（个人 → profile 整篇 / 项目 → project top5 / 技术 → article top3，命中即合并）+ 打分（标题 ×3 · 副标题摘要标签 ×2 · 正文 ×1，同分按 `create_time DESC`）+ 预算裁剪（800 / 1000 / 700，总 ≤2500 字）+ 零命中 `EMPTY` 不调 LLM + 语料白名单（仅 profile / project / article）
+- [x] Task-D017-2 · AiChatController（P2）：`POST /api/ai/chat` 公开无鉴权（`/api/ai/**` 不在 `AuthInterceptor` 范围）；SSE 帧序 `sessionId → content → references → [DONE]` + 15s 心跳；三级限流 L1 5s（`42902`）/ L2 单 IP 日 30 次 / L3 全站日 500 次（`42903`），失败一律 HTTP 200 + 业务码；`sessionId` 正则校验与重生成、Redis 上下文 `LTRIM -6 -1` + TTL 1800s；缺 key / LLM 异常 / 首 token 超 20s 流式兜底 + `[DONE]`；断连即中断上游读取；Redis 不可用降级放行
+- [x] Task-D017-3 · 前端 `/ai` 页面（P2）：路由级 `AIChatView` + `SiteNav` 入口；`stores/chat.ts`（sessionId / messages / streaming / abortController + sessionStorage 节流落盘）；`api/ai.ts` 手写 SSE 解析（`\n\n` 切帧、剥 `data:`、忽略注释帧、按 Content-Type 分流业务码）；打字机渲染 + 引用卡片 + 停止生成 / 新对话 + 三种状态气泡 + `aria-live`；Markdown 走 `MarkdownViewer({html:false})`，链接白名单 + `rel="noopener noreferrer"`
+- [x] Task-D017-4 · 联调与验收（P2）：42903 两类额度前端气泡与「当天不可重试」、停 Redis 降级（单轮问答可用 / 限流放行 / 页面无报错）、无痕新 profile 无 token 全链路（请求头无 `Authorization`、SSE 正常流式、首帧 `sessionId` 生效）、XSS 与渲染安全、性能优化（AIChatView 路由级懒加载 + MarkdownViewer / html2pdf code-splitting）全部留证
 
 ## 当前任务
 
-P1 开发中。**Day 10 两项全部完成**：✅ 首页 Hero 动画、✅ SEO 动态 title/description。P1 阶段 6/6 已完成，Day 10 收尾任务全部完成。下一个任务：**P2 AI 差异化**。
+**P2（AI 个人助手）全部交付项已完成**：Task-D015、Task-D017-1、D017-2、D017-3、D017-4 均已完成并通过验收，`mvn package`（后端）与 `npm run build`（前端，vue-tsc + vite build）均 RC=0。
+**下一步进入发布阶段** —— `Task-E018 Docker 部署`、`Task-E019 README + 面试稿`。
 
 ## 下一步
 
-进入 **P2 AI 差异化**（LLM 接入 / AI 摘要标签 / AI 助手 RAG + SSE）与发布阶段（Docker 部署 / README / 面试稿）。
+1. **Task-E018 · Docker 部署**（约 3h）—— `Dockerfile`（后端 jar + JRE 17）、前端静态产物 Nginx 配置、`docker-compose.yml`（后端 + Redis + 前端）、环境变量注入 `LLM_API_KEY`（不写进镜像）、健康检查与启动顺序。
+2. **Task-E019 · README + 面试稿**（约 2h）—— 项目亮点（P2 的 RAG + SSE + 三级限流 + 三种降级）、架构图、接口清单、本地启动步骤、验收数据（性能对比 / 限流实测）。
+
+**真机验收待补（需要 `LLM_API_KEY`，不阻塞发布）**：
+
+1. 配真实 key 后的完整链路：`/ai` 真实 LLM 流式增量、`references` 帧由真实检索产出、引用卡片跳转、`/blog/:slug` 与 `/projects/:id` 落地页 title/description 正确。
+2. 资料外问题命中 `NO_HIT_REPLY`（「这个暂时没有提到…」）的真实检索路径（当前零命中判定仅在单测层面验证）。
+3. LLM 401 / 429 / 5xx / 首 token 超 20s 三种线上故障的真实注入（当前以未配 key 的兜底链路替代验证，日志已确认 warning 分支生效）。
+4. 多轮上下文追问（Redis `ai:chat:ctx:*` 真实写入 3 轮并指代生效）—— 需真实 LLM 才能形成有意义的指代回答。
+
+之后如仍有余量，回补 P1 遗留 R1~R5（管理端资料编辑 / 简历项目口径 / 图片上传 / 留言删除）。
+
+> 详细设计见 [PROJECT_DESIGN.md](./PROJECT_DESIGN.md) § 六（6.0~6.11）、[FUNCTION_REQUIREMENTS.md](./FUNCTION_REQUIREMENTS.md) F06 / Task-D015 / D017、[API_DOCUMENT.md](./API_DOCUMENT.md) § 四。
 
 ## 进行中 / 阻塞
 
-无
+- ⚠️ **git push 未完成（环境阻塞，非代码问题）**：本地 commit 已完成，但配置的代理 `127.0.0.1:10808` 当前不可达，`git push origin main` 失败。按约定**不擅自修改全局 git / 系统代理配置**，待网络恢复后手动 `git push origin main` 即可。
 
 ## 已知遗留（暂缓实现）
 
@@ -62,6 +81,33 @@ P1 开发中。**Day 10 两项全部完成**：✅ 首页 Hero 动画、✅ SEO 
 
 ## 最近更新
 
+- ✅ **P2 AI 个人助手全链路完成 + Task-D017-4 联调验收与性能优化（2026-11-05）**：
+  - **限流实测（42903 两类额度）**：Redis 计数键 `ai:chat:quota:{ip}:{yyyyMMdd}` 打到 30、`ai:chat:budget:{yyyyMMdd}` 打到 500 后，前端气泡分别显示「今天的提问次数用完了，明天再来试试」与「AI 助手今日额度已用完」，**不出现「重试」按钮、不启动 5s 倒计时**（`retryable = code !== 42903`、`canRetry()` 对 42903 返回 false），同日再发仍被拦下，即「当天不可重试」。截图 `d0174-01~03`、数据 `d0174-quota-report.json`。
+  - **停 Redis 降级**：停掉 `Redis` 服务后 `/ai` 正常加载、连问两问（间隔 2.05s < L1 5s 窗口）均放行的确为降级路径，两问均拿到流式回答（兜底话术），输入框可用、无错误气泡、`consoleErrors / exceptions / httpFailures` 全空；验证后已把 Redis 服务恢复运行、后端重启并按原始方式（无 `LLM_API_KEY`）启动，测试期间写入的限流键已清理。截图 `d0174-04/05`、数据 `d0174-redis-down-report.json`。
+  - **无 token 全链路（无痕新 profile）**：全新 `user-data-dir` 无任何 localStorage / cookie / token，访问 `/ai` 正常渲染「问问我的 AI 助手」；`POST /api/ai/chat` 请求头仅 `accept / content-type / referer / sec-ch-ua* / user-agent`，**无 `Authorization`、无 Cookie**；响应 `200 + text/event-stream;charset=UTF-8`，首帧即 `data:{"sessionId":"6c124256-…"}`，随后增量 `content` 分 3 帧增长（12 → 22 → 最终 22 字），`streamGrew=true`；刷新后 `sessionStorage.ai_chat_state_v1` 中的 `sessionId` 与首帧一致。截图 `d0174-06`、数据 `d0174-anon-report.json` / `d0174-anon-stream-frames.json` / `d0174-anon-ui-report.json`。
+  - **性能优化（code-splitting）**：
+    - `AIChatView` 本就由路由 `component: () => import(...)` 异步加载；本轮把 `MarkdownViewer`（约 290 KB）与 `html2pdf`（约 673 KB）从**静态依赖**改为**动态 `import()`**，并配套 `defineAsyncComponent`（未加载完成时走页面既有 loading / 空态占位），Markdown 渲染延后到内容出现时，PDF 导出延后到点击「导出 PDF」时（`await import('html2pdf.js')`）。
+    - 构建产物对比：`index.html` 的 `modulepreload` 只剩 5 个共享 chunk（runtime / runtime-core / pinia / request / profile），**不再预载 `MarkdownViewer` 与 `html2pdf`**。路由静态链路体积（原始字节）`AIChatView` 488.88 → 207.60 KB（-281.28）、`ArticleDetailView` 487.82 → 206.44（-281.38）、`ProjectDetailView` 477.57 → 196.19（-281.38）、`AboutView` 392.19 → 194.76（-197.43）；其余路由仅 +1.7 KB 级别波动（共享模块位置变化）。
+    - 运行时实测（`vite preview` + CDP）：`/ai` DCL 77ms / load 89ms / FCP 196ms；`AIChatView` chunk 76ms 起请求（7.3 KB gzip），`MarkdownViewer` chunk 185ms 才由**空闲预取**（`requestIdleCallback`，兜底 `setTimeout 800ms`）发起，两者均不进入首屏关键路径；`/resume` 首屏无 `html2pdf`（`html2pdfAtLoad=false`），点击「导出 PDF」后才加载该 chunk（190.2 KB gzip）。控制台 0 error、0 异常；`/about` `/blog/:slug` `/projects/:id` Markdown 正文渲染正常，7 条前台路由回归全部通过。
+  - **文档同步**：本文档、`FUNCTION_REQUIREMENTS.md`（Task-D015 / D017-1~4 打勾）、`DEVELOPMENT_PLAN.md`（Day 11 / 12-14 标记完成）同步更新。
+  - **状态**：✅ P2 全部完成。遗留待补项见「下一步 → 真机验收待补（需要 `LLM_API_KEY`）」。
+- 📐 P2 设计变更（仅文档，未动代码，2026-11-04）：
+  - **背景**：原 P2 规划了三件事 —— AI 个人助手、AI 文章摘要、AI 自动标签。复核后发现后两件对访客价值低：摘要只在详情页当一个装饰块，自动标签又容易把标签体系写乱，还要额外吞掉 P2 近一半排期。于是 P2 收缩为**只做 AI 个人助手，但把它做成访问者可直接用（无需登录）的公开能力** —— 访客打开 `/ai` 就能问「他做过哪些 AI 项目」，不用注册、不用登录，这才是真正的差异化。
+  - **范围变化**：
+    - ✅ 保留并强化：`Task-D015`（LLM 接入）+ `Task-D017`（RAG + SSE 个人助手）。
+    - ❌ 取消：`Task-D016`（AI 文章摘要 + 自动标签），连带 `AiService.summarize/tag`、`POST /api/admin/ai/summary`、`POST /api/admin/ai/tags`、文章发布 / 编辑时自动调用、管理端手动触发按钮**全部不实现**。`ai_summary` / `tags` 字段保留，改由作者在后台手填。
+    - 🔓 权限变化：`POST /api/ai/chat` 由「管理端接口」变为**公开接口**，`/api/ai/**` 不在 `AuthInterceptor`（只拦 `/api/admin/**`）范围内，无需 `Authorization`。
+  - **访问者可用带来的四个新设计点**（原设计都没考虑，因为默认只有作者自己会点）：
+    1. **无账号会话**：`crypto.randomUUID()` 生成 `sessionId` 存 `sessionStorage`（关标签页即失效），服务端首帧回传纠正后的 id；多轮上下文放 Redis `ai:chat:ctx:{sessionId}` LIST，只留最近 3 轮、TTL 1800s。**不落库 `ai_chat_log`**（匿名访客对话不持久化，降低隐私与清理负担）。
+    2. **三级限流 + 成本上限**：L1 `ai:chat:lock:{ip}` 5 秒 1 次（`42902`）→ L2 单 IP 日 30 次（`42903`）→ L3 全站日 500 次（`42903`）；单次上下文 ≤ 2500 字输入、≤ 300 token 输出，折算单次约 ¥0.005~0.01，全站日成本 ≈ ¥3、月 ≈ ¥90。Redis 不可用时降级放行（限额失效优于功能全挂）。
+    3. **降级不白屏**：未配置 `LLM_API_KEY` / LLM 401·429·5xx / 首 token 超 20s / 检索零命中 —— 一律**不返回错误码**，改为在 SSE 内输出兜底话术 + `[DONE]`，不把上游错误原文透给访客。
+    4. **安全**：Prompt 注入靠 `<<< >>>` 结构隔离 + System 硬规则；输出 XSS 靠纯文本增量 + `markdown-it({html:false})` + 引用标题转义；API Key 只走环境变量、日志打码；语料白名单 `profile` / `project(status=1)` / `article(status=1)`，`message` / `admin` / `ai_chat_log` 永不进 Prompt。
+  - **文档改动**：
+    - `PROJECT_DESIGN.md`：§一 面向场景、§二 页面规划（`AI.vue` → `AIChatView.vue`，标注公开可访问）、§三 P2 表（三行 → 一行 + 范围调整说明）、§四.3/4.4/4.5（`useChatStore` 会话态、路由守卫声明 `/ai` 不判登录、`api/ai.ts` 含 sessionId 管理）、§五.3 AI 模块（三接口 → 一接口）、§九 安全设计表（+5 行 AI 相关）；**§六 整节重写**为「AI 个人助手设计（P2，核心差异化 · 访问者可用）」，含 6.0 能力边界 / 6.1 全链路 / 6.2 页面结构与交互 / 6.3 RAG 检索路由与上下文预算 / 6.4 Prompt 设计 / 6.5 无账号会话 / 6.6 SSE 协议 / 6.7 限流与成本 / 6.8 降级容错 / 6.9 安全 / 6.10 验收标准 / 6.11 子任务拆解。
+    - `FUNCTION_REQUIREMENTS.md`：§二 M6 说明加「公开能力，访客无需登录」；§三.3 P2 任务改为 `Task-015` + `Task-017` 并写明取消 `Task-016` 的理由；**F06 整节重写**（页面组成 / 数据流程 / 接口与 SSE 示例 / 错误码 / 会话管理 / 安全要求 / 验收标准 / 依赖）；§五 `Task-D015` 细化（环境变量、超时、`isAvailable()`、日志打码）、`Task-D016` 标 ~~删除线~~ + ❌ 已取消、`Task-D017` 拆为 D017-1~D017-4；§六 依赖图改为 `D015 → D017`，D016 移出链路。
+    - `API_DOCUMENT.md`：认证方式行改为「仅 `/api/admin/**` 需 token」；§四 AI 模块重写（4.0 公共约定、4.1 请求头/字段约束/SSE 帧序列/references 子结构/心跳/错误码/限流表/curl 示例/前端消费注意、4.2·4.3 标 ❌ 已取消）；§八 错误码细化 `42902` 并新增 `42903`；§九 清单删掉两个管理端 AI 接口、AI 行标「公开（无需登录）/ SSE」。
+  - **未动**：所有 P0 / P1 已完成记录、遗留 R1~R5、代码目录。本次是纯设计文档变更，`mvn package` / `npm run build` 均无需重跑。
+  - **状态**：✅ 四份文档已同步，P2 可直接按 `Task-D015` 开工。
 - ✅ SEO 动态 title/description（Day 10 最后一项）：
   - **方案**：新增 `src/utils/seo.ts` —— `applyDocumentTitle(pageTitle, description?)`（站点名取自 `useSiteStore`，未加载时先 `load()` 再补全，失败兜底「袁正宇」；调用后拼接 ` - 袁正宇` 写入 `document.title`，并 `upsertMetaDescription` 创建 / 更新 `<meta name="description">`）+ `cleanTextForMeta(md, maxLen=160)`（清洗 Markdown 为纯文本摘要，压缩空行、按 160 字截断）。
   - **路由元信息**：`router/index.ts` 全部前台 / 管理端路由补 `meta: { title, description }`（`declare module 'vue-router'` 增强 `RouteMeta` 类型）；复用既有 `afterEach` 钩子，先 `applyDocumentTitle(to.meta.title, to.meta.description)` 再执行访问统计上报。

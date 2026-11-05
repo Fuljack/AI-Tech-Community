@@ -11,7 +11,7 @@
 | --- | --- | --- | --- |
 | **P0** | 完整可演示版本 | 第 1-7 天 | 首页 + 项目 + 博客能展示给面试官 |
 | **P1** | 完善与体验增强 | 第 8-10 天 | 简历页、留言板、博客编辑器 |
-| **P2** | AI 差异化 | 第 11-14 天 | AI 个人助手可用 |
+| **P2** | AI 差异化 | 第 11-14 天 | AI 个人助手（**访问者无需登录即可用**） |
 | **发布** | 部署上线 | 第 15 天 | Docker 一键启动 + 简历描述 |
 
 ---
@@ -106,15 +106,15 @@
   - 前端：`router.afterEach` 钩子调 `POST /api/stats/pv`
   - Dashboard：当日 / 昨日 PV-UV + 近 7 日趋势 + 今日页面访问分布
 
-### Day 10：体验优化
+### Day 10：体验优化 · ✅ 已完成
 
 - [x] 暗色模式切换（= Task-C014 主题切换，M12）—— `darkMode: 'class'` + `stores/theme.ts`（light/dark/system）+ `ThemeToggle` + 全站 `dark:` 变体
-- [ ] 首页 Hero 动画（@vueuse/motion）
+- [x] 首页 Hero 动画（@vueuse/motion）—— 6 处 stagger 进场 + 三层滚动视差
 - [x] 路由懒加载
 - [x] 图片懒加载（`loading="lazy"`）
 - [x] 搜索功能（Task-C013 / M7）：`SearchBar` 300ms 防抖 + 关键字高亮 + 结果分组（项目 / 文章）
 - [x] 全站导航栏（`SiteNav` + `SiteLayout`）：顶部导航 + logo 回首页 + 移动端抽屉，404 页纳入
-- [ ] SEO（动态 title / description）
+- [x] SEO（动态 title / description）—— `router.afterEach` + 详情页数据驱动覆盖 + `<meta description>`
 
 **P1 完结标准**：作品集所有内容展示完整，作者可维护，访客体验流畅。
 
@@ -122,30 +122,37 @@
 
 ## 四、P2：第三阶段（差异化，4 天）
 
-### Day 11：LLM 接入
+> **⚠️ P2 范围已于 2026-11-04 收缩：只做 AI 个人助手（M6），并且做成访问者可用（无需登录）的公开能力。** 原 Day 12「AI 文章摘要 + 自动标签」整体取消，腾出的时间用于把 AI 助手做扎实。详见 [PROJECT_DESIGN.md](./PROJECT_DESIGN.md) § 三 / § 六、[FUNCTION_REQUIREMENTS.md](./FUNCTION_REQUIREMENTS.md) § 三.3 / F06。
 
-- [ ] 选模型：DeepSeek / GPT-4o / 通义千问（OpenAI 兼容协议）
-- [ ] 后端 `LLMClient`：调用 `/v1/chat/completions`
-- [ ] `application.yml` 配置 `llm.api-key`、`llm.base-url`
-- [ ] 失败兜底（超时 / 限流）
+### Day 11：LLM 接入（Task-D015）· ✅ 已完成（2026-11-05）
 
-### Day 12：AI 文章摘要 + 自动标签
+- [x] 选模型：DeepSeek / GPT-4o / 通义千问（OpenAI 兼容协议）—— 默认 `deepseek-chat`（`LLM_BASE_URL` / `LLM_MODEL` 可换）
+- [x] 后端 `LLMClient`：调用 `/v1/chat/completions`（`stream=true`）
+- [x] Key 走**环境变量** `LLM_API_KEY`（`application.yml` 用 `${LLM_API_KEY:}` 占位，禁止硬编码）
+- [x] `isAvailable()`：未配置 key 时返回 false，上层直接走兜底话术
+- [x] 失败兜底（超时 / 401 / 429 / 5xx）+ 日志打码 `sk-***`（连接 5s / 首 token 20s / 整体 60s）
 
-- [ ] `AiSummaryService`：调用 LLM 生成摘要
-- [ ] `AiTagService`：基于内容生成 3-5 个标签
-- [ ] 管理端：`POST /api/admin/ai/summary` / `/api/admin/ai/tags`
-- [ ] 文章发布时自动调一次
+### Day 12：~~AI 文章摘要 + 自动标签~~ · ❌ 已取消
 
-### Day 13-14：AI 个人助手（RAG + SSE）
+> **状态：取消（2026-11-04）**。`AiSummaryService` / `AiTagService`、`POST /api/admin/ai/summary`、`POST /api/admin/ai/tags`、文章发布时自动调用 —— **一律不实现**。
+> 理由：调用发生在管理端，访客完全无感，不构成差异化；且自动标签不可控会污染博客标签体系。
+> `article.ai_summary` / `article.tags` **字段保留**，改为作者在后台编辑器手填（`ai_summary` 留空则详情页不展示该区块）。
+> 原 Day 12 的工时并入 Day 13-14。
 
-- [ ] `RagService`：按问题路由到 profile / project / article
-  - 关键词命中 → 拼装到 Prompt
-- [ ] `AiChatController`：SSE 流式输出（`SseEmitter`）
-- [ ] Prompt 模板（限定「仅基于资料回答」「第一人称」）
-- [ ] 前端 `AI.vue` 聊天 UI（打字机效果）
-- [ ] 限流：1 IP / 5 秒 1 次
+### Day 12-14：AI 个人助手（RAG + SSE · 访问者可用）· ✅ 已完成（2026-11-05）
 
-**P2 完结标准**：打开 `/ai` 能问出「他做过哪些 AI 项目？」并流式得到答案。
+- [x] `RagService`：按问题路由到 profile（整篇）/ project（关键词 top5）/ article（关键词 top3）
+  - 上下文总预算 ≤ 2500 字；零命中不调 LLM，直接回「这个暂时没有提到」
+- [x] `AiChatController`：`POST /api/ai/chat` **公开无鉴权**（不在 `AuthInterceptor` 范围）+ `SseEmitter` 流式
+  - 帧序：`sessionId` → `content` × N → `references` → `[DONE]`；每 15s 一次 `:ping` 心跳
+- [x] 无账号会话：`crypto.randomUUID()` + `sessionStorage`，上下文存 Redis `ai:chat:ctx:{sessionId}`（最近 3 轮 / TTL 1800s），**不落库 `ai_chat_log`**
+- [x] Prompt 模板（`<<< >>>` 包裹资料做结构隔离，限定「仅基于资料回答」「第一人称」「200 字内」）
+- [x] 三级限流：`ai:chat:lock:{ip}` 5s（42902）→ 单 IP 日 30 次（42903）→ 全站日 500 次（42903）
+- [x] 前端 `/ai` 页面（`AIChatView.vue`）：推荐问题 + 消息列表 + `fetch + ReadableStream` 解析 SSE + 打字机 + 引用卡片跳转 + 停止生成
+- [x] 安全：`markdown-it({html:false})`、引用标题转义、API Key 不进前端
+- [x] 联调与验收（Task-D017-4）：42903 两类额度 / 停 Redis 降级 / 无 token 全链路 / XSS 与渲染安全留证 + 性能优化（`AIChatView` 路由级懒加载、`MarkdownViewer` 与 `html2pdf` code-splitting，路由静态链路体积最多 -281 KB）
+
+**P2 完结标准（已达成）**：**未登录**状态打开 `/ai`，能问出「他做过哪些 AI 项目？」并流式得到答案，引用卡片可点进项目详情；触发限流有友好提示；LLM 挂掉不白屏。
 
 ---
 
@@ -176,7 +183,7 @@
 
 | 风险 | 应对策略 |
 | --- | --- |
-| 时间不够 | **砍掉 P2 的 AI 摘要 / 标签**，先做 P0 + AI 聊天最小版 |
+| 时间不够 | P2 已收缩为「仅 AI 助手」；若仍紧张，**先保单轮问答 + 流式输出**，多轮上下文与引用卡片后置 |
 | AI 接口不稳定 | 用本地 Ollama / DeepSeek 兜底；失败有降级 |
 | Markdown 编辑器复杂 | P1 用 `<textarea>` + 实时预览即可，不引入 Editor.md |
 | shadcn-vue 配置繁琐 | 跳过 CLI，手动复制组件源码 |
