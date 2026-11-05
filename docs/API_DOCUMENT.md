@@ -2,7 +2,7 @@
 
 > **Base URL**：`http://localhost:8080`
 > **统一前缀**：`/api`
-> **认证方式**：`/api/admin/**` 与 `/api/ai/chat` 写操作需 Header 携带 `Authorization: Bearer <token>`，前台接口全部公开。
+> **认证方式**：仅 `/api/admin/**` 需 Header 携带 `Authorization: Bearer <token>`；**前台接口全部公开，包含 `POST /api/ai/chat`（SSE，访问者无需登录）**。
 > **数据格式**：`application/json; charset=utf-8`
 > **统一响应结构**：
 
@@ -326,64 +326,149 @@
 
 ---
 
-## 四、AI 模块（核心差异化）
+## 四、AI 模块（核心差异化 · 访问者可用）
 
-### 4.1 AI 个人助手对话（SSE 流式）
+> **P2 范围内只有「AI 个人助手」这一个接口。**
+> 原 4.2「AI 文章摘要」、4.3「AI 自动标签」已随 `Task-D016` **取消**，接口不再实现（见本章 4.2 / 4.3）。
+> `POST /api/ai/chat` 是**公开接口**：访问者无需登录、无需注册、不带 `Authorization` 即可调用，防滥用完全依赖 IP 限流与额度控制。
+
+### 4.0 AI 模块公共约定
+
+| 项 | 约定 |
+| --- | --- |
+| 鉴权 | **无**。`/api/ai/**` 不在 `AuthInterceptor` 拦截范围（拦截器只覆盖 `/api/admin/**`） |
+| 错误返回 | HTTP 一律 **200**，错误码放 body（与全站一致）；**但成功响应是 SSE 流，不是 JSON** |
+| 成功响应类型 | `Content-Type: text/event-stream;charset=UTF-8` |
+| 前置校验 | 限流 / 长度 / 额度校验全部在**开流之前**完成，失败直接返回 JSON，不进 SSE |
+| LLM 故障 | 不返回错误码，改为在 SSE 内输出兜底话术 + `[DONE]`（访客侧永远有内容） |
+| 语料范围 | 只检索 `profile` / `project(status=1)` / `article(status=1)`；`message` / `admin` / `ai_chat_log` 永不进入 Prompt |
+
+### 4.1 AI 个人助手对话（SSE 流式 · 公开）
 
 - **POST** `/api/ai/chat`
-- **权限**：公开（带 IP 频次限制）
+- **权限**：公开（无需登录；带 IP 频次 + 日配额 + 全站日预算三重限制）
+- **请求头**：
+
+```
+Content-Type: application/json
+Accept: text/event-stream
+（无需 Authorization）
+```
+
 - **请求体**：
 
 ```json
 {
   "question": "他做过哪些 AI 项目？",
-  "sessionId": "可选,用于多轮上下文"
+  "sessionId": "3f2a1c8e-6b1d-4f2a-9c33-2b7d5e8a1f04"
 }
 ```
 
-- **响应**：`text/event-stream`，逐段返回：
+| 字段 | 类型 | 必填 | 约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `question` | string | 是 | 去空格后 **1~200 字**，剥离控制字符 | 访客问题 |
+| `sessionId` | string | 否 | 正则 `^[0-9a-fA-F-]{16,64}$` | 匿名会话 ID；缺失 / 非法时服务端重新生成并在**首帧**回传 |
+
+- **成功响应头**：
 
 ```
+Content-Type: text/event-stream;charset=UTF-8
+Cache-Control: no-cache
+Connection: keep-alive
+X-Accel-Buffering: no
+```
+
+- **SSE 帧序列**（严格按序）：
+
+```
+data: {"sessionId":"3f2a1c8e-6b1d-4f2a-9c33-2b7d5e8a1f04"}
+
 data: {"content":"我做过的 AI"}
+
 data: {"content":" 项目主要有"}
+
 data: {"content":" AI 聊天助手、AI 社交小程序..."}
-data: {"references":[{"type":"project","id":1,"title":"AI 聊天助手"}]}
+
+data: {"references":[{"type":"project","id":1,"title":"AI 聊天助手"},{"type":"article","id":7,"title":"RAG 落地实践"}]}
+
 data: [DONE]
 ```
 
-> **实现要点**：后端按关键词路由 → 检索 profile / project / article → 拼装 Prompt → LLM 流式输出。
+- **帧说明**：
 
-### 4.2 AI 文章摘要生成（管理端）
+| 帧 | 出现次数 | 载荷 | 说明 |
+| --- | --- | --- | --- |
+| `sessionId` | 1（首帧，可选） | `{"sessionId":"..."}` | 仅在服务端新建或纠正会话时下发 |
+| `content` | 0~N | `{"content":"增量文本"}` | **纯文本增量**，非完整句子；可能为空字符串（跳过即可） |
+| `references` | 0~1 | `{"references":[...]}` | 在正文输出**结束后**下发；无命中资料时不下发 |
+| `[DONE]` | 1（末帧） | 字面量 `[DONE]` | 结束标记，收到后关闭连接 |
 
-- **POST** `/api/admin/ai/summary`
-- **Header**：`Authorization: Bearer <token>`
-- **请求体**：
-
-```json
-{ "articleId": 1 }
-```
-
-- **响应**：
+- **`references` 子结构**：
 
 ```json
 {
-  "code": 200,
-  "message": "ok",
-  "data": { "summary": "本文讲解..." }
+  "type": "project",     // project | article
+  "id": 1,               // project 用 id，article 用 id
+  "slug": "rag-llm-in-practice",  // 仅 article 返回，前端优先用 slug 跳转
+  "title": "AI 聊天助手"
 }
 ```
 
-> 调用后写入 `article.ai_summary` 字段。
+> 前端跳转规则：`type=project` → `/projects/{id}`；`type=article` → `/blog/{slug}`（`slug` 缺失时退化为 `/blog/{id}`）。
 
-### 4.3 AI 自动标签（管理端）
+- **心跳**：连接空闲时每 **15 秒** 发送一行注释帧 `: ping`，防止代理层超时断连。客户端解析时**必须忽略**以 `:` 开头的帧。
 
-- **POST** `/api/admin/ai/tags`
-- **请求体**：`{ "articleId": 1 }`
-- **响应**：
+- **错误响应**（HTTP 200 + JSON，不开 SSE）：
+
+| code | 触发条件 | message 示例 | data |
+| --- | --- | --- | --- |
+| `400` | `question` 为空 / 超过 200 字 | `question: 问题不能为空` | `null` |
+| `42902` | 同一 IP 5 秒内重复提问（Redis `ai:chat:lock:{ip}`） | `提问太快了，请 5 秒后再试` | `{"retryAfter":5}` |
+| `42903` | 单 IP 当日 30 次用完（`ai:chat:quota:{ip}:{date}`）或全站当日 500 次用完（`ai:chat:budget:{date}`） | `今天的提问次数用完了` / `AI 助手今日额度已用完` | `null` |
 
 ```json
-{ "code": 200, "message": "ok", "data": ["Vue3", "TypeScript", "响应式"] }
+{ "code": 42902, "message": "提问太快了，请 5 秒后再试", "data": { "retryAfter": 5 } }
 ```
+
+- **限流与额度设计**：
+
+| 层级 | Redis Key | 规则 | 超限码 |
+| --- | --- | --- | --- |
+| L1 频次 | `ai:chat:lock:{ip}` | `SET NX EX 5`，5 秒 1 次 | `42902` |
+| L2 单 IP 日配额 | `ai:chat:quota:{ip}:{date}` | `INCR`，上限 30，`EXPIREAT` 次日 0 点 | `42903` |
+| L3 全站日预算 | `ai:chat:budget:{date}` | `INCR`，上限 500，`EXPIREAT` 次日 0 点 | `42903` |
+| L4 入参长度 | — | `1 ≤ question ≤ 200` | `400` |
+
+> **降级**：Redis 不可用时跳过 L1~L3 并打 `WARN` 日志，功能继续可用（限额失效优于整体不可用）。LLM 调用同时受单次成本约束：输入上下文 ≤ 2500 字、输出 ≤ 300 token。
+
+- **调用示例**：
+
+```bash
+curl -N -X POST http://localhost:8080/api/ai/chat \
+  -H "Content-Type: application/json" \
+  -H "Accept: text/event-stream" \
+  -d '{"question":"他做过哪些 AI 项目？"}'
+```
+
+- **实现要点**：请求进入 → 前置校验（L1→L2→L3→长度）→ `RagService` 按关键词路由检索（profile 整篇 / project top5 / article top3，总预算 ≤ 2500 字）→ 零命中则不调 LLM 直接流式回「这个暂时没有提到」→ 否则拼 Prompt（System 硬规则 + 资料 + 最近 3 轮历史）→ LLM 流式输出 → `SseEmitter` 逐帧推送 → `references` → `[DONE]`。
+
+- **前端消费注意**：
+
+1. 用 `fetch` + `ReadableStream`，不要用 `EventSource`（本项目是 POST + JSON body，`EventSource` 只支持 GET）。
+2. 按 `\n\n` 切帧 → 剥掉 `data: ` 前缀 → 跳过 `:` 开头的心跳帧 → `JSON.parse`。
+3. `Content-Type` 分流：返回 `application/json` 说明是业务错误，按 `{code, message}` 处理（本项目其它接口的 `unwrap()` 习惯在此同样适用）。
+4. 用 `AbortController` 支撑「停止生成」；中断后立即释放连接，服务端须同步中断上游 LLM 读取。
+5. 输出渲染走 `markdown-it({ html: false })`，**禁止**把增量直接 `v-html`。
+
+### 4.2 ~~AI 文章摘要生成~~（❌ 已取消）
+
+> **状态：取消（2026-11-04）**。原设计 `POST /api/admin/ai/summary` + `AiService.summarize()` + 发布/编辑时自动调用，**均不再实现**。
+> 替代方案：`article.ai_summary` 字段保留，由作者在后台编辑器手填；留空则前台文章详情页不展示 AI 摘要区块。
+
+### 4.3 ~~AI 自动标签~~（❌ 已取消）
+
+> **状态：取消（2026-11-04）**。原设计 `POST /api/admin/ai/tags` + `AiService.tag()` + 自动写回 `article.tags`，**均不再实现**。
+> 替代方案：`article.tags` 字段保留，由作者在后台编辑器手填（逗号分隔），博客标签筛选逻辑不受影响。
 
 ---
 
@@ -631,8 +716,11 @@ data: [DONE]
 | 40401 | 项目不存在 |
 | 40402 | 文章不存在 |
 | 42901 | 留言过于频繁 |
-| 42902 | AI 接口频次超限 |
+| 42902 | AI 助手提问过于频繁（同一 IP 5 秒内 1 次） |
+| 42903 | AI 助手额度用完（单 IP 当日 30 次 / 全站当日 500 次） |
 | 50001 | 系统异常 |
+
+> 说明：`429` 及 `4290x` 业务码均为**防滥用限制**，全部返回 HTTP 200 + body 业务码。AI 模块的 LLM 侧故障（缺 Key / 上游 401 / 429 / 5xx / 超时）**不产生错误码**，改为在 SSE 流内输出兜底话术，避免访客看到报错。
 
 ---
 
@@ -652,9 +740,7 @@ data: [DONE]
 | Article | POST | /api/admin/articles | 管理端 | 发布文章 |
 | Article | PUT | /api/admin/articles/{id} | 管理端 | 编辑文章 |
 | Article | DELETE | /api/admin/articles/{id} | 管理端 | 删除文章 |
-| AI | POST | /api/ai/chat | 公开（SSE） | AI 个人助手 |
-| AI | POST | /api/admin/ai/summary | 管理端 | 文章摘要 |
-| AI | POST | /api/admin/ai/tags | 管理端 | 文章标签 |
+| AI | POST | /api/ai/chat | **公开（无需登录）/ SSE** | AI 个人助手（P2 唯一交付项） |
 | Message | POST | /api/messages | 公开 | 提交留言 |
 | Message | GET | /api/messages | 公开 | 留言列表（仅 status=1） |
 | Message | GET | /api/admin/messages | 管理端 | 全部留言 |
@@ -668,4 +754,6 @@ data: [DONE]
 | Upload | POST | /api/admin/upload/image | 管理端 | 上传图片（🚧 未实现，后台编辑器暂用 URL 文本代替） |
 
 > 标注 🚧 的为**设计稿、尚未实现**的接口，调用会返回 404。
+>
+> **已移除（取消实现）**：`POST /api/admin/ai/summary`、`POST /api/admin/ai/tags` —— 随 `Task-D016` 取消，接口不再存在，调用会返回 404；`article.ai_summary` / `article.tags` 字段保留但改由作者在后台编辑器手填。
 > 完整的「已实现 / 未实现」对照以 [CURRENT_STATUS.md](file:///d:/项目/AI-Tech-Community/docs/CURRENT_STATUS.md) 为准。

@@ -7,15 +7,22 @@
  *  - AI 摘要区（ai_summary）
  *  - 返回列表链接
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { useScroll } from '@vueuse/core'
 import { fetchArticleDetail } from '@/api/article'
 import { applyDocumentTitle, cleanTextForMeta } from '@/utils/seo'
-import MarkdownViewer, { type TocItem } from '@/components/business/MarkdownViewer.vue'
+import type { TocItem } from '@/components/business/MarkdownViewer.vue'
 import ArticleTOC from '@/components/business/ArticleTOC.vue'
 import MessageBoard from '@/components/business/MessageBoard.vue'
 import type { ArticleDetail } from '@/types'
+
+/**
+ * 体积优化（Task-D017-4）：MarkdownViewer（markdown-it，约 283 KB）改为异步组件，
+ * 文章头图/标题/接口数据先出，正文渲染器按需加载；mounted 并行预取。
+ */
+const loadMarkdownViewer = () => import('@/components/business/MarkdownViewer.vue')
+const MarkdownViewer = defineAsyncComponent({ loader: loadMarkdownViewer, delay: 0 })
 
 const route = useRoute()
 const article = ref<ArticleDetail | null>(null)
@@ -40,6 +47,7 @@ const progress = computed(() => {
 })
 
 onMounted(async () => {
+  void loadMarkdownViewer()
   const idOrSlug = String(route.params.idOrSlug ?? '')
   if (!idOrSlug) {
     notFound.value = true

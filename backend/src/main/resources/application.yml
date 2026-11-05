@@ -85,10 +85,22 @@ logging:
     com.example.techcommunity: DEBUG
     com.baomidou.mybatisplus: WARN
 
-# LLM（占位，P2 阶段 Task-D015 完善）
+# LLM（OpenAI 兼容接口 · Task-D015）
+# key 只允许从环境变量 LLM_API_KEY 注入；未配置时 LLMClient.isAvailable() = false，
+# 上层直接走兜底话术，不调 LLM、不抛异常（PROJECT_DESIGN §6.8）
 llm:
-  enabled: false
+  # 总开关：置 false 可一键关停 AI 能力（等价于未配置 key）
+  enabled: ${LLM_ENABLED:true}
+  # 禁止硬编码真实 key，禁止提交 .env
   api-key: ${LLM_API_KEY:}
-  base-url: https://api.deepseek.com
-  model: deepseek-chat
+  base-url: ${LLM_BASE_URL:https://api.deepseek.com}
+  model: ${LLM_MODEL:deepseek-chat}
+  # 温度：问答场景固定 0.5（TECH_STACK §4.2）
+  temperature: 0.5
+  # 超时分层（秒）：连接 5s / 首 token 20s / 整体 60s（§6.8）
+  connect-timeout: 5
+  first-token-timeout: 20
   timeout: 60
+  # 失败重试：仅在"尚未输出任何增量"时重试，避免内容重复
+  max-retries: 1
+  retry-backoff: 500

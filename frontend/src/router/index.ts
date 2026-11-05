@@ -81,6 +81,17 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/ArticleDetailView.vue'),
       },
       {
+        // AI 个人助手（P2 / Task-D017-3）：访客无需登录，直接提问
+        path: 'ai',
+        name: 'ai-chat',
+        meta: {
+          title: 'AI 助手',
+          description:
+            '袁正宇的个人 AI 助手——基于他的经历、项目与博客作答，资料里没有的会如实说「暂时没有提到」。',
+        },
+        component: () => import('@/views/AIChatView.vue'),
+      },
+      {
         path: 'resume',
         name: 'resume',
         meta: {

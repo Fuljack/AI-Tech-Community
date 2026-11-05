@@ -7,12 +7,18 @@
  *  - 截图 Gallery
  *  - 链接（GitHub / Demo / 博客）
  */
-import { onMounted, ref } from 'vue'
+import { defineAsyncComponent, onMounted, ref } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { fetchProjectDetail } from '@/api/project'
-import MarkdownViewer from '@/components/business/MarkdownViewer.vue'
 import { applyDocumentTitle, cleanTextForMeta } from '@/utils/seo'
 import type { ProjectDetail } from '@/types'
+
+/**
+ * 体积优化（Task-D017-4）：MarkdownViewer（markdown-it，约 283 KB）改为异步组件，
+ * 封面/技术栈等同步内容先出，项目介绍渲染器按需加载；mounted 并行预取。
+ */
+const loadMarkdownViewer = () => import('@/components/business/MarkdownViewer.vue')
+const MarkdownViewer = defineAsyncComponent({ loader: loadMarkdownViewer, delay: 0 })
 
 const route = useRoute()
 const project = ref<ProjectDetail | null>(null)
@@ -23,6 +29,7 @@ const hasLinks = (links: { github?: string; demo?: string; blog?: string }) =>
   Boolean(links.github) || Boolean(links.demo && links.demo !== '#') || Boolean(links.blog)
 
 onMounted(async () => {
+  void loadMarkdownViewer()
   const id = String(route.params.id ?? '')
   if (!id) {
     notFound.value = true

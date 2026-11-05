@@ -20,6 +20,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: '关于', to: '/about' },
   { label: '项目', to: '/projects' },
   { label: '博客', to: '/blog' },
+  { label: 'AI 助手', to: '/ai' },
   { label: '简历', to: '/resume' },
 ]
 

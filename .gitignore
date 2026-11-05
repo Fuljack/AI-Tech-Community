@@ -1,6 +1,7 @@
 # Node
 node_modules/
 frontend/dist/
+frontend/dist-baseline/
 frontend/.env.local
 
 # Java
@@ -8,7 +9,15 @@ backend/target/
 backend/.idea/
 backend/.vscode/
 backend/*.iml
+
+# 环境变量 / 密钥文件（LLM_API_KEY 等一律不进仓库，Task-D015）
+.env
+.env.local
+.env.*.local
 backend/.env
+backend/.env.*
+*.local.yml
+application-local.yml
 
 # 日志
 *.log

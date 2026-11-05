@@ -4,17 +4,24 @@
  *  Section 节奏：Hero(浅灰) → 关注方向(白) → 三段技能栈(浅灰) → 关于我 Markdown(白)
  *  参考 UI_DESIGN.md § 页面结构。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import SectionHeader from '@/components/business/SectionHeader.vue'
 import SkillCloud from '@/components/business/SkillCloud.vue'
-import MarkdownViewer from '@/components/business/MarkdownViewer.vue'
 import { fetchProfile } from '@/api/profile'
 import type { Profile, SkillStacks } from '@/types'
+
+/**
+ * 体积优化（Task-D017-4）：MarkdownViewer（markdown-it，约 283 KB）改为异步组件，
+ * 页面骨架与接口数据先出，正文 Markdown 渲染器等 chunk 到达再渲染；mounted 并行预取。
+ */
+const loadMarkdownViewer = () => import('@/components/business/MarkdownViewer.vue')
+const MarkdownViewer = defineAsyncComponent({ loader: loadMarkdownViewer, delay: 0 })
 
 const profile = ref<Profile | null>(null)
 const loading = ref(true)
 
 onMounted(async () => {
+  void loadMarkdownViewer()
   try {
     const res = await fetchProfile()
     profile.value = res.data

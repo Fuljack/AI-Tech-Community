@@ -1,3 +1,14 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_45c3d0abd7e811f1a216525400248c00
+    ReservedCode1: zOCBJq/g7Y6bBDIY3vB3QBubHG/noQzS2VEyV8aMK7Ifu2G+D9M4DeYx09HDFvlxuqphlnQtWCPCmD4UYVcnoo8vx6Miwp93xM3RFQ6A4dvi34zR7F4St0w9qPCq/UV/QcOfP3YZSTnI7U/hRaUrlx9sRjDnR8K0RXACG2pwgvdVIDaegaOwUWYfR20=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_45c3d0abd7e811f1a216525400248c00
+    ReservedCode2: zOCBJq/g7Y6bBDIY3vB3QBubHG/noQzS2VEyV8aMK7Ifu2G+D9M4DeYx09HDFvlxuqphlnQtWCPCmD4UYVcnoo8vx6Miwp93xM3RFQ6A4dvi34zR7F4St0w9qPCq/UV/QcOfP3YZSTnI7U/hRaUrlx9sRjDnR8K0RXACG2pwgvdVIDaegaOwUWYfR20=
+---
+
 ﻿# Problem Resolution
 
 > 项目问题解决知识库。记录开发过程中遇到的 Bug、异常、配置错误、架构问题、数据问题，以及最终解决方案。
@@ -24,6 +35,8 @@
 - [趋势柱状图柱子渲染高度为 0px](#趋势柱状图柱子渲染高度为-0px)
 - [前台页面没有全局导航，进入后回不了首页](#前台页面没有全局导航进入后回不了首页)
 - [嵌套路由布局用 `<slot />` 导致子页面全部空白](#嵌套路由布局用-slot-导致子页面全部空白)
+- [Hero 动画使用 @vueuse/motion v3 API 适配踩坑](#hero-动画使用-vueusemotion-v3-api-适配踩坑)
+- [SEO 动态 title/description 实现注意事项](#seo-动态-titledescription-实现注意事项)
 
 ---
 
@@ -1162,3 +1175,129 @@ import { useRoute, RouterView } from 'vue-router'
 - **布局组件的判断标准**：如果它是用 `<RouterView />` 在路由表里 `component` 字段挂载的（嵌套路由），那它内部**必须**用 `<RouterView />`；只有被当作普通组件 `<MyLayout>...</MyLayout>` 使用时，才用 `<slot />`。
 - **Vue Router 官方推荐的两种布局写法**：① 嵌套路由 + 父路由 `component` 指向布局（布局内用 `<RouterView />`）；② 每个路由各自 import 布局组件包一层（`<RouterView />` 不出现在布局里）。**两种写法混用是最容易出错的**。本项目采用①，好处是新增前台页面只需往 `children` 里加一条即自动获得导航与页脚。
 - **静默失败比报错更危险**：报错至少会提示方向。这次没有任何报错，只能靠「检查渲染链路每一环的输出」来定位 —— 遇到「组件存在但内容为空」，先确认渲染出口组件名，再看数据。
+
+---
+
+## Hero 动画使用 @vueuse/motion v3 API 适配踩坑
+
+### 问题描述
+
+首页 Hero 动画实现滚动视差效果时，直接照搬 @vueuse/motion v2 时代的写法调用 `useSpring()` / `useReducedMotion()`，结果在 `vue-tsc` 类型检查阶段连环报错，动画无法编译通过。
+
+### 错误表现
+
+- `useReducedMotion()`（0 参调用）报 `Expected 1-2 arguments`（TS2554）
+- `useSpring(yRef, opts)` 报类型不匹配：期望的是 `Partial<PermissiveMotionProperties>` 对象（如 `{ y: 0 }`），而不是单个数值 Ref（TS2345 / TS2551）
+- `useScroll()` 在 v14 里调用不传参数报 `Expected 1 arguments, but got 0`（TS2554）
+- 即使强行通过类型检查，`useSpring` 的返回值是 `SpringControls` 对象，**没有 `.value` 属性**（只有 `.values`），与 v2 的 ref 语义完全不同
+
+### 问题原因
+
+版本升级导致 API 签名变化，与直觉不符：
+
+1. `@vueuse/motion@3.0.3` 的 `useSpring` 接受 **MotionProperties 对象**（`{ y: 0 }`）而非单个数值 Ref，且返回的是 **controls 风格对象**（无 `.value`、仅有 `.values`），本质是 v3 全面转向「controls API」。
+2. `@vueuse/core` v14 中 `useReducedMotion` 的签名改为需要 1-2 个参数（接收 fallback 值），不再是 v2 的 0 参调用。
+3. `useScroll` 在 v14 中同样要求显式传参（至少传入元素 / 窗口引用），不再有无参默认用法。
+
+### 解决方案
+
+放弃对这三个易出错包装函数的依赖，回归更底层、更稳定的 API：
+
+- 滚动视差改用 `@vueuse/core` 的 `useWindowScroll()`（无参，返回 `{ x, y }` 的 Ref），视差位移直接基于 `y.value` 计算。
+- reduced-motion 偏好判断改用原生 `window.matchMedia('(prefers-reduced-motion: reduce)').matches`，不再依赖 `useReducedMotion()`。
+- 检测到 `prefers-reduced-motion: reduce` 时，视差直接返回 `translate3d(0, 0, 0)`，禁用位移动画，尊重用户系统级动画偏好。
+- 修改内容：
+  - `frontend/src/components/business/Hero.vue`：替换 useSpring / useScroll / useReducedMotion 三处调用
+  - `frontend/src/main.ts`：保留 `MotionPlugin` 全局注册（`v-motion` 指令仍可用），不影响上述替换
+
+### 涉及模块
+
+- `frontend/src/components/business/Hero.vue`
+- `frontend/src/main.ts`
+
+### 最终结果
+
+`vue-tsc` 类型检查 0 error，`npm run build` 通过（485 modules）；CDP 实测 7 个前台路由回归正常，Hero 进场动画与滚动视差均正常，`prefers-reduced-motion` 降级路径验证通过。
+
+### 经验总结
+
+- **升级 @vueuse 系列前先查 changelog / 类型签名**：`@vueuse/motion` v3 是破坏性升级（controls 风格 API），`@vueuse/core` v14 也改了 `useReducedMotion` / `useScroll` 的签名，不能按 v2 记忆写代码。
+- **API 越花哨越容易踩坑，回退底层 API 是稳健方案**：滚动位置用 `useWindowScroll()`、系统偏好用原生 `matchMedia`，两个都不需要参数、语义直观、长期稳定，比包装函数更可靠。
+- **`prefers-reduced-motion` 降级是动画的必备分支**：视差 / 位移动画在用户开启「减少动态效果」时应整体禁用，不能只在视觉层做 fade，位移类动画同样要处理。
+- **类型检查能提前拦截这类 API 不匹配**：本次三个报错全部来自 `vue-tsc` 阶段，说明保持严格 TS 编译配置能有效防止「运行时才发现动画坏掉」。
+
+---
+
+## SEO 动态 title/description 实现注意事项
+
+### 问题描述
+
+为站点实现 SEO 动态 `title` / `description`：前台与管理端全部路由需要按页面内容输出正确的 `<title>` 与 `<meta name="description">`，且详情页（项目 / 文章）必须在异步数据到达后**覆盖**路由级的通用 title，不能出现「undefined」拼接或 meta 标签重复。
+
+### 错误表现
+
+- 若在详情页初始化时就拼接 `document.title = \`${article.title} - ${site.name}\``，数据未到达时 `article.title` 为 undefined，页面标题出现 `undefined - 袁正宇`
+- 路由级通用 description 若直接用 `route.meta.description`，详情页异步数据到达后如果不主动覆盖，搜索引擎看到的是千篇一律的通用描述
+- 若每次设置 meta 时直接 `document.querySelector('meta[name="description"]')` 并赋值，在多次进入不同页面时容易重复创建 / 覆盖错乱，需要统一 upsert 逻辑
+
+### 问题原因
+
+SPA 的 SEO 信息天然分为「路由级（静态可枚举）」与「数据级（异步到达）」两层：
+
+1. 路由配置里只能写通用 title / description（首页、列表页、详情页模板级别），详情页的真实内容（项目名、文章标题、摘要）只有发请求之后才知道，存在「先渲染后覆盖」的时间差。
+2. `document.title` 直接拼字符串时，数据未就绪字段为 `undefined`，JS 会把它转成字符串 `"undefined"` 拼进标题。
+3. `<meta name="description">` 如果只用 `querySelector` 取首个节点改 content，重复导航时可能命中错误节点或残留旧值；需保证「有则更新、无则创建」的幂等 upsert。
+
+### 解决方案
+
+**1. 新建 `frontend/src/utils/seo.ts` 统一出口：**
+
+```ts
+export function applyDocumentTitle(pageTitle: string, description?: string) {
+  // 站点名取自 useSiteStore；未加载时先 load() 补全；失败兜底「袁正宇」
+  // document.title = `${pageTitle} - ${siteName}`
+  // upsertMetaDescription：有 <meta name="description"> 则更新 content，没有则创建
+}
+
+export function cleanTextForMeta(md: string, maxLen = 160) {
+  // 压缩连续空行 / 空白，去掉 Markdown 语法噪声，按 160 字截断
+}
+```
+
+- `applyDocumentTitle(pageTitle, description?)`：站点名优先从 `useSiteStore` 取（未加载则先 `load()` 再补全，失败兜底「袁正宇」），最终拼接 `xxx - 袁正宇` 写入 `document.title`；description 走 `upsertMetaDescription`（存在即更新、不存在即创建）。
+- `cleanTextForMeta(md, maxLen = 160)`：压缩空行、去除 Markdown 标记噪声，截断到 160 字符，防止 description 过长或被换行符破坏。
+
+**2. 路由配置全部补 `meta`：**
+
+- `router/index.ts` 全部前台与管理端路由补 `meta: { title, description }`，并用 `declare module 'vue-router'` 增强 `RouteMeta` 类型（`title?: string; description?: string`），保证类型安全。
+- 复用既有 `afterEach` 钩子统一改写：**先**执行 title / description 改写，**再**执行访问统计上报（顺序固定，避免统计延迟阻塞标题更新）。
+
+**3. 详情页数据到达后覆盖通用 title：**
+
+- `ProjectDetailView.vue`：数据到达后用 `project.title + subtitle/description` 覆盖通用 title；接口 404 / 不存在时降级为「项目不存在」+ 对应描述。
+- `ArticleDetailView.vue`：数据到达后用 `article.title + summary/aiSummary/content` 覆盖通用 title（`cleanTextForMeta` 处理 content 截断）；不存在时降级为「文章不存在」+ 对应描述。
+
+**4. `index.html` 静态兜底：**
+
+- 保留静态兜底 `<title>袁正宇 · 个人主页</title>`（JS 未执行时的默认值）。
+- 新增静态 description 与 `og:title` / `og:description` / `og:type`，保证无 JS 或社交抓取时也有基本信息。
+
+### 涉及模块
+
+- `frontend/src/utils/seo.ts`（新增）
+- `frontend/src/router/index.ts`（meta + afterEach + RouteMeta 增强）
+- `frontend/src/views/ProjectDetailView.vue` / `frontend/src/views/ArticleDetailView.vue`
+- `frontend/index.html`
+
+### 最终结果
+
+`npm run build` 通过（vue-tsc + vite build，0 error）；CDP 逐路由实测 13 条路由（首页 / about / projects / projects/1 / blog / blog/rag-llm-in-practice / resume / search / no-such-page / projects/9999 / blog/nonexist-slug / admin/login / admin/dashboard）title 与 description 全部正确，0 JS 异常、0 控制台 error；SPA 站内点击导航跳转 5 条路由 title/description 同步更新；不存在资源的详情页正确显示「项目不存在 / 文章不存在」。
+
+### 经验总结
+
+- **SEO 信息分两层处理，不能一把梭**：路由级 `meta` 管「静态可枚举」的页面，详情页数据级覆盖管「异步内容」，两层各司其职，且覆盖逻辑要放进数据到达后的回调，而不是初始化时。
+- **字符串拼接前先判空**：任何「数据字段 + 站点名」的 title 拼接都要确认字段已就绪，否则 `undefined` 会直接进标题；统一走 `seo.ts` 出口可集中规避。
+- **meta description 用 upsert 而不是裸赋值**：「查不到就创建、查到就更新」的幂等写法可以避免重复导航时的标签错乱，多个页面共享一套逻辑。
+- **afterEach 里改写顺序要固定**：title 改写与访问统计上报共用同一个钩子时，先改 SEO 信息再上报统计，避免统计失败拖累页面标题。
+- **静态兜底不可省**：`index.html` 的静态 title / og 标签是 JS 未执行时的最后防线，也是社交平台抓取的入口，动态逻辑再完善也要保留。
+*（内容由AI生成，仅供参考）*
