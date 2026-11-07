@@ -83,7 +83,7 @@ public class AiChatController {
             "这个暂时没有提到。你可以看看我的[项目列表](/projects)或[博客](/blog)，也可以直接在[留言板](/#message-board)留言问我。";
 
     /** LLM 未配置 / 异常 / 首 token 超时的兜底话术 */
-    public static final String FALLBACK_REPLY = "AI 助手这会儿有点忙，你可以先看看[项目列表](/projects)";
+    public static final String FALLBACK_REPLY = "小小袁这会儿有点忙，你可以先看看[项目列表](/projects)";
 
     /** SSE 结束标记（字面量，非 JSON） */
     public static final String DONE_FRAME = "[DONE]";
@@ -220,7 +220,7 @@ public class AiChatController {
         long ipUsed = redisUtil.incrementWithExpireAt(KEY_QUOTA + ip + ":" + date, tomorrow);
         if (ipUsed > L2_DAILY_PER_IP) {
             log.info("AI 限流 L2 命中（单 IP 日配额用尽）ip={} 已用={}", ip, ipUsed);
-            writeJson(response, 42903, "今天的提问次数用完了，明天再来试试");
+            writeJson(response, 42903, "小小袁今天的提问次数用完了，明天再来试试");
             return null;
         }
 
@@ -228,7 +228,7 @@ public class AiChatController {
         long siteUsed = redisUtil.incrementWithExpireAt(KEY_BUDGET + date, tomorrow);
         if (siteUsed > L3_DAILY_TOTAL) {
             log.warn("AI 限流 L3 命中（全站日预算用尽）已用={} 上限={}", siteUsed, L3_DAILY_TOTAL);
-            writeJson(response, 42903, "AI 助手今日额度已用完");
+            writeJson(response, 42903, "小小袁今日额度已用完");
             return null;
         }
 
@@ -280,8 +280,23 @@ public class AiChatController {
                 return;
             }
 
-            // ③ 简易 RAG 检索
+            // ③ 会话历史（Redis 不可用时静默退化为单轮）
+            List<ChatMessage> history = loadHistory(session.sessionId);
+
+            // ④ 简易 RAG 检索；当前问题零命中但有历史时，用「上一轮提问 + 当前问题」
+            //    补检一次，让「第一个的难点是什么」这类指代式追问也能命中资料
             RagContextVO rag = retrieveSafely(session);
+            if (rag.isEmpty() && !history.isEmpty()) {
+                String previous = lastUserQuestion(history);
+                if (previous != null && !previous.isBlank()) {
+                    RagContextVO merged = retrieveSafely(session, previous + " " + session.question);
+                    if (!merged.isEmpty()) {
+                        log.info("多轮指代：当前问题零命中，已用上一轮提问补检命中 sessionId={} 上一轮=\"{}\" 关键词={}",
+                                session.sessionId, previous, merged.getKeywords());
+                        rag = merged;
+                    }
+                }
+            }
 
             // 零命中：不调 LLM，回流固定话术（§6.3.4）
             if (rag.isEmpty()) {
@@ -291,8 +306,7 @@ public class AiChatController {
                 return;
             }
 
-            // ④ 拼历史 + 调 LLM 流式
-            List<ChatMessage> history = loadHistory(session.sessionId);
+            // ⑤ 拼历史 + 调 LLM 流式
             StringBuilder answer = new StringBuilder();
             LLMStreamResult result;
             try {
@@ -358,8 +372,13 @@ public class AiChatController {
 
     /** 检索兜底：RagService 异常时按零命中处理，避免把 DB 错误暴露给访客 */
     private RagContextVO retrieveSafely(ChatSession session) {
+        return retrieveSafely(session, session.question);
+    }
+
+    /** 指定检索语句的检索兜底（用于多轮指代补检） */
+    private RagContextVO retrieveSafely(ChatSession session, String query) {
         try {
-            RagContextVO rag = ragService.retrieve(session.question);
+            RagContextVO rag = ragService.retrieve(query);
             if (rag == null) {
                 RagContextVO empty = new RagContextVO();
                 empty.setEmpty(true);
@@ -372,6 +391,17 @@ public class AiChatController {
             empty.setEmpty(true);
             return empty;
         }
+    }
+
+    /** 取历史中最近一条用户提问（多轮指代补检用），没有则返回 null */
+    private String lastUserQuestion(List<ChatMessage> history) {
+        for (int i = history.size() - 1; i >= 0; i--) {
+            ChatMessage message = history.get(i);
+            if (ChatMessage.ROLE_USER.equals(message.role())) {
+                return message.content();
+            }
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------

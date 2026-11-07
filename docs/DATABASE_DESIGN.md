@@ -344,6 +344,31 @@ CREATE INDEX IF NOT EXISTS idx_ai_session     ON ai_chat_log(session_id);
 CREATE INDEX IF NOT EXISTS idx_ai_create_time ON ai_chat_log(create_time);
 ```
 
+### 3.7 sys_config（系统配置表，Task-D018）
+
+> 键值对形式的运行期配置，目前存放 LLM 接入参数（api-key / base-url / model / temperature / enabled）。
+> 敏感值（api-key）落库前用 **AES-256-GCM** 加密，密文形如 `enc:v1:Base64(IV||密文+tag)`，
+> 主密钥来自环境变量 `CONFIG_SECRET`（缺省回退由 JWT secret 派生并打 WARN）。
+> 读取优先级：**sys_config > application.yml / 环境变量**，保存后立即热生效。
+
+| 字段 | 类型 | 约束 | 说明 |
+| --- | --- | --- | --- |
+| config_key | TEXT | PK | 配置键，如 `llm.api_key` |
+| config_value | TEXT | DEFAULT NULL | 配置值（敏感值加密存储） |
+| updated_at | TEXT | NOT NULL DEFAULT (datetime('now','localtime')) | 更新时间 |
+
+**建表 SQL**：
+
+```sql
+CREATE TABLE IF NOT EXISTS sys_config (
+  config_key    TEXT PRIMARY KEY,
+  config_value  TEXT,
+  updated_at    TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+```
+
+> 不灌种子数据；首次启动为空，全部取 yml / 环境变量默认值。
+
 ---
 
 ## 四、初始化数据

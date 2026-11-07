@@ -76,7 +76,11 @@ public class LLMClient {
 
     private HttpClient httpClient;
 
-    private URI completionsUri;
+    /** 上游 completions 端点；base-url 可在管理端热改，故读取时按需重建 */
+    private volatile URI completionsUri;
+
+    /** 上次构建端点时使用的 base-url（Task-D018 热更新判定） */
+    private volatile String endpointBase;
 
     private ScheduledExecutorService watchdog;
 
@@ -97,6 +101,7 @@ public class LLMClient {
                 .connectTimeout(Duration.ofSeconds(Math.max(1, properties.getConnectTimeout())))
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
+        this.endpointBase = currentBaseUrl();
         this.completionsUri = URI.create(resolveEndpoint());
         this.watchdog = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "llm-watchdog");
@@ -109,8 +114,9 @@ public class LLMClient {
                     properties.getTimeout(), properties.getConnectTimeout(),
                     properties.getFirstTokenTimeout(), properties.getMaxRetries(), maskKey());
         } else {
-            log.warn("LLM 未启用（llm.enabled={}）或未配置环境变量 LLM_API_KEY，AI 助手将直接走兜底话术 key={}",
-                    properties.isEnabled(), maskKey());
+            log.warn("LLM 未启用（llm.enabled={}）或未配置 api-key，AI 助手将直接走兜底话术；"
+                            + "可在管理端「系统设置」页注入 API Key（任务键 {}）key={}",
+                    properties.isEnabled(), "D018", maskKey());
         }
     }
 
@@ -486,7 +492,7 @@ public class LLMClient {
     // ------------------------------------------------------------------
 
     private HttpRequest newRequest(String jsonBody, String accept) {
-        return HttpRequest.newBuilder(completionsUri)
+        return HttpRequest.newBuilder(currentEndpoint())
                 .timeout(Duration.ofSeconds(Math.max(1, properties.getTimeout())))
                 .header("Content-Type", "application/json; charset=utf-8")
                 .header("Accept", accept)
@@ -513,14 +519,35 @@ public class LLMClient {
         return root.toString();
     }
 
+    /** 当前生效端点：base-url 被管理端热改时重建 URI（Task-D018，避免必须重启才换供应商） */
+    private URI currentEndpoint() {
+        String base = currentBaseUrl();
+        if (!base.equals(endpointBase)) {
+            synchronized (this) {
+                if (!base.equals(endpointBase)) {
+                    this.completionsUri = URI.create(resolveEndpoint());
+                    this.endpointBase = base;
+                    log.info("LLM base-url 已变更，重建端点 endpoint={}", this.completionsUri);
+                }
+            }
+        }
+        return completionsUri;
+    }
+
+    /** 当前 base-url（去除首尾空白） */
+    private String currentBaseUrl() {
+        return properties.getBaseUrl() == null ? "" : properties.getBaseUrl().trim();
+    }
+
     /** base-url 归一化：兼容 {@code https://host}、{@code https://host/}、{@code https://host/v1}、完整端点 */
     private String resolveEndpoint() {
-        String base = properties.getBaseUrl() == null ? "" : properties.getBaseUrl().trim();
+        String base = currentBaseUrl();
         while (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);
         }
         if (base.isEmpty()) {
-            base = "https://api.deepseek.com";
+            // 兜底默认：阿里云百炼 OpenAI 兼容模式（正常由 application.yml 的 llm.base-url 提供）
+            base = "https://dashscope.aliyuncs.com/compatible-mode/v1";
         }
         if (base.endsWith("/chat/completions")) {
             return base;

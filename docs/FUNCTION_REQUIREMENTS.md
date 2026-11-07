@@ -1,3 +1,14 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_390d51a1d8ca11f19280525400393706
+    ReservedCode1: Pm0DmddhuRZ/ZjpqoZa2wC6h+J3QFnyZ168z3M17ophhjJUXOQZMljk4dBRKeJnZUejMY3fwYYGDmQ7HAmqefHQss+TH28ShoOvyCuOfvlBjD7ac0sf8sNz2ZaZoJmKpPRe1aa+6yn+Sjf60r4PhSpScFmpaKul9u3g3dApmsOIC3eiRiB9lUDw2Hdk=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_390d51a1d8ca11f19280525400393706
+    ReservedCode2: Pm0DmddhuRZ/ZjpqoZa2wC6h+J3QFnyZ168z3M17ophhjJUXOQZMljk4dBRKeJnZUejMY3fwYYGDmQ7HAmqefHQss+TH28ShoOvyCuOfvlBjD7ac0sf8sNz2ZaZoJmKpPRe1aa+6yn+Sjf60r4PhSpScFmpaKul9u3g3dApmsOIC3eiRiB9lUDw2Hdk=
+---
+
 # 功能需求文档（AI 增强型个人开发者主页）
 
 > **本文目的**：把"我要做一个网站"拆成 **模块 → 功能 → 任务 → 验收标准**，作为 AI coding 的任务清单。
@@ -1291,3 +1302,4 @@ D016（AI 摘要 / 自动标签）❌ 已取消，不在依赖链上。
 - [API_DOCUMENT.md](./API_DOCUMENT.md)：接口文档
 - [DEVELOPMENT_PLAN.md](./DEVELOPMENT_PLAN.md)：按天排的开发计划
 - [PROBLEM_RESOLUTION.md](./PROBLEM_RESOLUTION.md)：问题复盘（待新建）
+*（内容由AI生成，仅供参考）*

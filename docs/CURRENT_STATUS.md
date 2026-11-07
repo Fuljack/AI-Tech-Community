@@ -1,3 +1,14 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_386a7c6ad8ca11f19280525400393706
+    ReservedCode1: qlPrR3YT0dBlH0wQ+HjYDS4aSTrh46+4nR4xyTq243WNLVJeq+rp1FnsFH2fFK/5iczehb+DuwWrDIBwqkXGWGPHE4m2f72U9JLzW/Mp5SAyj1TBf9gUvD17JQeMEh+lV2lhNsnnumy8qBEIb2eH7XJGC9pKuzmsck4FeiC5+p5AC/iV34a5j27jB3c=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_386a7c6ad8ca11f19280525400393706
+    ReservedCode2: qlPrR3YT0dBlH0wQ+HjYDS4aSTrh46+4nR4xyTq243WNLVJeq+rp1FnsFH2fFK/5iczehb+DuwWrDIBwqkXGWGPHE4m2f72U9JLzW/Mp5SAyj1TBf9gUvD17JQeMEh+lV2lhNsnnumy8qBEIb2eH7XJGC9pKuzmsck4FeiC5+p5AC/iV34a5j27jB3c=
+---
+
 # Current Status
 
 > 项目当前进度快照。任何开发任务开始前请先读取本文档，明确"现在应该做什么"。
@@ -44,20 +55,25 @@ P2 开发 —— **AI 个人助手（M6）全链路已完成并通过验收**（
 
 ## 当前任务
 
-**P2（AI 个人助手）全部交付项已完成**：Task-D015、Task-D017-1、D017-2、D017-3、D017-4 均已完成并通过验收，`mvn package`（后端）与 `npm run build`（前端，vue-tsc + vite build）均 RC=0。
-**下一步进入发布阶段** —— `Task-E018 Docker 部署`、`Task-E019 README + 面试稿`。
+**Task-D018 · API Key 改为管理页注入（2026-11-07，已完成）**：密钥不再依赖启动环境变量，改为在管理端 `/admin/settings` 页面录入。
+
+- 后端：新增 `sys_config` 表（init.sql + 实际库已建）、`CryptoUtils`（AES-256-GCM，密文前缀 `enc:v1:`）、`SysConfig` / `SysConfigMapper`、`LlmConfigService`（读取优先级 **db > yml/环境变量**，保存后立即 reload 热生效，温度 0~2 与 key 格式校验，日志与接口一律只出现 `sk-***`）、`AdminLlmConfigController`（`GET/PUT /api/admin/llm/config`、`POST /api/admin/llm/test`，受 `AuthInterceptor` 保护）；`LLMClient` 增加 `endpointBase` / `currentEndpoint()`，支持 base-url 热更新，未启用告警文案改为引导管理页。
+- 前端：新增 `api/setting.ts`（`fetchLlmConfig` / `saveLlmConfig` / `testLlmConnectivity`，`code !== 200` 转 reject）、`views/admin/AdminSettingsView.vue`（密钥仅密码框录入、留空不修改、可一键清空、脱敏回显、状态徽标显示「AI 通道可用 / 未就绪」、连通性自测结果条）、路由 `admin-settings`、`AdminLayout` 侧栏「系统设置」入口。
+- 验证：`mvn clean package -DskipTests` EXIT=0；`npm run build` 产出 `AdminSettingsView-*.js`；后端重启成功（PID 7724，8080），启动日志确认 `SELECT ... FROM sys_config` 正常、未配置时按预期 WARN 走兜底话术；数据库 `sys_config` 表存在且 0 行。
+- 待补：真实 Key 经管理页录入后的端到端对话验证（需用户在页面录入自己的 Key，勿在对话中明文粘贴）；`CURRENT_STATUS` 之后按原计划进入 `Task-E018 Docker 部署` / `Task-E019 README + 面试稿`。
 
 ## 下一步
 
 1. **Task-E018 · Docker 部署**（约 3h）—— `Dockerfile`（后端 jar + JRE 17）、前端静态产物 Nginx 配置、`docker-compose.yml`（后端 + Redis + 前端）、环境变量注入 `LLM_API_KEY`（不写进镜像）、健康检查与启动顺序。
 2. **Task-E019 · README + 面试稿**（约 2h）—— 项目亮点（P2 的 RAG + SSE + 三级限流 + 三种降级）、架构图、接口清单、本地启动步骤、验收数据（性能对比 / 限流实测）。
 
-**真机验收待补（需要 `LLM_API_KEY`，不阻塞发布）**：
+**真实上游验证（已完成，2026-11-05，阿里云百炼 qwen-plus）**：
 
-1. 配真实 key 后的完整链路：`/ai` 真实 LLM 流式增量、`references` 帧由真实检索产出、引用卡片跳转、`/blog/:slug` 与 `/projects/:id` 落地页 title/description 正确。
-2. 资料外问题命中 `NO_HIT_REPLY`（「这个暂时没有提到…」）的真实检索路径（当前零命中判定仅在单测层面验证）。
-3. LLM 401 / 429 / 5xx / 首 token 超 20s 三种线上故障的真实注入（当前以未配 key 的兜底链路替代验证，日志已确认 warning 分支生效）。
-4. 多轮上下文追问（Redis `ai:chat:ctx:*` 真实写入 3 轮并指代生效）—— 需真实 LLM 才能形成有意义的指代回答。
+1. ✅ **完整链路**：`llm.base-url` 切换为 `https://dashscope.aliyuncs.com/compatible-mode/v1`、`model=qwen-plus`（key 仅环境变量 `LLM_API_KEY` 注入）；`/ai` 真实流式增量（单次 18~40 个 content 帧）、首 token 中位 **1.52s**、`references` 帧由真实检索产出 6 条、引用卡片点击跳转 `/projects/3` 落地页 title 正确。
+2. ✅ **零命中真实路径**：「你养猫吗？」→ 0.036s 返回 `NO_HIT_REPLY`，`references` 0 条，**不调 LLM**（日志无上游请求）。
+3. ✅ **多轮指代**：「你做过哪些项目？」→「第一个的难点是什么？」第二轮命中 `/projects/1`，Redis `ai:chat:ctx:*` 历史注入生效。
+4. ⏳ **仍未做真实故障注入**：LLM 401 / 429 / 5xx / 首 token 超时（当前以桩与未配 key 链路覆盖日志分支）；`references` 标题含 HTML 的 XSS 用例；断网重连「重试」。
+
 
 之后如仍有余量，回补 P1 遗留 R1~R5（管理端资料编辑 / 简历项目口径 / 图片上传 / 留言删除）。
 
@@ -80,6 +96,15 @@ P2 开发 —— **AI 个人助手（M6）全链路已完成并通过验收**（
 | R5 | **管理端无法删除留言** —— `DELETE /api/admin/messages/{id}` 未实现 | 垃圾留言只能「隐藏」不能物理删除 | FUNCTION_REQUIREMENTS.md（Task-C010 遗留表）/ API_DOCUMENT.md § 5.3 |
 
 ## 最近更新
+
+- ✅ **真实上游（阿里云百炼 qwen-plus）配置适配与端到端验证（2026-11-05）**：
+  - **配置适配**：`application.yml` 的 `llm.base-url` 默认值改为 `https://dashscope.aliyuncs.com/compatible-mode/v1`（OpenAI 兼容模式）、`llm.model` 改为 `qwen-plus`、`first-token-timeout` 20s → 30s；`temperature 0.5 / connect-timeout 5s / timeout 60s / max-retries 1 / retry-backoff 500ms / enabled=true` 经真实调用确认对百炼可用。key 仍只从 `LLM_API_KEY` 注入，配置文件、源码、测试、文档、日志中均无明文（`grep` 校验 0 命中，日志只出现 `sk-***`）。
+  - **`stream_options.include_usage`**：直连百炼实测——`true` 时末帧返回 `usage`（`prompt/completion/total_tokens`），`false` 时不返回 usage 帧，**两种设置回答内容完全一致**，故保持 `true` 仅影响用量日志，解析失败不影响回答。
+  - **真实链路矩阵**（全部留证）：真实流式增量（首 token 中位 **1.52s**，单次 18~40 帧）✓、`references` 真实产出 6 条且 `url` 与库内路径一致 ✓、引用卡片点击跳 `/projects/3` 落地页 title 正确 ✓、零命中「你养猫吗」0.036s 回固定话术且不调 LLM ✓、多轮指代「第一个的难点是什么」命中 `/projects/1` ✓、Prompt 注入不泄露模板（`必须遵守/已知资料/system` 零命中）✓、断连即停日志确认 688ms 内中断上游读取 ✓、42902 限流仍生效 ✓、CDP 打字机采样 36 次内容变化无整段闪现 ✓。
+  - **接入真实上游后修复的 3 个问题**：① qwen-plus 会自造站内 ID → Prompt 第 3 条改为「只能原样复制资料里 `站内路径` 字段」，`RagServiceImpl` 三类 `build*Text` 补 `站内路径`；② 「你是谁」类问题因整篇 profile 注入被放行到 LLM → 新增 `PROFILE_FACT_TRIGGERS` + `onlyProfileHit()` 收紧零命中判定；③ 追问「第一个的难点」单独检索零命中 → `retrieveSafely(session)` 用 `lastUserQuestion` 补检一次。
+  - **改动后回归复核**：`mvn test` 33 项全绿（`LLMClientD015Test` 8 + `RagServiceImplTest` 25）、`mvn -DskipTests package` RC=0（jar 79.69 MB）；重新打包后再跑一次真实链路「你做过哪些项目？」→ 200 `text/event-stream;charset=UTF-8`、首 content **1.705s**、28 个 content 帧、`references` 帧 4.601s 到达、`[DONE]` 正常。
+  - **收尾**：验证进程已停，临时环境变量与日志已清理，含临时凭据引用的中间脚本已擦除并删除，后端按无 key 的原始方式重启（日志 `WARN LLM 未启用…key=<empty>`，请求回兜底话术）；`git status` 仅 9 个已改文件、无新增含 key 文件，工作区扫描与 `git diff` 明文 key 命中 0；文档同步 `PROJECT_DESIGN.md` §6.4 / §6.10 / 新增 §6.12。
+  - **仍未覆盖**：401 / 429 / 5xx / 首 token 超时的真实故障注入、`references` 标题含 HTML 的 XSS 用例、断网重连「重试」。
 
 - ✅ **P2 AI 个人助手全链路完成 + Task-D017-4 联调验收与性能优化（2026-11-05）**：
   - **限流实测（42903 两类额度）**：Redis 计数键 `ai:chat:quota:{ip}:{yyyyMMdd}` 打到 30、`ai:chat:budget:{yyyyMMdd}` 打到 500 后，前端气泡分别显示「今天的提问次数用完了，明天再来试试」与「AI 助手今日额度已用完」，**不出现「重试」按钮、不启动 5s 倒计时**（`retryable = code !== 42903`、`canRetry()` 对 42903 返回 false），同日再发仍被拦下，即「当天不可重试」。截图 `d0174-01~03`、数据 `d0174-quota-report.json`。
@@ -250,3 +275,4 @@ P2 开发 —— **AI 个人助手（M6）全链路已完成并通过验收**（
 - ✅ Task-A003 数据库初始化：`backend/src/main/resources/db/init.sql`，SQLite 方言 6 张表（profile / project / article / message / admin / ai_chat_log），含 admin（admin123 BCrypt 已校验）、profile 1 行、project 3 行（AI/MiniProgram/AI）、article 3 行（已发布）。SQLite 文件库 `.data/sqlite/tech_community.db` 随后端首次启动自动创建并执行 init.sql。
   - ⚠️ Task-C009 已把 init.sql 从「DROP + CREATE」改为全幂等写法（`CREATE TABLE IF NOT EXISTS` + `INSERT OR IGNORE`），原因见下方「修复【严重 · 数据丢失】」。
 - ✅ 切换 MySQL → SQLite：pom.xml 替换 `mysql-connector-j` → `sqlite-jdbc` + `mybatis-plus-jsqlparser`；application.yml 数据源改为 `jdbc:sqlite:${user.dir}/../.data/sqlite/tech_community.db?foreign_keys=on&journal_mode=WAL`；MybatisPlusConfig 分页方言改为 `DbType.SQLITE`；docker-compose.yml 移除 mysql 服务，仅保留 redis。
+*（内容由AI生成，仅供参考）*

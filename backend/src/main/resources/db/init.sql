@@ -140,6 +140,17 @@ CREATE INDEX IF NOT EXISTS idx_ai_session     ON ai_chat_log(session_id);
 CREATE INDEX IF NOT EXISTS idx_ai_create_time ON ai_chat_log(create_time);
 
 -- ============================================================
+-- 6.1 sys_config 运行期配置表（Task-D018 · 管理端注入 LLM Key）
+--     敏感值（llm.api_key）落库前用 AES-256-GCM 加密，库内只存 enc:v1: 前缀密文。
+--     不灌种子数据：未配置时 LLMClient 走兜底话术，配置由管理端 /admin/settings 写入。
+-- ============================================================
+CREATE TABLE IF NOT EXISTS sys_config (
+  config_key   TEXT PRIMARY KEY,                                 -- 配置键，如 llm.api_key
+  config_value TEXT,                                             -- 配置值(敏感项为密文)
+  updated_at   TEXT    NOT NULL DEFAULT (datetime('now','localtime'))  -- 更新时间
+);
+
+-- ============================================================
 -- 7. 种子数据
 --    一律 INSERT OR IGNORE：表已存在且数据已存在时跳过，不会覆盖管理端修改。
 -- ============================================================

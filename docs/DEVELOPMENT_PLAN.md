@@ -1,3 +1,14 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_39b88383d8ca11f19232525400248c00
+    ReservedCode1: j7yZ8kJ6sD6omVZvtYB/kxJWutPQ2T3A+5JWHe3MRtjIAUZdb2hWst7whqmjT7Kk08W3/g3j+ssSZOcDL7SJziPReAOqaH25y7Luq2ejnt8nMqQaMpZrWSVE0yJE9GPwfr2p9QkJ6JW9tfU0O+mTpyVxqtV+LuvYdi1+H35/YwMXBqJ2S1evxMjt2gU=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_39b88383d8ca11f19232525400248c00
+    ReservedCode2: j7yZ8kJ6sD6omVZvtYB/kxJWutPQ2T3A+5JWHe3MRtjIAUZdb2hWst7whqmjT7Kk08W3/g3j+ssSZOcDL7SJziPReAOqaH25y7Luq2ejnt8nMqQaMpZrWSVE0yJE9GPwfr2p9QkJ6JW9tfU0O+mTpyVxqtV+LuvYdi1+H35/YwMXBqJ2S1evxMjt2gU=
+---
+
 # 开发计划（AI 增强型个人开发者主页）
 
 > **核心原则**：**先把「个人作品集」做完整，再加 AI 差异化**。
@@ -309,3 +320,4 @@ content/
 
 > 这些内容既可作为初始数据库 seed 数据，也是 AI 助手的 RAG 知识源。
 > **内容准备好了，项目就完成一半了。**
+*（内容由AI生成，仅供参考）*

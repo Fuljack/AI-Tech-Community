@@ -88,6 +88,20 @@ public class RagServiceImpl implements RagService {
             "毕业", "公司", "联系", "邮箱", "github", "擅长", "技术栈"
     );
 
+    /**
+     * 个人事实类强触发词：只有当问题确实在问「关于我」的具体事实时，
+     * 单凭 profile 命中才算有效检索（否则按零命中处理，§6.3.4）。
+     *
+     * <p>原因：{@link #PROFILE_TRIGGERS} 里的「你」等泛词几乎人人都带，
+     * 若仅凭它命中就调用 LLM，任何站外问题（如「你养猫吗」）都会走到模型，
+     * 既违背「资料外问题不调 LLM」的验收口径，也会白白消耗 token。</p>
+     */
+    private static final Set<String> PROFILE_FACT_TRIGGERS = Set.of(
+            "简历", "经历", "学历", "毕业", "学校", "专业", "公司", "工作", "联系", "邮箱",
+            "github", "gitee", "擅长", "技术栈", "本人", "开发者", "作者", "谁", "姓名",
+            "方向", "在哪", "简介", "自我介绍"
+    );
+
     /** 项目类触发词：命中任一即检索 project */
     private static final Set<String> PROJECT_TRIGGERS = Set.of(
             "项目", "做过", "作品", "实现", "开发", "系统", "小程序", "app", "demo"
@@ -188,7 +202,13 @@ public class RagServiceImpl implements RagService {
         }
         if (projectRoute && !keywords.isEmpty()) {
             assembly.startSection(ROUTE_PROJECT, PROJECT_BUDGET);
-            for (Scored<Project> scored : searchProjects(keywords)) {
+            List<Scored<Project>> scoredProjects = searchProjects(keywords);
+            if (scoredProjects.isEmpty()) {
+                // 长问句（如「详细介绍一下你做过的三个项目」）常被切成整句长词，
+                // LIKE 粗筛必然 0 命中；此时按更新时间兜底取最新项目，避免误判零命中。
+                scoredProjects = searchLatestProjects();
+            }
+            for (Scored<Project> scored : scoredProjects) {
                 assembly.addItem(buildProjectText(scored.entity()),
                         buildProjectReference(scored.entity(), scored.score()),
                         PROJECT_ITEM_BUDGET);
@@ -208,11 +228,29 @@ public class RagServiceImpl implements RagService {
         result.setContextLength(context.length());
         result.setReferences(assembly.references);
         result.setRoutes(assembly.routes);
-        result.setEmpty(context.isEmpty());
 
-        log.debug("RAG retrieve: keywords={}, routes={}, contextLength={}, empty={}",
-                keywords, assembly.routes, context.length(), result.isEmpty());
+        // 零命中判定（§6.3.4）：上下文为空必定零命中；若仅命中 profile 而问题本身
+        // 并不在问「关于我」的事实，同样按零命中处理，避免任何站外问题都去调 LLM。
+        boolean onlyProfile = onlyProfileHit(assembly);
+        boolean factAsk = containsAny(q, PROFILE_FACT_TRIGGERS);
+        result.setEmpty(context.isEmpty() || (onlyProfile && !factAsk));
+
+        log.debug("RAG retrieve: keywords={}, routes={}, contextLength={}, onlyProfile={}, factAsk={}, empty={}",
+                keywords, assembly.routes, context.length(), onlyProfile, factAsk, result.isEmpty());
         return result;
+    }
+
+    /** 本次检索是否只命中 profile（没有任何 project / article 命中） */
+    private boolean onlyProfileHit(Assembly assembly) {
+        if (assembly.references.isEmpty()) {
+            return false;
+        }
+        for (RagReferenceVO reference : assembly.references) {
+            if (!ROUTE_PROFILE.equals(reference.getType())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // ==================== 关键词提取（§ 6.3.2） ====================
@@ -368,6 +406,31 @@ public class RagServiceImpl implements RagService {
     }
 
     /**
+     * 项目兜底检索：关键词粗筛 0 命中时，按更新时间取最新 {@code PROJECT_TOP_N} 个项目。
+     * 仅在问题已经命中「项目类触发词」时调用，不会污染无关问题。
+     */
+    List<Scored<Project>> searchLatestProjects() {
+        QueryWrapper<Project> wrapper = new QueryWrapper<>();
+        wrapper.eq("status", 1);
+        wrapper.orderByDesc("create_time");
+        wrapper.last("LIMIT " + PROJECT_TOP_N);
+        List<Project> rows;
+        try {
+            rows = projectMapper.selectList(wrapper);
+        } catch (Exception e) {
+            log.warn("RAG 兜底检索 project 失败: {}", e.getMessage());
+            return List.of();
+        }
+        List<Scored<Project>> scored = new ArrayList<>();
+        if (rows != null) {
+            for (Project project : rows) {
+                scored.add(new Scored<>(project, 0));
+            }
+        }
+        return scored;
+    }
+
+    /**
      * 文章检索：{@code status = 1}；SQL 粗筛字段 title / summary / tags / content。
      */
     List<Scored<Article>> searchArticles(List<String> keywords) {
@@ -497,6 +560,7 @@ public class RagServiceImpl implements RagService {
         appendLine(sb, "联系邮箱", profile.getEmail(), 60);
         appendLine(sb, "GitHub", profile.getGithub(), 80);
         appendLine(sb, "简介", stripMarkup(profile.getIntro()), 200);
+        appendLine(sb, "站内路径", "/about", 40);
         appendLine(sb, "关于", stripMarkup(profile.getAbout()), 260);
         appendLine(sb, "关注方向", joinList(parseArray(profile.getFocus())), 100);
         appendLine(sb, "技术栈 · 前端", joinList(parseArray(profile.getFrontendStack())), 100);
@@ -519,6 +583,10 @@ public class RagServiceImpl implements RagService {
         header.append("【项目】").append(StrUtil.blankToDefault(project.getTitle(), "未命名项目"));
         appendLine(header, "副标题", project.getSubtitle(), 60);
         appendLine(header, "技术栈", flattenTechStack(project.getTechStack()), 80);
+        // 站内路径随资料下发：模型只能原样引用，避免它自行推测 ID 写出错链
+        if (project.getId() != null) {
+            appendLine(header, "站内路径", "/projects/" + project.getId(), 40);
+        }
         String description = stripMarkup(project.getDescription());
         int descBudget = Math.max(40, PROJECT_ITEM_BUDGET - header.length() - "\n简介：".length());
         header.append("\n简介：").append(truncateBySentence(description, descBudget));
@@ -530,6 +598,9 @@ public class RagServiceImpl implements RagService {
         StringBuilder header = new StringBuilder();
         header.append("【文章】").append(StrUtil.blankToDefault(article.getTitle(), "未命名文章"));
         appendLine(header, "摘要", stripMarkup(article.getSummary()), 80);
+        if (StrUtil.isNotBlank(article.getSlug())) {
+            appendLine(header, "站内路径", "/blog/" + article.getSlug(), 80);
+        }
         String content = stripMarkup(article.getContent());
         int bodyBudget = Math.max(60, ARTICLE_ITEM_BUDGET - header.length() - "\n正文：".length());
         header.append("\n正文：").append(truncateBySentence(content, bodyBudget));

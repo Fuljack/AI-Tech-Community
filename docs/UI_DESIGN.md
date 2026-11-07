@@ -371,8 +371,47 @@ font-family: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 - 3D 效果
 - 大幅缩放、旋转
 - 复杂视差
-- 无限循环动画
+- 无限循环动画（唯一例外：浮动入口的 1px 外环透明度呼吸，见「浮动入口（FAB）」一节）
 - 大量滚动特效（如整页变形、滚动绑定动画过多）
+
+---
+
+## 浮动入口（FAB）
+
+全站只有一个浮动入口：**右下角的 AI 助手「小小袁」**（`components/business/AiFab.vue`）。
+它是本站唯一允许脱离文档流常驻的悬浮元素，也只允许下面这一种循环动效。
+
+### 外观
+
+- 形态：正圆，**桌面 `52px` / 移动 `56px`**（`border-radius: 9999px`）
+- 底色：`slate-900`（`#0F172A`），暗色 `slate-800`（`#1E293B`）
+- 描边：`1px solid`，强调色 emerald，透明度 `0.3`；Hover 提到 `0.5`
+- 图标：emerald 系颜色，气泡 + 四角星芒，尺寸 `24px`，`stroke-width 1.75`
+- 阴影：仅 `0 1px 2px rgba(15, 23, 42, 0.04)`，Hover 升至 `0 4px 12px rgba(15, 23, 42, 0.08)`
+- 位置：桌面 `right: 24px; bottom: 24px`；移动 `20px`
+- 层级：`z-index: 40`（低于导航 `z-50`），打印时隐藏
+- 页面底部需留出 `80px` 以上空白，禁止遮挡正文、页脚与表单提交按钮
+
+**禁止**：渐变球体、发光光晕、彩色阴影、旋转流光、外扩波纹、`conic-gradient` 环、`rounded-2xl`。
+
+### 动效（本规范中唯一的循环动画例外）
+
+- 悬浮层仅保留 **1px 外环的透明度呼吸**：
+  - 周期 `3.2s`，缓动 `cubic-bezier(0.4, 0, 0.2, 1)`
+  - 透明度区间 `0.2 → 0.85`（暗色主题压到 `0.18 → 0.7`）
+  - **只允许改变 `opacity`**，不允许 scale、rotate、box-shadow 参与循环
+- 交互时暂停：Hover、面板展开期间 `animation-play-state: paused`
+- AI 生成中允许切换为 `1.6s` 快节奏，其余参数不变
+- Hover 反馈：位移 `-2px`（`150ms`）+ 描边提亮，不做放大
+- `prefers-reduced-motion: reduce` 下关闭呼吸，保留 `0.5` 透明度的静态描边
+
+### 面板
+
+- 桌面：`360 × min(72vh, 600px)`，锚在球体上方 `12px`，圆角 `12px`，弱阴影
+- 移动（`< 640px`）：全屏 `100dvh`，圆角归零
+- 入场：`opacity 0 → 1` + `translateY(8px) → 0`，`200ms`
+- 无障碍：`role="dialog"`、`aria-label`、`Esc` 关闭、焦点进出往返（开→输入框，关→球体）
+- 关闭面板即断开 SSE，不做后台挂起
 
 ---
 

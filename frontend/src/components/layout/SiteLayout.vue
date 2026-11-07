@@ -8,6 +8,7 @@
 import { computed, onMounted } from 'vue'
 import { useRoute, RouterView } from 'vue-router'
 import SiteNav from '@/components/layout/SiteNav.vue'
+import AiFab from '@/components/business/AiFab.vue'
 import { useSiteStore } from '@/stores/site'
 
 const route = useRoute()
@@ -32,5 +33,8 @@ const showSiteChrome = computed(() => !route.path.startsWith('/admin'))
         © {{ new Date().getFullYear() }} {{ siteStore.name }} · Built with Vue 3 + Vite
       </div>
     </footer>
+
+    <!-- 全站唯一 AI 助手入口：右下角悬浮球 → 对话面板（打印时隐藏） -->
+    <AiFab v-if="showSiteChrome" />
   </div>
 </template>

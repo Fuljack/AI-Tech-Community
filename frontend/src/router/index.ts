@@ -80,17 +80,9 @@ const routes: RouteRecordRaw[] = [
         },
         component: () => import('@/views/ArticleDetailView.vue'),
       },
-      {
-        // AI 个人助手（P2 / Task-D017-3）：访客无需登录，直接提问
-        path: 'ai',
-        name: 'ai-chat',
-        meta: {
-          title: 'AI 助手',
-          description:
-            '袁正宇的个人 AI 助手——基于他的经历、项目与博客作答，资料里没有的会如实说「暂时没有提到」。',
-        },
-        component: () => import('@/views/AIChatView.vue'),
-      },
+      // AI 助手已改为全站悬浮入口（components/business/AiFab.vue），不再占独立页面；
+      // 保留 /ai → / 跳转，避免旧链接 / 外部引用 404
+      { path: 'ai', redirect: '/' },
       {
         path: 'resume',
         name: 'resume',
@@ -193,6 +185,13 @@ const routes: RouteRecordRaw[] = [
         name: 'admin-messages',
         meta: { title: '留言管理', description: '管理访客留言。' },
         component: () => import('@/views/admin/AdminMessageListView.vue'),
+      },
+      // 系统设置（Task-D018：LLM API Key 注入）
+      {
+        path: 'settings',
+        name: 'admin-settings',
+        meta: { title: '系统设置', description: '配置 AI 助手使用的 LLM 接入参数与 API Key。' },
+        component: () => import('@/views/admin/AdminSettingsView.vue'),
       },
     ],
   },

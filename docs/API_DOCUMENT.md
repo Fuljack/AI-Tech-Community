@@ -676,6 +676,72 @@ curl -N -X POST http://localhost:8080/api/ai/chat \
 { "oldPassword": "admin123", "newPassword": "newStrongPwd!" }
 ```
 
+### 6.4 LLM 配置读取（管理端）
+
+- **GET** `/api/admin/llm/config`
+- **Header**：`Authorization: Bearer <token>`
+- **响应**（key 永远脱敏，不回显明文）：
+
+```json
+{
+  "code": 200,
+  "message": "ok",
+  "data": {
+    "enabled": true,
+    "apiKeyConfigured": true,
+    "apiKeyMasked": "sk-***",
+    "apiKeySource": "db",
+    "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    "model": "qwen-plus",
+    "temperature": 0.5,
+    "connectTimeout": 5,
+    "firstTokenTimeout": 30,
+    "timeout": 60,
+    "updatedAt": "2026-11-07 10:40:00",
+    "available": true
+  }
+}
+```
+
+- `apiKeySource`：`db`（管理端注入）/ `env`（环境变量兜底）/ `none`（未配置）
+- `available`：`enabled && 有 key`，为 `false` 时 AI 助手走兜底话术
+
+### 6.5 LLM 配置保存（管理端）
+
+- **PUT** `/api/admin/llm/config`
+- **Header**：`Authorization: Bearer <token>`
+- **请求体**（全部可选，只提交存在字段）：
+
+```json
+{
+  "enabled": true,
+  "apiKey": "sk-xxxxxxxx",
+  "clearApiKey": false,
+  "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+  "model": "qwen-plus",
+  "temperature": 0.5
+}
+```
+
+- `apiKey` 留空 = 不修改；`clearApiKey: true` = 清空已存 key
+- key 落库前 AES-256-GCM 加密（`enc:v1:` 前缀），保存后立即 reload，**无需重启**
+- 校验：`temperature` ∈ [0, 2]；key 为 8~200 位可见 ASCII
+- 响应体同 6.4
+
+### 6.6 LLM 连通性自测（管理端）
+
+- **POST** `/api/admin/llm/test`
+- **Header**：`Authorization: Bearer <token>`
+- **响应**：
+
+```json
+{
+  "code": 200,
+  "message": "ok",
+  "data": { "ok": true, "model": "qwen-plus", "baseUrl": "https://...", "elapsedMs": 1320, "message": "上游返回正常" }
+}
+```
+
 ---
 
 ## 七、Upload 模块（可选）
