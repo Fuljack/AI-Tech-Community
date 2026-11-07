@@ -21,7 +21,7 @@ v0.1
 
 ## 当前阶段
 
-P2 开发 —— **AI 个人助手（M6）全链路已完成并通过验收**（Task-D015 / D017-1~4）
+P2 开发 —— **AI 个人助手（M6）全链路已完成并通过验收**；信息架构收敛（Task-D019：取消顶栏导航，`/about` 并入首页）
 
 ## 已完成
 
@@ -52,10 +52,23 @@ P2 开发 —— **AI 个人助手（M6）全链路已完成并通过验收**（
 - [x] Task-D017-2 · AiChatController（P2）：`POST /api/ai/chat` 公开无鉴权（`/api/ai/**` 不在 `AuthInterceptor` 范围）；SSE 帧序 `sessionId → content → references → [DONE]` + 15s 心跳；三级限流 L1 5s（`42902`）/ L2 单 IP 日 30 次 / L3 全站日 500 次（`42903`），失败一律 HTTP 200 + 业务码；`sessionId` 正则校验与重生成、Redis 上下文 `LTRIM -6 -1` + TTL 1800s；缺 key / LLM 异常 / 首 token 超 20s 流式兜底 + `[DONE]`；断连即中断上游读取；Redis 不可用降级放行
 - [x] Task-D017-3 · 前端 `/ai` 页面（P2）：路由级 `AIChatView` + `SiteNav` 入口；`stores/chat.ts`（sessionId / messages / streaming / abortController + sessionStorage 节流落盘）；`api/ai.ts` 手写 SSE 解析（`\n\n` 切帧、剥 `data:`、忽略注释帧、按 Content-Type 分流业务码）；打字机渲染 + 引用卡片 + 停止生成 / 新对话 + 三种状态气泡 + `aria-live`；Markdown 走 `MarkdownViewer({html:false})`，链接白名单 + `rel="noopener noreferrer"`
 - [x] Task-D017-4 · 联调与验收（P2）：42903 两类额度前端气泡与「当天不可重试」、停 Redis 降级（单轮问答可用 / 限流放行 / 页面无报错）、无痕新 profile 无 token 全链路（请求头无 `Authorization`、SSE 正常流式、首帧 `sessionId` 生效）、XSS 与渲染安全、性能优化（AIChatView 路由级懒加载 + MarkdownViewer / html2pdf code-splitting）全部留证
+- [x] Task-D019 信息架构收敛（2026-11-07）：取消全站顶栏 `SiteNav`，`/about` 并入首页 Section 01 `#about`（AboutView 删除，路由改 `redirect`），首页恢复 6 段单页叙事；主题切换与「返回首页」降级为左右上角浮动入口（`print:hidden`）
 
 ## 当前任务
 
-**Task-D018 · API Key 改为管理页注入（2026-11-07，已完成）**：密钥不再依赖启动环境变量，改为在管理端 `/admin/settings` 页面录入。
+**Task-D019 · 信息架构收敛：取消顶栏导航，`/about` 并入首页（2026-11-07，已完成）**
+
+- **背景**：Task-C013 引入的 `SiteNav` 全站顶栏与 `UI_DESIGN.md` 原本的「单页纵向滚动」叙事相冲突 —— 首页本身就是 6 段长页面，顶栏再提供「首页 / 关于 / 项目 / 博客 / 简历」5 个平级入口，等于用多页结构肢解了单页叙事。
+- **改动（前端）**：
+  - `HomeView.vue`：新增 **Section 01 · 关于我（`#about`）**，内容为 `profile.about` Markdown（`MarkdownViewer` 异步组件，滚动接近该段时由 `IntersectionObserver` 触发加载，首屏不付 290 KB chunk 代价）+ 右侧「关注方向」标签列（`profile.focus`）；原 skills / projects / articles / messages / contact 依次后移为 02~06，编号与底色交替保持原节奏。
+  - `SiteLayout.vue`：移除 `<SiteNav>`，改为两枚 `position: fixed` 浮动入口 —— 左上「← 首页」（仅非首页显示）+ 右上 `ThemeToggle`（全站），均 `print:hidden`，不做 sticky 条、不占布局高度。
+  - `router/index.ts`：删除 `AboutView` 路由，`/about` 改为 `redirect: { path: '/', hash: '#about' }`；`scrollBehavior` 支持 hash（`{ el: to.hash, behavior: 'smooth' }`）与浏览器前进后退位置恢复。
+  - `AiChatPanel.vue`：`ref.type === 'profile'` 的引用卡跳转由 `/about` 改为 `/#about`；`AdminDashboardView.vue` 的 PV 路径标签补充 `/#about`。
+  - 删除 `components/layout/SiteNav.vue`、`views/AboutView.vue`。
+- **验证**：`npm run build`（vue-tsc + vite build）通过，`HomeView` 12.53 KB / gzip 4.84 KB，`MarkdownViewer` 仍是独立 290 KB chunk（未进首屏）；Chrome headless 实测首页 6 个 section 全部渲染、`<nav>` 不存在、`/#about` 段渲染的是库内真实 `profile.about`（含 `<h1>` / `<h2>` 锚点 / 有序列表）、`/projects` 有「返回首页」+ 主题切换、`/about` 重定向后成为首页且不出现返回按钮；截图复核无遮挡 / 无破版。
+- 文档同步：`UI_DESIGN.md`（§ 全站框架重写为「单页叙事 + 浮动入口」表）、`PROJECT_DESIGN.md`（路由表 + AI 助手入口说明）、`FUNCTION_REQUIREMENTS.md`（F02 / Task-B005 / C014 / D017-3 口径）、本文档。
+
+**Task-D018 · API Key 改为管理页注入（2026-11-07，已完成）** · API Key 改为管理页注入（2026-11-07，已完成）**：密钥不再依赖启动环境变量，改为在管理端 `/admin/settings` 页面录入。
 
 - 后端：新增 `sys_config` 表（init.sql + 实际库已建）、`CryptoUtils`（AES-256-GCM，密文前缀 `enc:v1:`）、`SysConfig` / `SysConfigMapper`、`LlmConfigService`（读取优先级 **db > yml/环境变量**，保存后立即 reload 热生效，温度 0~2 与 key 格式校验，日志与接口一律只出现 `sk-***`）、`AdminLlmConfigController`（`GET/PUT /api/admin/llm/config`、`POST /api/admin/llm/test`，受 `AuthInterceptor` 保护）；`LLMClient` 增加 `endpointBase` / `currentEndpoint()`，支持 base-url 热更新，未启用告警文案改为引导管理页。
 - 前端：新增 `api/setting.ts`（`fetchLlmConfig` / `saveLlmConfig` / `testLlmConnectivity`，`code !== 200` 转 reject）、`views/admin/AdminSettingsView.vue`（密钥仅密码框录入、留空不修改、可一键清空、脱敏回显、状态徽标显示「AI 通道可用 / 未就绪」、连通性自测结果条）、路由 `admin-settings`、`AdminLayout` 侧栏「系统设置」入口。

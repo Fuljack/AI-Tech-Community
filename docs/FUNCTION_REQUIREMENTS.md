@@ -170,21 +170,19 @@ Home
 
 ### F02 · 个人介绍页（M2 · P0）
 
+> **Task-D019 变更**：原独立页 `/about`（AboutView）已取消，内容合并进首页 **Section 01 `#about`**；`/about` 路由保留 `redirect` 到 `/#about`，旧链接不 404。技能栈本已由首页 Section 02（`SkillCloud`）承载，故合并后不重复。
+
 #### 功能描述
 
-`/about` 页面，渲染 `profile.about` Markdown 长文 + 技术能力卡片。
+首页 `#about` 段渲染 `profile.about` Markdown 长文（`MarkdownViewer`，异步按需加载）+ 关注方向标签。
 
 #### 页面组成
 
 ```
-About
-├── 头像 / 姓名 / 简介
-├── 关注方向（focus 字段）
-├── 三段式技能栈
-│   ├── frontend_stack
-│   ├── backend_stack
-│   └── ai_stack
-└── 关于我（Markdown 长文，markdown-it 渲染）
+首页 Section 01 · 关于我（#about）
+├── 关注方向（focus 字段，右侧标签列）
+└── 关于我（Markdown 长文，markdown-it 渲染，滚动接近时才加载）
+
 ```
 
 #### 数据来源
@@ -832,8 +830,8 @@ Editor
 ### ✅ Task-B005 · 实现个人介绍页（M2 / F02）
 
 ```
-[ ] /about 路由
-[ ] About.vue：头像 + 技能标签 + about Markdown
+[x] /about 路由（Task-D019 起改为 redirect → /#about）
+[x] about Markdown 内容（Task-D019 起并入首页 Section 01，AboutView 已删除）
 [ ] 复用 SkillCloud
 [ ] MarkdownViewer.vue 组件封装（markdown-it + front-matter）
 [ ] 注入 Tailwind typography 样式
@@ -1071,7 +1069,7 @@ Editor
 ```
 [x] useThemeStore（Pinia）
 [x] localStorage 持久化
-[x] 顶栏切换按钮（挂在 SiteNav 上）
+[x] 切换按钮（Task-D019 前挂在 SiteNav 上；现为右上角浮动位）
 [x] Tailwind dark: 全量适配
 ```
 
@@ -1177,7 +1175,7 @@ Editor
     [x] 断连处理：捕捉 IOException / AsyncRequestNotUsableException，立即中断上游 LLM 读取
     [x] Redis 不可用：跳过限流与上下文，退化为单轮（打 warning，不抛错）
 [x] D017-3 · 前端（/ai 页面）
-    [x] 路由 /ai 挂到 SiteLayout children；SiteNav 加「AI 助手」入口
+    [x] AI 助手入口改为全站悬浮球 AiFab（Task-D017-3 后续 / Task-D019 定稿）；/ai 保留 redirect → /
     [x] stores/chat.ts：sessionId（crypto.randomUUID + sessionStorage）/ messages / streaming / abortController
     [x] api/ai.ts：fetch + ReadableStream + TextDecoder 手写 SSE 解析
         - 按 \n\n 切帧、剥 data: 前缀、忽略 : 开头的注释帧

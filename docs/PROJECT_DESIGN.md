@@ -153,8 +153,8 @@ components/
 ### 4.4 路由设计
 
 ```
-/                          首页
-/about                     关于我
+/                          首页（单页叙事：Hero + #about / #skills / #projects / #articles / #messages / #contact）
+/about                     → 重定向到 /#about（原独立页已并入首页 Section 01，Task-D019）
 /projects                  项目列表
 /projects/:id              项目详情
 /blog                      博客列表
@@ -351,7 +351,7 @@ POST /api/ai/chat  { question, sessionId }
 
 ### 6.2 页面结构与交互
 
-`AIChatView.vue` 挂在 `SiteLayout` 的 children 下（`/ai`），自动获得全站导航与页脚；`SiteNav` 增加「AI 助手」入口。
+`AIChatView.vue` 挂在 `SiteLayout` 的 children 下（`/ai`），自动获得页脚与浮动入口（左上「返回首页」/ 右上主题切换）。入口为右下角 AI 悬浮球 `AiFab`（Task-D019 起取消顶栏导航，`/ai` 路由保留 `redirect: '/'`）。
 
 ```
 AIChatView

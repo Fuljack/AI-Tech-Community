@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * 小小袁 · AI 助手对话面板（AiChatPanel）
  *
@@ -291,7 +291,7 @@ function resolveReferenceUrl(ref: AiReference): string | null {
   }
   if (ref.type === 'project' && ref.id) return `/projects/${ref.id}`
   if (ref.type === 'article' && (ref.slug || ref.id)) return `/blog/${ref.slug || ref.id}`
-  if (ref.type === 'profile') return '/about'
+  if (ref.type === 'profile') return '/#about'
   return null
 }
 

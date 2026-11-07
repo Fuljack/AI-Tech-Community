@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * 管理端 Dashboard（Task-C012 起使用 AdminLayout 布局）。
  * - 顶部快捷入口：写文章 / 新建项目
@@ -44,7 +44,8 @@ const maxPagePv = computed(() =>
 /** 页面路径转中文标签，仅覆盖已知路由 */
 const PATH_LABEL: Record<string, string> = {
   '/': '首页',
-  '/about': '关于我',
+  '/about': '首页 · 关于我',
+  '/#about': '首页 · 关于我',
   '/projects': '项目列表',
   '/blog': '博客列表',
   '/resume': '简历',

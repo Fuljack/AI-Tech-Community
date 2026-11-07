@@ -35,14 +35,10 @@ const routes: RouteRecordRaw[] = [
         },
         component: () => import('@/views/HomeView.vue'),
       },
+      // /about 已并入首页 Section 01（Task-D019），仅保留旧链接重定向，避免外链 404
       {
         path: 'about',
-        name: 'about',
-        meta: {
-          title: '关于我',
-          description: '了解袁正宇的技术栈、关注方向与个人经历——一个专注 AI 应用落地的全栈开发者。',
-        },
-        component: () => import('@/views/AboutView.vue'),
+        redirect: { path: '/', hash: '#about' },
       },
       {
         path: 'projects',
@@ -200,7 +196,11 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
-  scrollBehavior() {
+  scrollBehavior(to, _from, savedPosition) {
+    // 浏览器前进/后退：恢复原位置
+    if (savedPosition) return savedPosition
+    // 锚点跳转（首页单页叙事 + /about 重定向到 /#about）：滚动到对应 section
+    if (to.hash) return { el: to.hash, behavior: 'smooth', top: 0 }
     return { top: 0 }
   },
 })
