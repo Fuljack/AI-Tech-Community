@@ -1,25 +1,30 @@
 # ============================================================
-# AI-Tech-Community · 本地基础设施（Redis）
-# 启动：docker compose up -d
-# 关闭：docker compose down
-# 数据持久化：./.data/redis
+# AI-Tech-Community · 一键部署（Task-E018）
 #
-# 说明：从 MySQL 迁移到 SQLite 后，本 compose 仅保留 Redis。
-#       SQLite 是单文件库，无需容器，库文件位于 backend/data/tech_community.db。
+# 全栈启动：  docker compose up -d --build
+# 看状态：    docker compose ps
+# 看日志：    docker compose logs -f backend
+# 全停：      docker compose down
+# 连数据一起清：docker compose down -v      ← 会删除 SQLite 库与 Redis 数据
+#
+# 只想起本地开发用的 Redis：docker compose up -d redis
+#   （后端本地跑时连 localhost:6379，与本服务映射的 127.0.0.1:6379 一致）
+#
+# 密钥一律走 .env（已被 .gitignore 忽略），模板见 .env.example
 # ============================================================
+
+name: ai-tech-community
+
 services:
+  # ---------- Redis：限流计数 / AI 会话上下文 / PV·UV ----------
   redis:
     image: redis:7-alpine
     container_name: tc-redis
     restart: unless-stopped
-    command:
-      - redis-server
-      - --appendonly
-      - "yes"
-      - --requirepass
-      - ""
+    command: ["redis-server", "--appendonly", "yes"]
     ports:
-      - "6379:6379"
+      # 只绑回环，避免把无密码 Redis 暴露到局域网 / 公网
+      - "127.0.0.1:6379:6379"
     volumes:
       - ./.data/redis:/data
     healthcheck:
@@ -27,3 +32,74 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    networks:
+      - tc-net
+
+  # ---------- 后端：Spring Boot + SQLite 单文件库 ----------
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: tc-backend:0.1
+    container_name: tc-backend
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      # 容器内库路径（不设则回落本地开发用的 ../.data/sqlite）
+      SQLITE_PATH: /app/data/tech_community.db
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      # JWT 签发密钥：生产必须覆盖，否则用默认值可被伪造 token
+      JWT_SECRET: ${JWT_SECRET:-tech-community-jwt-secret-please-change-in-production-256bits-min}
+      # AES-256-GCM 主密钥（加密 sys_config 里的 LLM key）；不设时回落 JWT secret 派生
+      CONFIG_SECRET: ${CONFIG_SECRET:-}
+      # LLM：key 只在运行时注入，不进镜像
+      LLM_ENABLED: ${LLM_ENABLED:-true}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen-plus}
+      JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=70 -Duser.timezone=Asia/Shanghai}
+    volumes:
+      # SQLite 库持久化：重建容器不丢数据（含管理员改过的 profile / 文章）
+      - tc-sqlite:/app/data
+    ports:
+      # 只绑回环：外部访问统一走 frontend，避免绕过 Nginx 直打后端
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/profile"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+    networks:
+      - tc-net
+
+  # ---------- 前端：Nginx 静态托管 + /api 反代 ----------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: tc-frontend:0.1
+    container_name: tc-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        # 等后端真正健康再起，否则首屏请求会撞上 502
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8082}:80"
+    environment:
+      TZ: Asia/Shanghai
+    networks:
+      - tc-net
+
+volumes:
+  tc-sqlite:
+
+networks:
+  tc-net:
+    driver: bridge

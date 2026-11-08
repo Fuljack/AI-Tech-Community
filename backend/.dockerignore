@@ -1,0 +1,12 @@
+# 构建上下文排除项（backend/）
+# 目的：避免把本地产物 / 库文件 / IDE 配置塞进镜像，导致镜像层巨慢且泄漏数据
+target/
+data/
+*.jar
+*.log
+.idea/
+.vscode/
+*.iml
+.env
+.env.*
+!.env.example

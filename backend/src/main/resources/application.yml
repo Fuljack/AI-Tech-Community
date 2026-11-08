@@ -10,8 +10,9 @@ spring:
   # 数据源（SQLite · 本地文件库）
   datasource:
     driver-class-name: org.sqlite.JDBC
-    # 绝对路径，避免与启动时的 cwd 不一致
-    url: jdbc:sqlite:${user.dir}/../.data/sqlite/tech_community.db?foreign_keys=on&journal_mode=WAL
+    # 默认走绝对路径，避免与启动时的 cwd 不一致；
+    # 容器内（Task-E018）由 SQLITE_PATH 覆盖为 /app/data/tech_community.db，挂 named volume 持久化
+    url: jdbc:sqlite:${SQLITE_PATH:${user.dir}/../.data/sqlite/tech_community.db}?foreign_keys=on&journal_mode=WAL
     username:
     password:
     hikari:
@@ -32,9 +33,10 @@ spring:
   # Redis
   data:
     redis:
-      host: localhost
-      port: 6379
-      password:
+      # 本地默认 localhost；容器内（Task-E018）由 REDIS_HOST=redis 覆盖
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
       database: 0
       timeout: 3s
       lettuce:

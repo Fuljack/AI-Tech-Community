@@ -169,13 +169,15 @@ AIGC:
 
 ## 五、发布阶段（1 天）
 
-- [ ] 前端 `npm run build` 产出 `dist/`
-- [ ] 后端 `mvn clean package` 产出 JAR
-- [ ] 编写 `Dockerfile`（前端 / 后端各一份）
-- [ ] `docker-compose.yml`：Redis / backend / frontend(Nginx)（SQLite 文件库随 backend 自动初始化）
-- [ ] Nginx 配置：`/api/` 反向代理
-- [ ] 启动并测试全链路
+- [x] 前端 `npm run build` 产出 `dist/`
+- [x] 后端 `mvn clean package` 产出 JAR
+- [x] 编写 `Dockerfile`（前端 / 后端各一份）
+- [x] `docker-compose.yml`：Redis / backend / frontend(Nginx)（SQLite 文件库随 backend 自动初始化）
+- [x] Nginx 配置：`/api/` 反向代理（含 `/api/ai/chat` SSE 关闭缓冲）
+- [ ] 启动并测试全链路 —— 产物与配置已就绪，阻塞于本机 Docker 引擎（WSL 无发行版，`dockerDesktopLinuxEngine` 管道缺失）；`wsl --update` + 重启后执行 `docker compose up -d --build`
 - [ ] 撰写 README + 面试讲解稿
+
+> Task-E018 详细部署说明见 [DEPLOYMENT.md](./DEPLOYMENT.md)。
 
 ---
 

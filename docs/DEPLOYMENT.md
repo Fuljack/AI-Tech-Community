@@ -1,0 +1,196 @@
+# 部署说明（Task-E018）
+
+> 目标：一条 `docker compose up -d --build` 拉起 **frontend(Nginx) + backend(Spring Boot) + redis** 三个容器，SQLite 单文件库随后端自动建表并持久化，LLM Key 只在运行时注入。
+
+---
+
+## 一、拓扑
+
+```
+浏览器
+  │  http://localhost:8082
+  ▼
+┌───────────────────────────┐
+│ tc-frontend (nginx:1.27)   │  静态 dist + SPA 回退
+│  /          → index.html   │
+│  /assets/*  → 长缓存 30d    │
+│  /api/ai/chat → SSE 不缓冲  │──┐
+│  /api/*     → 反代          │  │
+└───────────────────────────┘  │
+                               ▼
+                    ┌──────────────────────────┐
+                    │ tc-backend (JRE 17)       │  :8080
+                    │  SQLite → /app/data/*.db  │◄── volume tc-sqlite
+                    │  Redis  → redis:6379      │
+                    └──────────────────────────┘
+                               │
+                               ▼
+                    ┌──────────────────────────┐
+                    │ tc-redis (redis:7-alpine) │  AOF 持久化
+                    │  volume: ./.data/redis    │  （仅绑 127.0.0.1:6379）
+                    └──────────────────────────┘
+```
+
+端口分配：
+
+| 服务 | 容器端口 | 宿主机端口 | 说明 |
+| --- | --- | --- | --- |
+| frontend | 80 | `${WEB_PORT:-8082}` | 唯一对外入口 |
+| backend | 8080 | `127.0.0.1:8080` | 只绑回环，避免绕过 Nginx 直打 |
+| redis | 6379 | `127.0.0.1:6379` | 只绑回环；本地开发时后端也能直连 |
+
+---
+
+## 二、前置条件
+
+1. **Docker Desktop 已安装且引擎就绪**：`docker info` 能返回 `ServerVersion`。
+   - Windows 上 Docker Desktop 依赖 **WSL2**。若 `wsl -l -v` 报「未安装用于 Linux 的 Windows 子系统」，需先执行 `wsl --update`（或 `wsl --install`）并重启一次，否则 `dockerDesktopLinuxEngine` 管道不存在，`docker compose build` 会直接报 `failed to connect to the docker API`。
+2. 首次构建需拉取 `maven:3.9-eclipse-temurin-17`、`eclipse-temurin:17-jre-jammy`、`node:22-alpine`、`nginx:1.27-alpine`、`redis:7-alpine`，约 1.5 GB，需可访问 Docker Hub。
+
+---
+
+## 三、首次部署
+
+```powershell
+cd D:\项目\AI-Tech-Community
+
+# 1) 准备密钥（.env 已在 .gitignore，永不入库）
+Copy-Item .env.example .env
+# 编辑 .env：至少填 JWT_SECRET；LLM_API_KEY 可留空（AI 会自动走兜底话术）
+
+# 2) 构建 + 启动（首次 5~10 分钟，Maven / npm 依赖层会被缓存）
+docker compose up -d --build
+
+# 3) 看启动顺序与健康状态
+docker compose ps          # 三个服务应依次 healthy
+docker compose logs -f backend
+```
+
+访问：
+
+- 站点首页 <http://localhost:8082>
+- AI 助手 <http://localhost:8082/ai>
+- 接口文档 <http://localhost:8082/swagger-ui/index.html>（生产可删掉 nginx.conf 里对应两段）
+
+---
+
+## 四、环境变量
+
+来源优先级：`docker-compose.yml` 的 `environment` ← 由根目录 `.env` 插值。
+
+| 变量 | 默认值 | 作用 |
+| --- | --- | --- |
+| `WEB_PORT` | `8082` | 宿主机访问端口 |
+| `JWT_SECRET` | 内置弱默认值 | JWT 签名密钥，**生产必须覆盖**，否则 token 可被伪造 |
+| `CONFIG_SECRET` | 空（回落 JWT_SECRET 派生） | AES-256-GCM 主密钥，用于加密 `sys_config` 里的 LLM key。**存过 key 后不要更换**，否则旧密文解不开 |
+| `LLM_ENABLED` | `true` | AI 总开关；`false` 时直接走兜底话术、不调上游 |
+| `LLM_API_KEY` | 空 | 上游 Key。**只在运行时注入，不写进镜像层**；也可在 `/admin/settings` 页面录入（加密落库，优先级高于环境变量） |
+| `LLM_BASE_URL` | 百炼兼容模式 | OpenAI 兼容端点 |
+| `LLM_MODEL` | `qwen-plus` | 模型名 |
+| `REDIS_PASSWORD` | 空 | Redis 密码（当前 compose 以无密码启动；对外暴露前必须补上） |
+| `JAVA_OPTS` | `-XX:MaxRAMPercentage=70 …` | JVM 参数 |
+
+容器内另有两条由 compose 固定注入的关键变量（对应 `application.yml` 的占位符）：
+
+- `SQLITE_PATH=/app/data/tech_community.db`（覆盖本地开发默认的 `${user.dir}/../.data/sqlite/tech_community.db`）
+- `REDIS_HOST=redis`、`REDIS_PORT=6379`
+
+---
+
+## 五、数据持久化
+
+- **SQLite**：named volume `ai-tech-community_tc-sqlite` 挂在 `/app/data`。容器删除重建不丢数据。
+- **Redis**：bind mount `./.data/redis`，`appendonly yes`。
+
+把**本地开发库**搬进容器（保留已录入的文章 / profile / 后台账号）：
+
+```powershell
+# 注意：先停后端，避免 WAL 未合并
+Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue |
+  Select-Object -Expand OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force }
+
+docker compose up -d redis
+docker compose create backend            # 建容器但不启动
+# 把本地库复制进卷
+docker cp ".data/sqlite/tech_community.db" tc-backend:/app/data/tech_community.db
+docker compose up -d backend
+```
+
+`init.sql` 全部使用 `CREATE TABLE IF NOT EXISTS` 与 `INSERT OR IGNORE`，**幂等**：空库首次启动会自动建表 + 写入 profile / project / article / admin 种子数据，老库启动不会重复插入。
+
+彻底重置（**会删库**）：
+
+```powershell
+docker compose down -v      # -v 同时删掉 tc-sqlite 卷与 Redis 数据
+```
+
+---
+
+## 六、健康检查与启动顺序
+
+| 服务 | 健康检查 | 参数 |
+| --- | --- | --- |
+| redis | `redis-cli ping` | 10s 间隔 / 5s 超时 / 10 次重试 |
+| backend | `curl -fsS http://127.0.0.1:8080/api/profile` | 15s / 5s / 5 次，`start_period 60s`（Spring 冷启动慢，避免被误判失败） |
+| frontend | `wget -q -O /dev/null http://127.0.0.1/healthz` | 15s / 3s / 5 次 |
+
+启动依赖链：`redis(healthy) → backend(healthy) → frontend`。这样前端不会在后端还冷启动时把 502 吐给用户。
+
+> 后端探针选 `/api/profile` 而不是 actuator：项目未引入 `spring-boot-starter-actuator`，而 `/api/profile` 是公开只读接口，能真实反映「DB 已连通 + SQL 可执行」。
+
+---
+
+## 七、Nginx 关键点
+
+1. **SSE（`/api/ai/chat`）**：`proxy_buffering off` + `proxy_cache off` + `chunked_transfer_encoding on` + `X-Accel-Buffering: no` + `proxy_read_timeout 300s`。任一项缺失，流式就会「攒够一坨再吐」或直接超时断开。
+2. **`/index.html` 禁缓存**：入口 HTML 带 `no-store`，避免发版后用户仍加载旧 index、引用已被删掉的 hash 资源导致白屏。`/assets/` 则相反，文件名带 content hash，给 30 天 `immutable`。
+3. **SPA 回退**：`try_files $uri $uri/ /index.html`，保证直接刷新 `/projects/1`、`/blog/xxx` 这类前端路由不 404。
+
+改完配置后校验语法：
+
+```powershell
+docker compose exec frontend nginx -t
+docker compose exec frontend nginx -s reload
+```
+
+---
+
+## 八、常用运维
+
+```powershell
+docker compose ps                       # 状态
+docker compose logs -f --tail=100 backend
+docker compose restart backend
+docker compose up -d --build backend    # 只重建后端
+docker compose down                     # 停全部，保留数据
+docker stats                            # 资源占用
+docker compose config                   # 校验 compose 与 .env 插值
+```
+
+只想起本地开发用的 Redis（后端用 IDE / `java -jar` 跑时）：`docker compose up -d redis`。
+
+---
+
+## 九、排障
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| `docker compose build` 报 `failed to connect to the docker API at npipe://.../dockerDesktopLinuxEngine` | Docker Desktop 引擎没起来（多为 WSL2 内核缺失） | `wsl --update` 后重启，再启动 Docker Desktop 并确认左下角 Engine running |
+| 访问 8082 返回 502 | backend 未 healthy 或已崩溃 | `docker compose logs --tail=100 backend`；确认 `/api/profile` 能通 |
+| AI 对话没有流式效果，整段一次性出现 | Nginx 缓冲未关 | 确认 `location = /api/ai/chat` 段未被后续 `location /api/` 覆盖（nginx 取最长前缀，`= /api/ai/chat` 精确匹配优先） |
+| 后端启动报 `SQLITE_BUSY` / 只读 | `/app/data` 权限或卷未挂 | 容器内以 `appuser(10001)` 运行，`Dockerfile` 已 `chown /app`；若改为 bind mount，需保证宿主目录可写 |
+| 改完 `.env` 不生效 | compose 只在 `up` 时插值 | `docker compose up -d --force-recreate backend` |
+| 管理页存过 LLM key 后 AI 突然「未就绪」 | 更换了 `CONFIG_SECRET`，旧密文解不开 | 用原 `CONFIG_SECRET` 重启，或在管理页重新录入 key |
+
+---
+
+## 十、本机验证记录（2026-11-08）
+
+| 项 | 结果 |
+| --- | --- |
+| `docker compose config` 语法与 `.env` 插值 | ✅ 通过（exit 0），三服务与健康检查、依赖条件解析正常 |
+| 后端产物构建 `mvn clean package -DskipTests` | ✅ BUILD SUCCESS（18.0s，`target/tech-community-backend.jar` 79.7 MB，与 Dockerfile 中拷贝路径一致） |
+| **容器等价启动**（显式注入 `SQLITE_PATH` / `REDIS_HOST` / `TZ` / `JAVA_OPTS`，等价 Dockerfile ENTRYPOINT） | ✅ 空库自动建表 + 种子写入；`GET /api/profile` 200、`GET /api/articles?page=1` 200；`/api/profile` 可作为 healthcheck 端点 |
+| 前端产物 | ✅ `frontend/dist`（index.html + assets）已就绪，与 Nginx `root` 对应 |
+| 镜像构建 / 容器全链路 | ⛔ **未执行**：本机 Docker Desktop 引擎未就绪（`wsl -l -v` 报无已安装发行版，`dockerDesktopLinuxEngine` 管道不存在）。需先 `wsl --update` 并重启，方可 `docker compose up -d --build` |
+| `nginx -t` 校验 | ⛔ 未执行（同上，需容器内 nginx 二进制） |

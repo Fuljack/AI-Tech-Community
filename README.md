@@ -64,7 +64,7 @@ AI-Tech-Community/
 
 ```powershell
 cd D:\项目\AI-Tech-Community
-docker compose up -d
+docker compose up -d redis   # 本地开发只需 Redis；全栈容器化见下方「一键部署」
 ```
 
 ### 3. 启动后端（自动建 SQLite 库 + 灌种子）
@@ -97,19 +97,46 @@ npm run dev
 
 ---
 
+## 一键部署（容器化全栈）
+
+不想在本机装 JDK / Node，用三个容器跑完整站点：`frontend(Nginx) + backend(JRE 17) + redis`。
+
+```powershell
+cd D:\项目\AI-Tech-Community
+Copy-Item .env.example .env        # 填 JWT_SECRET；LLM_API_KEY 可留空（AI 走兜底话术）
+docker compose up -d --build       # 首次 5~10 分钟，依赖层会被缓存
+docker compose ps                  # 三个服务依次 healthy
+```
+
+访问 **http://localhost:8082**（端口由 `.env` 的 `WEB_PORT` 决定）。
+
+几个和本地开发不同的点：
+
+| 项 | 本地开发 | 容器部署 |
+| --- | --- | --- |
+| 访问入口 | 前端 `:5173` 直连后端 `:8080`（Vite 代理） | 只开 `:8082`，`/api/` 由 Nginx 反代；后端 8080 只绑 `127.0.0.1` |
+| SQLite 位置 | `./.data/sqlite/tech_community.db` | volume `tc-sqlite` → `/app/data`，容器重建不丢 |
+| 密钥 | 环境变量 / 管理页 | 同样只在运行时注入，**不写进镜像层** |
+| 启动顺序 | 手动 | `redis healthy → backend healthy → frontend`，前端不会吐 502 |
+
+完整参数、数据迁移、排障见 **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)**。
+
+---
+
 ## 常用命令
 
 ```powershell
 # 容器
 docker compose ps
-docker compose logs -f redis
+docker compose logs -f backend
 docker compose stop
-docker compose down -v   # 含 Redis 数据删除
+docker compose down       # 停全部，保留 SQLite 卷与 Redis 数据
+docker compose down -v    # ⚠️ 连 tc-sqlite 卷一起删，容器内的 SQLite 数据会丢
 
 # 进入 redis
 docker exec -it tc-redis redis-cli
 
-# 重置 SQLite（删库重启自动重建 + 重新灌种子）
+# 重置本地 SQLite（删库重启自动重建 + 重新灌种子）
 # 注意：init.sql 已是幂等写法，正常重启不会动你的数据；只有想完全清空时才用这条
 Remove-Item D:\项目\AI-Tech-Community\.data\sqlite\tech_community.db
 ```

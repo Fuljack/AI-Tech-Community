@@ -21,7 +21,7 @@ v0.1
 
 ## 当前阶段
 
-P2 开发 —— **AI 个人助手（M6）全链路已完成并通过验收**；信息架构收敛（Task-D019：取消顶栏导航，`/about` 并入首页）
+P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物已落地，待 Docker 引擎就绪补跑容器全链路验收
 
 ## 已完成
 
@@ -53,10 +53,31 @@ P2 开发 —— **AI 个人助手（M6）全链路已完成并通过验收**；
 - [x] Task-D017-3 · 前端 `/ai` 页面（P2）：路由级 `AIChatView` + `SiteNav` 入口；`stores/chat.ts`（sessionId / messages / streaming / abortController + sessionStorage 节流落盘）；`api/ai.ts` 手写 SSE 解析（`\n\n` 切帧、剥 `data:`、忽略注释帧、按 Content-Type 分流业务码）；打字机渲染 + 引用卡片 + 停止生成 / 新对话 + 三种状态气泡 + `aria-live`；Markdown 走 `MarkdownViewer({html:false})`，链接白名单 + `rel="noopener noreferrer"`
 - [x] Task-D017-4 · 联调与验收（P2）：42903 两类额度前端气泡与「当天不可重试」、停 Redis 降级（单轮问答可用 / 限流放行 / 页面无报错）、无痕新 profile 无 token 全链路（请求头无 `Authorization`、SSE 正常流式、首帧 `sessionId` 生效）、XSS 与渲染安全、性能优化（AIChatView 路由级懒加载 + MarkdownViewer / html2pdf code-splitting）全部留证
 - [x] Task-D019 信息架构收敛（2026-11-07）：取消全站顶栏 `SiteNav`，`/about` 并入首页 Section 01 `#about`（AboutView 删除，路由改 `redirect`），首页恢复 6 段单页叙事；主题切换与「返回首页」降级为左右上角浮动入口（`print:hidden`）
+- [x] Task-E018 容器化产物（2026-11-08）：后端 `backend/Dockerfile`（Maven 多阶段构建 → JRE 17 运行，非 root `appuser`，`/app/data` 存 SQLite，healthcheck 打 `/api/profile`）、前端 `frontend/Dockerfile` + `frontend/nginx.conf`（SPA 回退 / `/assets` 30d immutable / `index.html` no-store / `/api` 反代 / **SSE 段关闭缓冲**）、`docker-compose.yml` 三服务（redis + backend + frontend）含健康检查与 `service_healthy` 启动顺序、`.env.example` 密钥模板、双向 `.dockerignore`；`application.yml` 新增 `SQLITE_PATH` / `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` 占位符（默认值不变，本地开发无感）
 
 ## 当前任务
 
-**Task-D019 · 信息架构收敛：取消顶栏导航，`/about` 并入首页（2026-11-07，已完成）**
+**Task-E018 · Docker 部署（2026-11-08，产物完成，容器全链路待 Docker 引擎可用）**
+
+- **目标**：一条 `docker compose up -d --build` 起全栈；LLM Key 只在运行时注入、不进镜像层；健康检查 + 启动顺序保证前端不会把 502 吐给访客。
+- **新增文件**：
+  - `backend/Dockerfile`：阶段 1 `maven:3.9-eclipse-temurin-17` 先 `dependency:go-offline` 再 `package`（依赖层缓存，改源码不再重下依赖）；阶段 2 `eclipse-temurin:17-jre-jammy`，装 `curl`（healthcheck 用）与 `tzdata`，非 root `appuser(10001)`，`/app/data` 留给 SQLite 卷，`ENTRYPOINT exec java $JAVA_OPTS -jar /app/app.jar`；`HEALTHCHECK` 打 `http://127.0.0.1:8080/api/profile`。
+  - `frontend/Dockerfile`：阶段 1 `node:22-alpine` → `npm ci` → `npm run build`（含 `vue-tsc`，类型不过则镜像失败）；阶段 2 `nginx:1.27-alpine`，`HEALTHCHECK` 打 `/healthz`。
+  - `frontend/nginx.conf`：`upstream backend_upstream`（keepalive 16）；`location = /api/ai/chat` 单独段配 `proxy_buffering off` + `proxy_cache off` + `chunked_transfer_encoding on` + `X-Accel-Buffering: no` + `read_timeout 300s`；`location /api/` 常规反代（read 60s，`client_max_body_size 20m`）；`/assets/` 30d immutable；`location = /index.html` 强制 `no-store`；`try_files $uri $uri/ /index.html` 兜 SPA；`server_tokens off`。
+  - `backend/.dockerignore`、`frontend/.dockerignore`：排除 `target/` `data/` `node_modules/` `dist/` `.env*`（`node_modules` 不排会导致上下文搬运几十万文件）。
+  - `.env.example`：`WEB_PORT` / `JWT_SECRET` / `CONFIG_SECRET` / `LLM_*` / `REDIS_PASSWORD` / `JAVA_OPTS` 模板，注释标明「存过 key 后不要换 `CONFIG_SECRET`，否则旧密文解不开」。
+  - `docs/DEPLOYMENT.md`：拓扑、端口表、首次部署、环境变量、数据持久化与本地库搬迁、健康检查与启动顺序、Nginx 关键点、运维命令、排障表、本机验证记录。
+- **改动文件**：
+  - `docker-compose.yml`：由「仅 redis」扩为三服务（`name: ai-tech-community`）。redis 保留 `redis:7-alpine` + AOF + `./.data/redis`，端口收窄为 `127.0.0.1:6379`；backend 注入 `SQLITE_PATH=/app/data/tech_community.db`、`REDIS_HOST=redis`、`JWT_SECRET`、`CONFIG_SECRET`、`LLM_*`（`${LLM_API_KEY:-}` 从 `.env` 插值），挂 named volume `tc-sqlite:/app/data`，端口 `127.0.0.1:8080`；frontend 端口 `${WEB_PORT:-8082}:80`。启动链 `redis(healthy) → backend(healthy) → frontend`。
+  - `application.yml`：`datasource.url` 改 `jdbc:sqlite:${SQLITE_PATH:${user.dir}/../.data/sqlite/tech_community.db}?...`，`spring.data.redis` 的 `host/port/password` 改占位符（默认仍是 `localhost` / `6379` / 空），**本地开发行为不变**。
+- **验证**：
+  - `docker compose config` exit 0（compose 语法、`.env` 插值、`depends_on.condition` 解析正常）。
+  - `mvn clean package -DskipTests` BUILD SUCCESS 18.0s，产物 `target/tech-community-backend.jar` 79.7 MB，与 Dockerfile 拷贝路径一致。
+  - **容器等价启动**：以显式 `SQLITE_PATH`（全新空库）+ `REDIS_HOST=localhost` + `TZ` + 同一组 `JAVA_OPTS` 启动 jar → 空库自动建表并写入种子（`profile` 单行读到真实数据），`GET /api/profile` 200、`GET /api/articles?page=1&size=2` 200，证明「空库首次启动」与 healthcheck 端点均成立；验证后进程已停、8080 恢复空闲、测试库已清理。
+  - `init.sql` 复核：8 张表全部 `CREATE TABLE IF NOT EXISTS`，10 条种子全为 `INSERT OR IGNORE` → `sql.init.mode=always` 在容器重启时幂等。
+- **未完成（环境阻塞）**：镜像构建与容器全链路未跑 —— Docker Desktop 进程可拉起，但 `wsl -l -v` 报无已安装发行版，`dockerDesktopLinuxEngine` 管道不存在，`docker info` 失败。需 `wsl --update` 并重启后再执行 `docker compose up -d --build` 与 `nginx -t`。
+
+**Task-D019 · 信息架构收敛（2026-11-07，已完成）**
 
 - **背景**：Task-C013 引入的 `SiteNav` 全站顶栏与 `UI_DESIGN.md` 原本的「单页纵向滚动」叙事相冲突 —— 首页本身就是 6 段长页面，顶栏再提供「首页 / 关于 / 项目 / 博客 / 简历」5 个平级入口，等于用多页结构肢解了单页叙事。
 - **改动（前端）**：
@@ -77,8 +98,8 @@ P2 开发 —— **AI 个人助手（M6）全链路已完成并通过验收**；
 
 ## 下一步
 
-1. **Task-E018 · Docker 部署**（约 3h）—— `Dockerfile`（后端 jar + JRE 17）、前端静态产物 Nginx 配置、`docker-compose.yml`（后端 + Redis + 前端）、环境变量注入 `LLM_API_KEY`（不写进镜像）、健康检查与启动顺序。
-2. **Task-E019 · README + 面试稿**（约 2h）—— 项目亮点（P2 的 RAG + SSE + 三级限流 + 三种降级）、架构图、接口清单、本地启动步骤、验收数据（性能对比 / 限流实测）。
+1. **Task-E018 收尾（待 Docker 引擎）**—— `wsl --update` + 重启后：`docker compose up -d --build` → `docker compose ps` 三服务 healthy → 浏览器走 `http://localhost:8082` 验全链路（首页 / `/projects/1` 直刷 / `/ai` SSE 真流式 / 管理端登录），并 `docker compose exec frontend nginx -t`。收尾时把 `docs/DEPLOYMENT.md` §十 的 ⛔ 两行改成 ✅。
+2. **Task-E019 · README + 面试稿**（约 2h）—— 项目亮点（P2 的 RAG + SSE + 三级限流 + 三种降级）、架构图、接口清单、本地启动步骤、验收数据（性能对比 / 限流实测）；可复用 `docs/DEPLOYMENT.md` 的拓扑与端口表。
 
 **真实上游验证（已完成，2026-11-05，阿里云百炼 qwen-plus）**：
 
@@ -94,6 +115,7 @@ P2 开发 —— **AI 个人助手（M6）全链路已完成并通过验收**；
 
 ## 进行中 / 阻塞
 
+- ⚠️ **Docker 引擎不可用（环境阻塞，非配置问题，2026-11-08）**：Docker Desktop 已安装（`%LOCALAPPDATA%\Programs\DockerDesktop`）且可拉起进程，但 `wsl -l -v` 报「没有已安装的发行版」，`npipe:////./pipe/dockerDesktopLinuxEngine` 不存在，`docker info` 失败 —— 镜像构建与 `nginx -t` 无法在本机验证。修复：`wsl --update`（或 `wsl --install`）后重启一次，再启动 Docker Desktop 至 Engine running，然后按 `docs/DEPLOYMENT.md` §三 执行 `docker compose up -d --build`。
 - ⚠️ **git push 未完成（环境阻塞，非代码问题）**：本地 commit 已完成，但配置的代理 `127.0.0.1:10808` 当前不可达，`git push origin main` 失败。按约定**不擅自修改全局 git / 系统代理配置**，待网络恢复后手动 `git push origin main` 即可。
 
 ## 已知遗留（暂缓实现）
@@ -109,6 +131,12 @@ P2 开发 —— **AI 个人助手（M6）全链路已完成并通过验收**；
 | R5 | **管理端无法删除留言** —— `DELETE /api/admin/messages/{id}` 未实现 | 垃圾留言只能「隐藏」不能物理删除 | FUNCTION_REQUIREMENTS.md（Task-C010 遗留表）/ API_DOCUMENT.md § 5.3 |
 
 ## 最近更新
+
+- ✅ **Task-E018 容器化产物落地（2026-11-08）**：
+  - 交付 `backend/Dockerfile`（Maven → JRE 17 两阶段）、`frontend/Dockerfile`（node22 → nginx 两阶段）、`frontend/nginx.conf`、`docker-compose.yml`（redis/backend/frontend 三服务）、`.env.example`、双向 `.dockerignore`、`docs/DEPLOYMENT.md`；`application.yml` 为 SQLite 与 Redis 补上环境变量占位符（默认值不变）。
+  - 三个非显然的取舍：① **后端探针用 `/api/profile` 而非 actuator** —— 项目未引 actuator，`/api/profile` 能真实验证「DB 已连 + SQL 可跑」；② **Nginx 单独开 `location = /api/ai/chat`** —— SSE 必须 `proxy_buffering off` + `X-Accel-Buffering: no`，否则流式被攒包；③ **`/index.html` 强制 no-store、`/assets/` 30d immutable** —— 发版后若 index 被缓存，会引用已删除的 hash 资源直接白屏。
+  - 验证：`docker compose config` exit 0；`mvn clean package -DskipTests` SUCCESS（jar 79.7 MB）；**容器等价启动**（显式 `SQLITE_PATH` 全新空库 + `REDIS_HOST` + 同组 `JAVA_OPTS`）→ 自动建表 + 种子写入、`/api/profile` 与 `/api/articles` 均 200；`init.sql` 幂等性复核通过。
+  - 环境阻塞：Docker Desktop 引擎因 WSL 无发行版未能就绪（`dockerDesktopLinuxEngine` 管道缺失），镜像构建与 `nginx -t` 留待 `wsl --update` 后补跑。
 
 - ✅ **真实上游（阿里云百炼 qwen-plus）配置适配与端到端验证（2026-11-05）**：
   - **配置适配**：`application.yml` 的 `llm.base-url` 默认值改为 `https://dashscope.aliyuncs.com/compatible-mode/v1`（OpenAI 兼容模式）、`llm.model` 改为 `qwen-plus`、`first-token-timeout` 20s → 30s；`temperature 0.5 / connect-timeout 5s / timeout 60s / max-retries 1 / retry-backoff 500ms / enabled=true` 经真实调用确认对百炼可用。key 仍只从 `LLM_API_KEY` 注入，配置文件、源码、测试、文档、日志中均无明文（`grep` 校验 0 命中，日志只出现 `sk-***`）。
