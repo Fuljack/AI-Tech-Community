@@ -6,6 +6,8 @@
 
 > **数据库变更**：本项目已从 MySQL 切换到 **SQLite** 单文件库（`backend/data/tech_community.db`）。SQLite 零运维，无需容器，因此下面的 `docker compose` 仅保留 Redis。
 
+> ⚠️ **本文仅覆盖 Docker Desktop 安装与 Redis 单服务阶段**。Task-E018 之后 `docker-compose.yml` 已扩为 `redis + backend + frontend` 三服务，Task-E019 又增加了 `https` profile（`frontend-https`）与 Redis 认证 —— **全栈部署、端口表、环境变量（含 `REDIS_PASSWORD` / `CORS_ALLOWED_ORIGINS` / `HTTPS_PORT`）、HTTPS 启用方式一律以 [DEPLOYMENT.md](./DEPLOYMENT.md) 为准**。本文中 `docker exec -it tc-redis redis-cli ping` 一类命令，若 `.env` 已设 `REDIS_PASSWORD`，需改为 `redis-cli --no-auth-warning -a <pwd> ping`。
+
 ---
 
 ## 1. 安装 Docker Desktop（跳出沙箱，右键管理员 PowerShell）

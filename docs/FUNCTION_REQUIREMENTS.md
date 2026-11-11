@@ -1221,7 +1221,27 @@ Editor
 
 ---
 
-### ✅ Task-E019 · 写 README / 面试讲解稿
+### ✅ Task-E019 · 上线安全加固
+
+```
+[ ] CORS 收紧
+    [ ] 移除 allowedOriginPatterns("*")，改 app.cors.allowed-origins 白名单
+    [ ] 含 * / 非 http(s) 条目丢弃 + WARN；白名单为空不注册 CORS 映射
+[ ] HTTPS + HSTS
+    [ ] frontend/nginx-https.conf：80 全量 301（/healthz 直出）+ 443 TLSv1.2/1.3
+    [ ] HSTS 1 年 + nosniff / X-Frame-Options / Referrer-Policy / Permissions-Policy
+    [ ] docker-compose.yml 增加 profiles: ["https"] 的 frontend-https 服务 + certs 只读挂载
+    [ ] .gitignore 排除 certs/ 与 *.pem
+[ ] Redis 认证
+    [ ] REDIS_PASSWORD 非空 → --requirepass；为空 → 无密码（仅本地开发）
+    [ ] healthcheck 同步适配（--no-auth-warning）
+[ ] 文档同步：DEPLOYMENT / PROJECT_DESIGN / TECH_STACK / API_DOCUMENT / CURRENT_STATUS / PROBLEM_RESOLUTION
+[ ] 验收：mvn package / npm run build / docker compose config（默认与 --profile https）
+```
+
+---
+
+### ✅ Task-E020 · 写 README / 面试讲解稿
 
 ```
 [ ] README.md
@@ -1257,7 +1277,7 @@ A003（DB）  ─┘
 
 D016（AI 摘要 / 自动标签）❌ 已取消，不在依赖链上。
 
-所有 → E018（部署） → E019（README）
+所有 → E018（部署） → E019（安全加固） → E020（README）
 ```
 
 ---

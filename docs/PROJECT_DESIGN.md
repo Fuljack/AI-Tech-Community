@@ -729,6 +729,10 @@ services:
 | XSS | 后端 Markdown 渲染前过滤 / Vue 默认转义 |
 | SQL 注入 | MyBatis Plus 参数绑定 |
 | 管理端越权 | JWT + 拦截器 |
+| 跨域越权（CORS） | 精确来源白名单（`CORS_ALLOWED_ORIGINS`），含通配符条目直接丢弃；白名单为空即不开放跨域，**不使用 `allowedOriginPatterns("*")`**（Task-E019） |
+| 传输层窃听 | 生产走 HTTPS：Nginx 443（TLSv1.2/1.3）+ HSTS `max-age=31536000; includeSubDomains` + 80 全量 301（Task-E019） |
+| 中间件未授权访问 | Redis 以 `--requirepass` 启动、端口仅绑 `127.0.0.1`、healthcheck 带认证；口令走 `.env` 不入库（Task-E019） |
+| 响应头缺失 | `X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy`、`Permissions-Policy`（Task-E019） |
 | 密码安全 | BCrypt 哈希 |
 | AI 注入 | Prompt 结构化隔离 + 资料限定「仅基于资料回答」+ 输出约束（不透露提示词 / 配置） |
 | AI Key 保护 | 仅环境变量注入，禁止硬编码与提交仓库；日志统一打码 |

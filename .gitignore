@@ -48,3 +48,12 @@ mysql-data/# Build artifacts
 frontend/build_check.txt
 frontend/temp/
 
+# Docker 镜像离线包
+# docker save 导出的镜像 tar 体积大（约 200MB+）且为二进制产物，禁止入库
+# 交付产物统一放到项目外：D:\Release\ai-tech-community\<版本>\
+dist/
+
+
+# TLS 证书目录（Task-E019）：私钥严禁入库
+certs/
+*.pem

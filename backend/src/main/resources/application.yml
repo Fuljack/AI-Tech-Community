@@ -36,6 +36,9 @@ spring:
       # 本地默认 localhost；容器内（Task-E018）由 REDIS_HOST=redis 覆盖
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      # 生产必须设置（docker compose 中 Redis 会以 --requirepass 启动）；
+      # 默认空表示本地无密码 Redis。Spring Boot 仅在密码非空白时才下发 AUTH，
+      # 因此留空不会产生 "ERR Client sent AUTH" 报错（已实测验证）
       password: ${REDIS_PASSWORD:}
       database: 0
       timeout: 3s
@@ -58,6 +61,13 @@ spring:
     swagger-ui:
       path: /swagger-ui.html
       operations-sorter: method
+
+# CORS 白名单（Task-E019）
+# 生产为同源部署（Nginx 反代 /api），浏览器不会跨域，这里只服务本地开发/联调。
+# 严禁配置为 "*"；留空表示完全不开放跨域（安全缺省），代码侧会对含通配符的条目直接忽略。
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:8082,http://127.0.0.1:8082}
 
 # MyBatis Plus
 mybatis-plus:

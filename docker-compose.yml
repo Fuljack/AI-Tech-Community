@@ -21,14 +21,32 @@ services:
     image: redis:7-alpine
     container_name: tc-redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    environment:
+      # 与后端共用同一口令（Task-E019）：非空 → 启动追加 --requirepass；空 → 保持无密码
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    # 条件启动：有口令走认证模式，无口令保持原行为（不破坏本地 docker compose up 的可用性）。
+    # 注意 compose 中 $ 必须写成 $$，否则会被 compose 提前插值成空串
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          echo "[redis] REDIS_PASSWORD 已设置，启用 --requirepass"
+          exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+        else
+          echo "[redis] 未设置 REDIS_PASSWORD，无密码模式启动（仅限本地开发）"
+          exec redis-server --appendonly yes
+        fi
     ports:
-      # 只绑回环，避免把无密码 Redis 暴露到局域网 / 公网
+      # 只绑回环，避免把 Redis 暴露到局域网 / 公网
       - "127.0.0.1:6379:6379"
     volumes:
       - ./.data/redis:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      # 有口令必须带 -a 才能通过；--no-auth-warning 避免口令泄露到日志
+      test:
+        - CMD-SHELL
+        - if [ -n "$$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" ping | grep -q PONG; else redis-cli ping | grep -q PONG; fi
       interval: 10s
       timeout: 5s
       retries: 10
@@ -40,7 +58,8 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    image: tc-backend:0.1
+    # tag 变量化：可用 .env 的 BACKEND_TAG 指定版本，未设时回落 0.1
+    image: tc-backend:${BACKEND_TAG:-0.1}
     container_name: tc-backend
     restart: unless-stopped
     depends_on:
@@ -53,6 +72,9 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      # 跨域来源白名单（逗号分隔）。默认同源部署（Nginx 反代 /api）不触发跨域，
+      # 因此默认空 = 不开放任何跨域来源（绝不回落 "*"）；仅前端独立域名直连后端时才需填写
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       # JWT 签发密钥：生产必须覆盖，否则用默认值可被伪造 token
       JWT_SECRET: ${JWT_SECRET:-tech-community-jwt-secret-please-change-in-production-256bits-min}
       # AES-256-GCM 主密钥（加密 sys_config 里的 LLM key）；不设时回落 JWT secret 派生
@@ -83,7 +105,8 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    image: tc-frontend:0.1
+    # tag 变量化：可用 .env 的 FRONTEND_TAG 指定版本，未设时回落 0.1
+    image: tc-frontend:${FRONTEND_TAG:-0.1}
     container_name: tc-frontend
     restart: unless-stopped
     depends_on:
@@ -94,6 +117,36 @@ services:
       - "${WEB_PORT:-8082}:80"
     environment:
       TZ: Asia/Shanghai
+    networks:
+      - tc-net
+
+  # ---------- 前端（HTTPS · 可选）----------
+  # 仅在显式启用 profile 时启动：docker compose --profile https up -d --build
+  # 默认 docker compose up -d 不会拉起本服务，纯 HTTP 行为保持不变（Task-E019）
+  # 启用前需准备 certs/fullchain.pem 与 certs/privkey.pem，否则容器会因缺证书启动失败
+  frontend-https:
+    profiles: ["https"]
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    # 复用同一镜像 tag，构建层可命中缓存，不额外占空间
+    image: tc-frontend:${FRONTEND_TAG:-0.1}
+    container_name: tc-frontend-https
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${HTTPS_PORT:-443}:443"
+      # HTTP 入口保留，仅用于 301 跳 https（/healthz 仍由 80 直出给健康检查用）
+      - "${WEB_PORT:-8082}:80"
+    environment:
+      TZ: Asia/Shanghai
+    volumes:
+      # 证书目录只读挂载，证书不进镜像、不进仓库
+      - ./certs:/etc/nginx/certs:ro
+      # 用 HTTPS 版配置覆盖镜像内默认 default.conf
+      - ./frontend/nginx-https.conf:/etc/nginx/conf.d/default.conf:ro
     networks:
       - tc-net
 

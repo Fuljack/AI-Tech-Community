@@ -21,7 +21,7 @@ v0.1
 
 ## 当前阶段
 
-P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物已落地，待 Docker 引擎就绪补跑容器全链路验收
+P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物 + Task-E019 上线安全加固（CORS / HTTPS+HSTS / Redis 认证）已落地，待 Docker 引擎就绪补跑容器全链路验收
 
 ## 已完成
 
@@ -54,8 +54,30 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 - [x] Task-D017-4 · 联调与验收（P2）：42903 两类额度前端气泡与「当天不可重试」、停 Redis 降级（单轮问答可用 / 限流放行 / 页面无报错）、无痕新 profile 无 token 全链路（请求头无 `Authorization`、SSE 正常流式、首帧 `sessionId` 生效）、XSS 与渲染安全、性能优化（AIChatView 路由级懒加载 + MarkdownViewer / html2pdf code-splitting）全部留证
 - [x] Task-D019 信息架构收敛（2026-11-07）：取消全站顶栏 `SiteNav`，`/about` 并入首页 Section 01 `#about`（AboutView 删除，路由改 `redirect`），首页恢复 6 段单页叙事；主题切换与「返回首页」降级为左右上角浮动入口（`print:hidden`）
 - [x] Task-E018 容器化产物（2026-11-08）：后端 `backend/Dockerfile`（Maven 多阶段构建 → JRE 17 运行，非 root `appuser`，`/app/data` 存 SQLite，healthcheck 打 `/api/profile`）、前端 `frontend/Dockerfile` + `frontend/nginx.conf`（SPA 回退 / `/assets` 30d immutable / `index.html` no-store / `/api` 反代 / **SSE 段关闭缓冲**）、`docker-compose.yml` 三服务（redis + backend + frontend）含健康检查与 `service_healthy` 启动顺序、`.env.example` 密钥模板、双向 `.dockerignore`；`application.yml` 新增 `SQLITE_PATH` / `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` 占位符（默认值不变，本地开发无感）
+- [x] Task-E019 上线安全加固（2026-11-11）：补齐三项上线硬缺口 —— ① **CORS 白名单化**（移除 `allowedOriginPatterns("*")`，改 `app.cors.allowed-origins` / `CORS_ALLOWED_ORIGINS` 精确来源，含通配符条目丢弃并 WARN，白名单为空即不注册 CORS 映射）；② **HTTPS + HSTS**（新增 `frontend/nginx-https.conf` + compose `https` profile：80 全量 301 → 443 TLSv1.2/1.3 + HSTS 1 年 + `nosniff`/`X-Frame-Options`/`Referrer-Policy`/`Permissions-Policy`）；③ **Redis 认证**（`REDIS_PASSWORD` 非空时 compose 以 `--requirepass` 启动、healthcheck 带 `--no-auth-warning` 适配）。默认 HTTP 部署行为零变化；`mvn package` / `npm run build` / `docker compose config`（默认与 `--profile https`）全部通过
 
 ## 当前任务
+
+**Task-E019 · 上线安全加固（2026-11-11，已完成并验收）**
+
+- **目标**：把上线前审查出的三项硬缺口补齐 —— CORS 通配 + 携带凭据、HTTPS/HSTS 零配置、Redis 无密码；同时不改变默认 `docker compose up -d` 的 HTTP 部署行为。
+- **新增文件**：
+  - `frontend/nginx-https.conf`：80 端口除 `/healthz`（容器探针直出 200）外全量 `301` → HTTPS；443 端口 `TLSv1.2 TLSv1.3` + 现代 ECDHE 套件 + `shared:SSL:10m` 会话缓存 + `ssl_session_tickets off`；`add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always`；SSE 免缓冲三件套 / `/api/` 反代 / `/assets/` 30d immutable / `index.html` no-store / SPA 回退与 HTTP 版保持一致。
+  - `certs/`（运行时目录，`fullchain.pem` + `privkey.pem`，已在 `.gitignore` 排除）。
+- **改动文件**：
+  - `config/WebConfig.java`：删除 `allowedOriginPatterns("*")`，改为 `@Value("${app.cors.allowed-origins:}")` 注入逗号分隔白名单；含 `*` 或非 `http(s)://` 条目丢弃并打 WARN；白名单为空时**不注册任何 CORS 映射**（安全缺省）；保留 `allowCredentials(true)` + `maxAge(3600)` + 方法集 `GET/POST/PUT/DELETE/OPTIONS/PATCH`；新增 `parseOrigins()`（去尾斜杠 / 去重 / 只留绝对来源）。
+  - `application.yml`：新增 `app.cors.allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:8082,http://127.0.0.1:8082}`；`redis.password` 补注释「留空不下发 AUTH」。
+  - `docker-compose.yml`：redis 启动命令改 `sh -c` 条件分支（口令非空 → `--requirepass`，为空 → 无密码），healthcheck 同步条件判断 + `--no-auth-warning`；新增 `profiles: ["https"]` 的 `frontend-https` 服务（复用前端镜像，`${HTTPS_PORT:-443}:443` + `${WEB_PORT:-8082}:80`，只读挂载 `./certs` 与 `nginx-https.conf`）；backend `environment` 补 `CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}` 透传（此前只在 `.env.example` / `application.yml` 声明，**生产在 `.env` 里配了也进不了容器**，属第一版遗漏）。
+  - `frontend/nginx.conf`：HTTP 版补齐 `nosniff` / `X-Frame-Options` / `Referrer-Policy` / `Permissions-Policy`（HTTP 下不发 HSTS）。
+  - `.env.example`：新增 `HTTPS_PORT` / `CORS_ALLOWED_ORIGINS`；`REDIS_PASSWORD` 注释改为「生产必须设置，`openssl rand -base64 32`」；补证书命名约定与自签示例。
+  - `.gitignore`：追加 `certs/`、`*.pem`（`git check-ignore` 已验证生效）。
+- **验证**：
+  - `mvn -f backend/pom.xml -DskipTests package` → BUILD SUCCESS（1m24s，exit 0）；`npm run build` → exit 0；`docker compose config`（默认 / `--profile https`）均 exit 0。
+  - CORS 运行时实测：白名单来源回显 + `Access-Control-Allow-Credentials: true`；非白名单来源被拒（403）；白名单为空或误配 `*` 时**完全不发 CORS 头**；预检 `OPTIONS` 返回方法集 + `authorization` 头 + `Max-Age: 3600`。
+  - Redis 实测：口令为空时无 `NOAUTH` 告警、读写正常；口令非空（临时 6380 带 `--requirepass` 实例）认证通过、告警 0 行。
+- **未验证（受环境限制）**：本机 Docker Desktop Linux 引擎异常（`docker ps/images/info` 均 500），无法 `docker compose up` 实测；本机无 nginx，`nginx -t` 未执行；HTTPS 真实链路（301 / HSTS / TLS 握手）需证书环境验证。
+- **附带发现（未修）**：`/api/test/redis` 测试端点 `set(key, value, 30)` 被 Redis 客户端重载解析为 `SETRANGE`（写入 30 个 `\x00` 前缀、无 TTL），属既有测试端点缺陷，不影响业务链路。
+- **状态**：✅ 三项已补齐并通过构建与协议层实测；容器级 HTTPS 链路待 Docker 引擎恢复后回归。
 
 **Task-E018 · Docker 部署（2026-11-08，产物完成，容器全链路待 Docker 引擎可用）**
 
@@ -94,12 +116,12 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 - 后端：新增 `sys_config` 表（init.sql + 实际库已建）、`CryptoUtils`（AES-256-GCM，密文前缀 `enc:v1:`）、`SysConfig` / `SysConfigMapper`、`LlmConfigService`（读取优先级 **db > yml/环境变量**，保存后立即 reload 热生效，温度 0~2 与 key 格式校验，日志与接口一律只出现 `sk-***`）、`AdminLlmConfigController`（`GET/PUT /api/admin/llm/config`、`POST /api/admin/llm/test`，受 `AuthInterceptor` 保护）；`LLMClient` 增加 `endpointBase` / `currentEndpoint()`，支持 base-url 热更新，未启用告警文案改为引导管理页。
 - 前端：新增 `api/setting.ts`（`fetchLlmConfig` / `saveLlmConfig` / `testLlmConnectivity`，`code !== 200` 转 reject）、`views/admin/AdminSettingsView.vue`（密钥仅密码框录入、留空不修改、可一键清空、脱敏回显、状态徽标显示「AI 通道可用 / 未就绪」、连通性自测结果条）、路由 `admin-settings`、`AdminLayout` 侧栏「系统设置」入口。
 - 验证：`mvn clean package -DskipTests` EXIT=0；`npm run build` 产出 `AdminSettingsView-*.js`；后端重启成功（PID 7724，8080），启动日志确认 `SELECT ... FROM sys_config` 正常、未配置时按预期 WARN 走兜底话术；数据库 `sys_config` 表存在且 0 行。
-- 待补：真实 Key 经管理页录入后的端到端对话验证（需用户在页面录入自己的 Key，勿在对话中明文粘贴）；`CURRENT_STATUS` 之后按原计划进入 `Task-E018 Docker 部署` / `Task-E019 README + 面试稿`。
+- 待补：真实 Key 经管理页录入后的端到端对话验证（需用户在页面录入自己的 Key，勿在对话中明文粘贴）；`CURRENT_STATUS` 之后按原计划进入 `Task-E018 Docker 部署` / `Task-E019 上线安全加固`（已完成）/ `Task-E020 README + 面试稿`。
 
 ## 下一步
 
-1. **Task-E018 收尾（待 Docker 引擎）**—— `wsl --update` + 重启后：`docker compose up -d --build` → `docker compose ps` 三服务 healthy → 浏览器走 `http://localhost:8082` 验全链路（首页 / `/projects/1` 直刷 / `/ai` SSE 真流式 / 管理端登录），并 `docker compose exec frontend nginx -t`。收尾时把 `docs/DEPLOYMENT.md` §十 的 ⛔ 两行改成 ✅。
-2. **Task-E019 · README + 面试稿**（约 2h）—— 项目亮点（P2 的 RAG + SSE + 三级限流 + 三种降级）、架构图、接口清单、本地启动步骤、验收数据（性能对比 / 限流实测）；可复用 `docs/DEPLOYMENT.md` 的拓扑与端口表。
+1. **Task-E018 + E019 收尾（待 Docker 引擎）**—— `wsl --update` + 重启后：`docker compose up -d --build` → `docker compose ps` 三服务 healthy → 浏览器走 `http://localhost:8082` 验全链路（首页 / `/projects/1` 直刷 / `/ai` SSE 真流式 / 管理端登录），并 `docker compose exec frontend nginx -t`；随后补跑 HTTPS 链路回归：生成 `certs/` 自签证书 → `docker compose --profile https up -d --build` → 验证 80→443 的 301、HSTS 头、TLS 握手、SSE 在 443 下仍真流式；再以非空 `REDIS_PASSWORD` 起容器验 `NOAUTH` 不再出现。收尾时把 `docs/DEPLOYMENT.md` §十一 的 ⛔ 两行改成 ✅。
+2. **Task-E020 · README + 面试稿**（约 2h）—— 项目亮点（P2 的 RAG + SSE + 三级限流 + 三种降级，P3 的容器化 + 上线安全基线）、架构图、接口清单、本地启动步骤、验收数据（性能对比 / 限流实测）；可复用 `docs/DEPLOYMENT.md` 的拓扑与端口表、§十 安全自检清单。
 
 **真实上游验证（已完成，2026-11-05，阿里云百炼 qwen-plus）**：
 
@@ -131,6 +153,12 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 | R5 | **管理端无法删除留言** —— `DELETE /api/admin/messages/{id}` 未实现 | 垃圾留言只能「隐藏」不能物理删除 | FUNCTION_REQUIREMENTS.md（Task-C010 遗留表）/ API_DOCUMENT.md § 5.3 |
 
 ## 最近更新
+
+- ✅ **Task-E019 上线安全加固（2026-11-11）**：
+  - 补齐三项上线硬缺口：**CORS 白名单化**（`WebConfig` 去掉 `allowedOriginPatterns("*")`，改环境变量注入精确来源，含通配符条目丢弃 + WARN，为空即不注册 CORS）、**HTTPS + HSTS**（新 `frontend/nginx-https.conf` + compose `https` profile，80 全量 301 / 443 TLSv1.2·1.3 + HSTS 1 年 + 四个安全响应头）、**Redis 认证**（口令非空才 `--requirepass`，healthcheck 同步适配）。
+  - 三个非显然的取舍：① **安全缺省而非可用优先** —— 白名单空/配错时宁可不发 CORS 头（同源部署不受影响），避免"配置失误 → 重新放大攻击面"；② **HTTPS 走 profile 而非默认替换** —— `nginx.conf` 保持默认 HTTP，证书缺失时不会让 `docker compose up` 直接起不来；③ **Redis 分支用 `sh -c` 而非两个 compose 文件** —— 空口令保持本地开发零配置，生产只改 `.env` 一个变量即启用认证。
+  - 验证：`mvn -DskipTests package` SUCCESS（1m24s）、`npm run build` exit 0、`docker compose config`（默认 / `--profile https`）exit 0；CORS 实测（白名单回显 ACAC=true / 外部源 403 / 白名单为空不发头 / 预检方法集与 Max-Age 正确）；Redis 口令空与非空两种启动均实测通过。
+  - 环境阻塞：本机 Docker 引擎仍不可用，HTTPS 真实链路与 `nginx -t` 待引擎恢复后回归（见「下一步」）。
 
 - ✅ **Task-E018 容器化产物落地（2026-11-08）**：
   - 交付 `backend/Dockerfile`（Maven → JRE 17 两阶段）、`frontend/Dockerfile`（node22 → nginx 两阶段）、`frontend/nginx.conf`、`docker-compose.yml`（redis/backend/frontend 三服务）、`.env.example`、双向 `.dockerignore`、`docs/DEPLOYMENT.md`；`application.yml` 为 SQLite 与 Redis 补上环境变量占位符（默认值不变）。

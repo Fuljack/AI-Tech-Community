@@ -87,7 +87,9 @@ docker compose logs -f backend
 | `LLM_API_KEY` | 空 | 上游 Key。**只在运行时注入，不写进镜像层**；也可在 `/admin/settings` 页面录入（加密落库，优先级高于环境变量） |
 | `LLM_BASE_URL` | 百炼兼容模式 | OpenAI 兼容端点 |
 | `LLM_MODEL` | `qwen-plus` | 模型名 |
-| `REDIS_PASSWORD` | 空 | Redis 密码（当前 compose 以无密码启动；对外暴露前必须补上） |
+| `REDIS_PASSWORD` | 空 | Redis 认证口令。非空时 compose 以 `--requirepass` 启动 Redis，后端同名变量注入 Lettuce；**上线必填**，`openssl rand -base64 32` 生成 |
+| `CORS_ALLOWED_ORIGINS` | 空 | 跨域白名单（逗号分隔、精确来源）。同源部署下浏览器不触发跨域，**容器部署留空即不开放跨域**（compose 以空值透传，覆盖 `application.yml` 的本地默认值）；本地 `npm run dev` 直连 8080 时用 `application.yml` 默认的 5173 / 8082 四来源。**留空或含 `*` 一律不开放跨域**（不会回落通配） |
+| `HTTPS_PORT` | `443` | HTTPS 版前端（`--profile https`）在宿主机映射的 443 端口 |
 | `JAVA_OPTS` | `-XX:MaxRAMPercentage=70 …` | JVM 参数 |
 
 容器内另有两条由 compose 固定注入的关键变量（对应 `application.yml` 的占位符）：
@@ -181,10 +183,81 @@ docker compose config                   # 校验 compose 与 .env 插值
 | 后端启动报 `SQLITE_BUSY` / 只读 | `/app/data` 权限或卷未挂 | 容器内以 `appuser(10001)` 运行，`Dockerfile` 已 `chown /app`；若改为 bind mount，需保证宿主目录可写 |
 | 改完 `.env` 不生效 | compose 只在 `up` 时插值 | `docker compose up -d --force-recreate backend` |
 | 管理页存过 LLM key 后 AI 突然「未就绪」 | 更换了 `CONFIG_SECRET`，旧密文解不开 | 用原 `CONFIG_SECRET` 重启，或在管理页重新录入 key |
+| `--profile https` 启动后 frontend-https 反复重启 | 缺 `certs/fullchain.pem` / `privkey.pem`，nginx 启动即失败 | 按 §10.1 生成证书；确认挂载路径为 `/etc/nginx/certs` |
+| 设置 `REDIS_PASSWORD` 后后端报 `NOAUTH Authentication required` | Redis 已启用口令但后端未拿到同名变量 | `docker compose config` 确认 backend 的 `REDIS_PASSWORD` 已插值，`--force-recreate` 后端 |
+| 本地 `npm run dev` 调接口报 CORS 错误 | `CORS_ALLOWED_ORIGINS` 未包含 `http://localhost:5173` | 在 `.env` 或启动参数中补上该来源；确认不要填 `*`（会被丢弃） |
 
 ---
 
-## 十、本机验证记录（2026-11-08）
+## 十、HTTPS 与安全加固（Task-E019）
+
+上线前补齐的三项硬性缺口，默认 `docker compose up -d` 的行为完全不变（仍是纯 HTTP），只有显式启用时才生效。
+
+### 10.1 HTTPS + HSTS（可选 profile）
+
+1. **准备证书**（约定 `certs/fullchain.pem` + `certs/privkey.pem`，目录与 `.pem` 均已在 `.gitignore` 中排除，**证书永不入库**）：
+
+```powershell
+mkdir certs
+# 自签（本地/内网验证用，浏览器会报不受信任）
+openssl req -x509 -nodes -newkey rsa:2048 -days 365 `
+  -keyout certs/privkey.pem -out certs/fullchain.pem `
+  -subj "/CN=localhost"
+
+# 公网：用 certbot 签发后把 fullchain.pem / privkey.pem 复制进 certs/
+```
+
+2. **启动**：
+
+```powershell
+docker compose --profile https up -d --build
+```
+
+3. **生效内容**：
+
+| 项 | 配置 |
+| --- | --- |
+| 80 端口 | 除 `/healthz`（容器探针用，直出 200）外，全部 `301` 跳 `https://$host$request_uri` |
+| 443 端口 | `TLSv1.2 TLSv1.3` + 现代 ECDHE 套件 + `shared:SSL:10m` 会话缓存，`ssl_session_tickets off` |
+| HSTS | `Strict-Transport-Security: max-age=31536000; includeSubDomains`（各 location 单独声明，避免 `add_header` 继承被覆盖） |
+| 其他安全头 | `X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy` 关闭 camera/microphone/geolocation |
+
+4. **注意**：`nginx-https.conf` 里 SSE 免缓冲三件套、`/api/` 反代、`/assets/` 长缓存、`index.html` no-store、SPA 回退与 HTTP 版完全一致，改其中一处时**两个文件都要改**。
+
+### 10.2 Redis 认证
+
+`.env` 中设置 `REDIS_PASSWORD`（`openssl rand -base64 32`）后重启：
+
+```powershell
+docker compose up -d --force-recreate redis backend
+```
+
+- compose 用 `sh -c` 分支判断：口令非空 → `redis-server --appendonly yes --requirepass <pwd>`；为空 → 保持无密码（**仅限本地开发**）。
+- healthcheck 同步适配（`redis-cli --no-auth-warning -a <pwd> ping`），不会因认证失败被误判不健康。
+- 端口仍只绑 `127.0.0.1:6379`，即使口令泄露也不会从公网直连。
+
+### 10.3 CORS 白名单
+
+后端 `WebConfig` 已移除 `allowedOriginPatterns("*")`，改为精确来源白名单：
+
+- 来源取自 `app.cors.allowed-origins`（环境变量 `CORS_ALLOWED_ORIGINS`），逗号分隔，尾斜杠自动去掉。
+- **含 `*` 或非 `http(s)://` 开头的条目会被丢弃并打 WARN**，不会因为误配置重新放大攻击面。
+- 白名单为空 → 完全不注册 CORS 映射（不打 `Access-Control-Allow-Origin`），同源部署的线上站点不受影响。
+- 生产为同源部署（Nginx 反代 `/api`），浏览器不触发跨域，因此**生产环境建议直接留空**，只在本地前后端分离开发时配置 `http://localhost:5173`。
+- **注意两处默认值的差异（排查时容易误判）**：`application.yml` 的内联默认值是本地四来源（5173 / 8082 各两个），而 compose 会以 `${CORS_ALLOWED_ORIGINS:-}` 把空值透传进容器 —— 因此**容器部署时后端日志出现「不开放任何跨域来源」的 WARN 是预期行为**，不是配置丢失。启动日志 `CORS 白名单已生效，允许来源 N 个：[...]` 可直接确认最终生效值。
+
+### 10.4 上线前安全自检清单
+
+- [ ] `.env` 中 `JWT_SECRET`、`CONFIG_SECRET`、`REDIS_PASSWORD` 均为随机强口令，且 `.env` 未入库
+- [ ] 使用 `--profile https` 启动，浏览器确认 301 跳转、HSTS 头、证书链有效
+- [ ] 后端返回头中 `Access-Control-Allow-Origin` 只出现真实来源（或不出现）
+- [ ] `docker compose ps` 三/四个容器均 healthy
+- [ ] `grep -r "sk-" frontend/dist` 与后端日志均零命中
+- [ ] Swagger 两段 location 已按需删除（生产不建议暴露 `/v3/api-docs`）
+
+---
+
+## 十一、本机验证记录（2026-11-08）
 
 | 项 | 结果 |
 | --- | --- |

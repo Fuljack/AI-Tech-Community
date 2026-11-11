@@ -4,6 +4,8 @@
 > **统一前缀**：`/api`
 > **认证方式**：仅 `/api/admin/**` 需 Header 携带 `Authorization: Bearer <token>`；**前台接口全部公开，包含 `POST /api/ai/chat`（SSE，访问者无需登录）**。
 > **数据格式**：`application/json; charset=utf-8`
+> **跨域策略（Task-E019）**：默认同源部署（Nginx 反代 `/api`），浏览器不触发跨域。仅当 `CORS_ALLOWED_ORIGINS` 显式配置精确来源时，服务端才对**白名单内**来源回显 `Access-Control-Allow-Origin`（配合 `Access-Control-Allow-Credentials: true`、`Max-Age: 3600`，方法集 `GET/POST/PUT/DELETE/OPTIONS/PATCH`）；白名单为空或误配 `*` 时不下发任何 CORS 头，非白名单来源的跨域请求浏览器侧即被拦截。
+> **传输要求**：生产入口为 HTTPS，HTTP 请求一律 `301` 跳转；HSTS 生效后浏览器会强制后续请求走 HTTPS。
 > **统一响应结构**：
 
 ```json

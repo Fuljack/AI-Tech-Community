@@ -207,6 +207,16 @@
 - **项目角色**：**管理端**单点登录（访客无需登录）
 - **面试可讲点**：JWT vs Session、密钥安全管理、Token 刷新
 
+### 3.5.1 安全基线（Task-E019）
+
+| 层面 | 选型 / 做法 | 说明 |
+| --- | --- | --- |
+| 跨域 | Spring MVC `CorsRegistry` + 精确来源白名单 | 不用 `allowedOriginPatterns("*")`；同源部署下 CORS 实际不触发，白名单只为本地开发 |
+| 传输层 | Nginx 443 TLSv1.2/1.3 + HSTS | 证书放 `certs/`（已 gitignore），HTTP 全量 301；按 `--profile https` 启用，不改变默认部署行为 |
+| 响应头 | `nosniff` / `X-Frame-Options` / `Referrer-Policy` / `Permissions-Policy` | 注意 nginx `add_header` 不继承：location 内一旦有 `add_header` 就要把安全头重复声明 |
+| 中间件 | Redis `--requirepass` + 端口只绑回环 | 口令走 `.env`，healthcheck 用 `redis-cli --no-auth-warning -a` 适配 |
+- **面试可讲点**：为什么 CORS 通配 + `allowCredentials(true)` 是高危、HSTS 与 301 的先后关系、容器化后中间件口令怎么管
+
 ### 3.6 springdoc-openapi（API 文档）
 
 - **关键能力**：自动生成 OpenAPI 3 规范 + Swagger UI

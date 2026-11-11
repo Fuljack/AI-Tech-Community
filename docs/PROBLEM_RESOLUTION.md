@@ -37,6 +37,10 @@ AIGC:
 - [嵌套路由布局用 `<slot />` 导致子页面全部空白](#嵌套路由布局用-slot-导致子页面全部空白)
 - [Hero 动画使用 @vueuse/motion v3 API 适配踩坑](#hero-动画使用-vueusemotion-v3-api-适配踩坑)
 - [SEO 动态 title/description 实现注意事项](#seo-动态-titledescription-实现注意事项)
+- [本地 Docker 引擎不可用导致容器化部署无法验收](#本地-docker-引擎不可用导致容器化部署无法验收)
+- [容器化后 SQLite 相对路径失效与数据不持久](#容器化后-sqlite-相对路径失效与数据不持久)
+- [CORS 通配来源叠加允许携带凭据](#cors-通配来源叠加允许携带凭据)
+- [Redis 无密码与缺失 HTTPS 的上线缺口](#redis-无密码与缺失-https-的上线缺口)
 
 ---
 
@@ -1303,3 +1307,243 @@ export function cleanTextForMeta(md: string, maxLen = 160) {
 - **afterEach 里改写顺序要固定**：title 改写与访问统计上报共用同一个钩子时，先改 SEO 信息再上报统计，避免统计失败拖累页面标题。
 - **静态兜底不可省**：`index.html` 的静态 title / og 标签是 JS 未执行时的最后防线，也是社交平台抓取的入口，动态逻辑再完善也要保留。
 *（内容由AI生成，仅供参考）*
+
+## 本地 Docker 引擎不可用导致容器化部署无法验收
+
+### 问题描述
+
+Task-E018 完成容器化产物（双 Dockerfile / Compose 三服务 / Nginx SSE 反代）后，需要执行 `docker compose up -d --build` 启动 redis + backend + frontend 做全链路验收，但本机所有 docker 命令直接失败，容器镜像无法构建、服务无法拉起。
+
+### 错误表现
+
+- `docker info` 返回非 0，报 `failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; ... The system cannot find the file specified.`
+- `docker compose up -d --build` 无法连接引擎，直接退出
+- `wsl -l -v` 提示「适用于 Linux 的 Windows 子系统没有已安装的分发版」，「可通过运行 Microsoft Store 安装分发版」
+- `wsl --status` 提示「找不到 WSL 2 内核文件。请运行 `wsl --update` 手动更新内核」
+- 影响范围：Docker 侧全部验收动作（`compose up`、`compose ps`、`exec frontend nginx -t`、`http://localhost:8082` 全链路）全部阻塞；不影响代码编译与静态配置校验
+
+### 问题原因
+
+Docker Desktop for Windows 的 Linux 容器模式依赖 WSL 2 后端，而本机从未完成 WSL 2 初始化：既没有安装 WSL 2 内核，也没有装任何 Linux 发行版，因此名为 `dockerDesktopLinuxEngine` 的命名管道根本不会被创建。Docker Desktop 窗体可能能启动，但引擎进程无法起来，所有 CLI 调用都会落到「管道不存在」。
+
+### 解决方案
+
+**1. 修复主机环境（根因）：**
+
+```powershell
+wsl --update          # 补 WSL 2 内核（或 wsl --install 一次装内核 + Ubuntu）
+# 重启主机，再启动 Docker Desktop，等待右下角鲸鱼图标转成 steady 状态
+docker info            # 能看到 Server Version 才算引擎就绪
+```
+
+**2. 引擎不可用期间的降级验证（已执行，全部通过）：**
+
+- `docker compose config` → exit 0，校验 compose 语法、服务依赖、volume / network 引用无循环
+- `mvn clean package -DskipTests` → BUILD SUCCESS（18.0s），产物 jar 79.7 MB，确认镜像内构建链路可行
+- 以容器等价参数（`SQLITE_PATH=/app/data/tech_community.db`、`REDIS_HOST`/`REDIS_PORT`、`TZ=Asia/Shanghai`）本地启动后端：空库自动建表并写入种子数据，`GET /api/profile`、`GET /api/articles?page=1&size=2` 均 200
+- `init.sql` 幂等性复核：重复执行不重复插入、不报错
+
+**3. 待引擎就绪后补测的验收项：**
+
+```bash
+docker compose up -d --build
+docker compose ps                      # 期望 redis / backend / frontend 三个 healthy
+docker compose exec frontend nginx -t  # 配置语法
+# 浏览器访问 http://localhost:8082 全链路（含 /api/ai/chat 流式）
+```
+
+### 涉及模块
+
+- `backend/Dockerfile`、`frontend/Dockerfile`
+- `docker-compose.yml`（healthcheck、depends_on、volume、network）
+- `docs/DEPLOYMENT.md`（部署前置条件需补 WSL 2 / Docker Desktop 就绪说明）
+- 主机环境：WSL 2、Docker Desktop
+
+### 最终结果
+
+配置层与构建层验证通过（`compose config` exit 0、jar 构建成功、容器等价参数下接口 200）；容器级启动验收**未完成**，阻塞点为 WSL 2 / Docker 引擎未就绪，需按上述步骤修复主机环境后补测。
+
+### 经验总结
+
+- **容器化任务开工先探活**：动手写 Dockerfile 之前先执行 `docker info`，引擎不可用就先修环境，否则会在最后一步卡死，交付物只能停在「配置正确但未运行」的中间态。
+- **区分「静态校验」与「运行验证」**：`docker compose config`、`mvn package`、等价参数本地启动，只能证明配置和构建成立，不能替代「镜像真的能起、健康检查真的能过」，交付时必须如实标注未验证项，不能含糊成「已完成」。
+- **Docker 报「管道不存在」优先查 WSL**：`npipe:////./pipe/dockerDesktopLinuxEngine` 找不到，九成是 WSL 2 内核缺或发行版缺，不是 Docker Desktop 装坏了，先 `wsl --update` 而不是重装 Docker。
+- **Windows 下 `wsl -l -v` 输出可能被 CLIXML 包装**：PowerShell 里取不到干净文本时改用 `cmd /c "wsl -l -v"`，能直接看到「没有已安装的分发版」这类关键提示。
+
+## 容器化后 SQLite 相对路径失效与数据不持久
+
+### 问题描述
+
+项目原本以单文件 SQLite 落地数据，库路径在 `application.yml` 中写的是相对路径（`../.data/sqlite/tech_community.db`），适合本地开发。容器化后该路径在镜像内既不存在也无写权限，且容器一旦重建，写在容器可写层里的数据会一起消失（管理员改过的 profile、新增文章全部丢失）。
+
+### 错误表现
+
+- 沿用默认相对路径启动容器，SQLite 无法创建/打开数据库文件（父目录不存在或只读），应用启动阶段即失败
+- 即便路径能写通，`docker compose down` / `docker compose up --build` 重建后端容器后，库文件随旧容器销毁，数据表现为「重启即清空」
+- 影响范围：所有依赖持久化的业务数据（站点 profile、文章、留言、访问统计落库部分）
+
+### 问题原因
+
+1. **相对路径依赖工作目录**：`../.data/sqlite` 是相对「进程启动目录」解析的，本地 IDE 启动时为 `backend/` 的上级，容器内工作目录是 `/app`，`..` 会跳到 `/`，该目录不属于运行用户，不可写。
+2. **容器文件系统非持久**：容器可写层随容器生命周期存亡，SQLite 作为「单文件数据库」必须依赖 volume 才能跨容器、跨重建保留数据。
+3. **镜像内不应携带数据**：库文件如果被打进镜像，每次重建都会回到镜像里的旧快照，等同数据回滚。
+
+### 解决方案
+
+**1. 库路径外部化：** `application.yml` 中 SQLite 路径改为占位符（`SQLITE_PATH` 环境变量注入），保留本地开发默认值不写死。
+
+**2. Compose 中显式指定容器内路径 + named volume：**
+
+```yaml
+backend:
+  environment:
+    SQLITE_PATH: /app/data/tech_community.db
+  volumes:
+    - tc-sqlite:/app/data      # 数据持久化，重建容器不丢
+volumes:
+  tc-sqlite:                   # named volume，由 Docker 管理，可 docker volume inspect
+```
+
+**3. 同批处理的外部依赖外部化：** `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` 一并改为环境变量（容器内 `redis`、本地 `localhost`），避免镜像里写死主机名；`JWT_SECRET`、`CONFIG_SECRET`、`LLM_API_KEY` 等密钥统一走 `.env`（已在 `.gitignore` 中排除），镜像内不落任何明文 key。
+
+**4. 权限与用户：** 后端镜像使用非 root 用户 `appuser(10001)`，`/app/data` 在构建阶段 chown 给该用户，避免挂卷后写权限不足。
+
+### 涉及模块
+
+- `backend/src/main/resources/application.yml`（SQLITE_PATH / REDIS_* 占位符）
+- `docker-compose.yml`（`tc-sqlite` named volume、environment、`.env` 注入）
+- `backend/Dockerfile`（非 root 用户、`/app/data` 目录与权限）
+- `.env.example`（密钥模板）、`.gitignore`（`.env` / `.env.local` / `.env.*.local`）
+
+### 最终结果
+
+已解决。以容器等价参数启动后端，空库自动建表并写入种子数据，`GET /api/profile` 与 `GET /api/articles?page=1&size=2` 均返回 200；`init.sql` 幂等性复核通过。容器重建后的数据保留依赖 `tc-sqlite` volume，待 Docker 引擎就绪后补齐 `down` + `up` 的实测验证。
+
+### 经验总结
+
+- **凡是「文件型」存储进容器都要先问三件事**：路径是不是绝对路径、父目录是否存在、属主是否是可写用户，三者缺一都会在启动阶段炸。
+- **持久化一律用 named volume**：绑定挂载（bind mount）在 Windows 下还有路径映射与权限坑，named volume 跨平台一致，`docker compose down -v` 也能明确表达「连数据一起清」。
+- **数据不要进镜像**：镜像只装程序，数据只放 volume；否则重建即回滚。
+- **配置项一次外部化到底**：库路径、Redis 地址、密钥同一批做成环境变量，避免容器化后零散地一个个补，漏一个就在运行时才暴露。
+
+## CORS 通配来源叠加允许携带凭据
+
+### 问题描述
+
+上线前安全审查发现 `WebConfig` 同时配置了 `allowedOriginPatterns("*")` 与 `allowCredentials(true)`：服务端对**任意来源**的跨域请求都回显 `Access-Control-Allow-Origin` 并允许带 Cookie / Authorization 头，等于把同源策略在浏览器侧拆掉。当时线上虽然只有前后端分离的本地开发场景需要跨域，但配置一旦随容器一起上生产，就是一个零成本的攻击面。
+
+### 错误表现
+
+- 任意第三方站点脚本可直接向 `/api/**` 发起带凭据的跨域请求并读到响应内容（读接口数据、触发写接口）
+- 更隐蔽的影响：日后若接入 Cookie 会话、或把管理端 token 挪到 Cookie，攻击面会从「读数据」升级为「借用登录态」
+- 影响范围：全部 `/api/**` 接口，含公开的 AI 对话与需鉴权的 `/api/admin/**`
+
+### 问题原因
+
+1. **`allowedOriginPatterns("*")` 是「模式匹配」，与 `allowedOrigins("*")` 不同 —— 后者在 `allowCredentials=true` 时会被 Spring 直接拒绝（抛异常），前者则放行**。两者组合是 Spring 官方明确警示的高危配置，但编译期、运行期都不报错，配置写完毫无异样。
+2. **本地开发需求被直接带进生产配置**：Vite dev server（5173）与容器前端（8082）都需要跨域，为省事用了通配。
+3. **项目实际是「同源部署」**：Nginx 反代 `/api`，浏览器根本不触发跨域 —— 通配白拿了一份攻击面，却没换来任何可用性。
+
+### 解决方案
+
+**1. 改为精确来源白名单：**
+
+```java
+// 之前的写法（高危）
+registry.addMapping("/**")
+        .allowedOriginPatterns("*")
+        .allowCredentials(true);
+
+// 现在：来源由配置注入，解析后只注册真实存在的白名单
+@Value("${app.cors.allowed-origins:}")
+private String allowedOrigins;
+```
+
+**2. 白名单解析做三层清洗**（`parseOrigins()`）：去首尾空白 → 去尾斜杠 → 只保留 `http://` / `https://` 开头的绝对来源，含 `*` 的条目直接丢弃并打 `WARN`。
+
+**3. 安全缺省：白名单为空时不注册任何 CORS 映射**，即完全不发 `Access-Control-Allow-Origin`。同源部署的线上站点毫无影响，而「忘了配」的结果是「跨域不可用」而不是「跨域全开」——**默认方向反过来了**。
+
+**4. 配置入口外部化：** `application.yml` 加 `app.cors.allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:8082,http://127.0.0.1:8082}`，默认值只覆盖本地开发；生产 `.env` 留空即可。
+
+`allowCredentials(true)`、`maxAge(3600)`、方法集 `GET/POST/PUT/DELETE/OPTIONS/PATCH` 保持不变（前端确实需要带 `Authorization` 头）。
+
+### 涉及模块
+
+- `backend/src/main/java/com/example/techcommunity/config/WebConfig.java`
+- `backend/src/main/resources/application.yml`（`app.cors.allowed-origins`）
+- `.env.example`（`CORS_ALLOWED_ORIGINS`）
+- `docs/API_DOCUMENT.md`（跨域策略）、`docs/DEPLOYMENT.md`（§10.3）
+
+### 最终结果
+
+已解决并实测：白名单来源回显 `Access-Control-Allow-Origin` + `Access-Control-Allow-Credentials: true`；非白名单来源被拒（403）；白名单置空或误配 `*` 时响应中**完全不出现 CORS 头**；预检 `OPTIONS` 正确返回方法集、`authorization` 请求头与 `Max-Age: 3600`。`mvn -DskipTests package` RC=0。
+
+### 经验总结
+
+- **看到 `allowedOriginPatterns("*")` 就要检查 `allowCredentials`**：两者同时出现等于把跨域凭据交给任何人，且 Spring 不会报错提醒。
+- **同源部署不需要 CORS**：先判断浏览器是否真的跨域（是否同 host + 同 port + 同 scheme），再决定要不要开白名单；「为了保险先全开」是本末倒置。
+- **安全配置的默认方向要选「不可用」**：白名单缺失时宁可不发头，也不要回落通配 —— 配置错误应该表现为功能失效（容易被发现），而不是安全失效（不易被发现）。
+- **通配符要主动清洗而不是信任输入**：用户把 `*` 填进环境变量是很常见的手滑，代码里丢弃 + WARN 比写在文档里更可靠。
+
+## Redis 无密码与缺失 HTTPS 的上线缺口
+
+### 问题描述
+
+容器化产物（Task-E018）落地后，部署链路能跑通，但两项上线硬要求是空白：**Redis 以无密码方式启动**，**全链路只有 HTTP，没有 HTTPS 与 HSTS**。文档里只写了「对外暴露前必须补上」，代码与配置层没有任何拦截或提示。
+
+### 错误表现
+
+- `docker compose up -d` 直接起一个无认证 Redis，只要端口可达（或内网被横向移动）即可读写全部缓存：`ai:chat:ctx:*` 对话上下文、`pv:*` 统计、`message:rate:*` 限流键 —— 删限流键即可绕过留言与 AI 对话的频率限制
+- 站点通过 HTTP 提供服务：管理端 JWT 在链路上明文传输，可被同网段嗅探/篡改；无 HSTS 时用户浏览器不会强制升级，降级攻击（sslstrip）可行
+- 缺少 `nosniff` / `X-Frame-Options` / `Referrer-Policy` / `Permissions-Policy`：MIME 嗅探、点击劫持、Referer 泄露、摄像头麦克风滥用均无浏览器侧兜底
+- 影响范围：生产部署全链路（前端入口 + 中间件），不影响本地开发
+
+### 问题原因
+
+1. **本地开发习惯直接进生产模板**：本地 `localhost:6379` 无密码最省事，compose 照搬；且端口已绑 `127.0.0.1`，容易误以为「不暴露公网就安全」，忽略了容器网络内与内网横向访问。
+2. **HTTPS 被当成「有域名再说」的事**：实际上 TLS 终结、301 跳转、HSTS、安全响应头都能先在 Nginx 层写好，证书只需要丢进目录，不该和代码一起等域名。
+3. **`.env` 里 `REDIS_PASSWORD` 存在但是空值**：有变量、无约束，看起来「已经支持了」，实际没有任何机制保证它被填。
+
+### 解决方案
+
+**1. Redis 条件认证（一个变量切换，不维护两份 compose）：**
+
+```yaml
+command: >
+  sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then
+           exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD";
+         else
+           exec redis-server --appendonly yes;
+         fi'
+```
+
+healthcheck 同步判断（`redis-cli --no-auth-warning -a ... ping`），否则设了口令后容器会被误判不健康、连带 `depends_on: service_healthy` 卡住后端启动。`.env.example` 注释改为「生产必须设置，`openssl rand -base64 32` 生成」。
+
+**2. HTTPS 走 compose `profile`，默认行为零变化：**
+
+- 新增 `frontend/nginx-https.conf`：80 端口除 `/healthz`（容器探针必须直出 200，否则探针收到 301 判不健康）外全量 `301 → https://$host$request_uri`；443 端口 `TLSv1.2 TLSv1.3` + 现代 ECDHE 套件 + `shared:SSL:10m` 会话缓存 + `ssl_session_tickets off`；`Strict-Transport-Security: max-age=31536000; includeSubDomains`。
+- compose 增加 `profiles: ["https"]` 的 `frontend-https` 服务，复用前端镜像，只读挂载 `./certs` 与 https 配置；默认 `docker compose up -d` 完全不受影响，没有证书也不会把部署搞挂。
+- 证书命名约定 `certs/fullchain.pem` + `certs/privkey.pem`，`certs/` 与 `*.pem` 加入 `.gitignore`（**证书永不入库**）。
+
+**3. 安全响应头补齐到 HTTP 版：** `nginx.conf` 补 `X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: camera=(), microphone=(), geolocation=()`（HTTP 下不发 HSTS，无意义且有误伤风险）。
+
+### 涉及模块
+
+- `docker-compose.yml`（redis command / healthcheck、`frontend-https` 服务与 https profile）
+- `frontend/nginx-https.conf`（新建）、`frontend/nginx.conf`
+- `application.yml`（`redis.password` 注释）、`.env.example`（`HTTPS_PORT` / `REDIS_PASSWORD` 说明）
+- `.gitignore`（`certs/`、`*.pem`）
+- `docs/DEPLOYMENT.md`（§10 HTTPS 与安全加固 + 排障表）、`docs/PROJECT_DESIGN.md` §九、`docs/TECH_STACK.md` §3.5.1
+
+### 最终结果
+
+已解决。Redis：口令为空时启动无 `NOAUTH` 告警、读写正常；口令非空（临时 6380 实例带 `--requirepass`）认证通过、告警 0 行。HTTPS：`docker compose config` 默认与 `--profile https` 均 exit 0，配置层就绪。**未完成部分**：本机 Docker Desktop Linux 引擎异常（`docker ps/images/info` 均 500）、本机无 nginx 二进制，故 301 / HSTS / TLS 握手与 `nginx -t` 未实测，已记入 `CURRENT_STATUS.md` 下一步，待引擎恢复补跑。
+
+### 经验总结
+
+- **「端口只绑回环」不等于「中间件安全」**：容器网络、内网横向、误改端口绑定都能打破这个假设；能开认证就开，成本只是一个环境变量。
+- **需要「可选启用」的能力用 compose profile**：把 HTTPS 写成独立服务 + profile，比改默认服务更容易落地 —— 没有证书时部署照旧能跑，评审也敢合。
+- **Nginx `add_header` 不继承**：location 内一旦写了任意 `add_header`，server 级的安全头就全部失效。本次在每个带 `add_header` 的 location 里重复声明了安全头，这是必须记住的坑。
+- **容器探针路径不要被 301 劫持**：健康检查端点必须在那层「不跳转」的 server 里直出，否则一次上线全量失败。
+- **上线检查项要能被执行**：把「Redis 要设密码」「要上 HTTPS」写进文档是无效约束，要么由配置默认值强制（安全缺省），要么由 compose / CI 校验，否则永远停在「待补」。
+
