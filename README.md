@@ -1,6 +1,11 @@
 # AI-Tech-Community · 个人开发者主页
 
+[![Release v0.1.0](https://img.shields.io/badge/release-v0.1.0-2ea44f?logo=github)](https://github.com/Fuljack/AI-Tech-Community/releases/tag/v0.1.0)
+[![更新公告](https://img.shields.io/badge/%E6%9B%B4%E6%96%B0%E5%85%AC%E5%91%8A-Releases-blue)](https://github.com/Fuljack/AI-Tech-Community/releases/tag/v0.1.0)
+
 > AI 增强型个人开发者主页（Vue3 + Spring Boot + **SQLite** + Redis + LLM）
+>
+> [更新公告 · v0.1.0](https://github.com/Fuljack/AI-Tech-Community/releases/tag/v0.1.0) — 首个正式发布版本
 
 ---
 
