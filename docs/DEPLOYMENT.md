@@ -265,5 +265,10 @@ docker compose up -d --force-recreate redis backend
 | 后端产物构建 `mvn clean package -DskipTests` | ✅ BUILD SUCCESS（18.0s，`target/tech-community-backend.jar` 79.7 MB，与 Dockerfile 中拷贝路径一致） |
 | **容器等价启动**（显式注入 `SQLITE_PATH` / `REDIS_HOST` / `TZ` / `JAVA_OPTS`，等价 Dockerfile ENTRYPOINT） | ✅ 空库自动建表 + 种子写入；`GET /api/profile` 200、`GET /api/articles?page=1` 200；`/api/profile` 可作为 healthcheck 端点 |
 | 前端产物 | ✅ `frontend/dist`（index.html + assets）已就绪，与 Nginx `root` 对应 |
-| 镜像构建 / 容器全链路 | ⛔ **未执行**：本机 Docker Desktop 引擎未就绪（`wsl -l -v` 报无已安装发行版，`dockerDesktopLinuxEngine` 管道不存在）。需先 `wsl --update` 并重启，方可 `docker compose up -d --build` |
-| `nginx -t` 校验 | ⛔ 未执行（同上，需容器内 nginx 二进制） |
+| 镜像构建 / 容器全链路 | ✅ 通过（2026-11-12 复跑）：`docker compose build` backend / frontend 均 Built；`up -d` 后 `tc-frontend` / `tc-backend` / `tc-redis` 三服务 healthy；经 Nginx 反代 `/api/profile`、`/api/projects`、`/api/articles`、`/api/stats/overview`、`/healthz` 全 200，SPA 回退与非命中路由 200；`/api/ai/chat` SSE 为 `chunked` + `X-Accel-Buffering: no` + 多帧分片 + `[DONE]`；Redis 探针键与 SQLite 库文件在 `restart` 后均保留 |
+| `nginx -t` 校验 | ✅ 通过：`docker exec tc-frontend nginx -t` → `syntax is ok` / `test is successful`；HTTPS 实例 `tc-frontend-https` 同 |
+| HTTPS 端到端（`--profile https`） | ✅ 通过：`tc-frontend-https` healthy，宿主 `443→443` + `8083→80`；8083 对 `/` 返回 `301 → https://127.0.0.1/`、对 `/healthz` 直出 200；443 首页 200 且 `Strict-Transport-Security: max-age=31536000; includeSubDomains` 与 `nosniff` / `SAMEORIGIN` / `strict-origin-when-cross-origin` / `Permissions-Policy` 齐全；`/api/profile` 反代 200（1156 B）；TLSv1.2 与 TLSv1.3 握手均成功 |
+| CORS 白名单生效性 | ✅ 通过：`CORS_ALLOWED_ORIGINS` 为空时，带 `Origin: https://evil.example.com` 的预检返回 403 且响应无 `Access-Control-Allow-Origin` |
+| 静态资源缓存头 | ✅ 通过：首页 `Cache-Control: no-cache, no-store, must-revalidate`（单次）、`/assets/*` 为 `public, max-age=2592000, immutable`，HTTP / HTTPS 两侧一致 |
+
+> HTTPS 实例的 HTTP 入口使用独立变量 `HTTPS_WEB_PORT`（默认 `8083`），不复用 `WEB_PORT`，因此 `docker compose --profile https up -d` 可与默认前端（8082）并存，便于逐路径对照验收。

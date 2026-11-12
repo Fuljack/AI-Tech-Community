@@ -120,7 +120,8 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 
 ## 下一步
 
-1. **Task-E018 + E019 收尾（待 Docker 引擎）**—— `wsl --update` + 重启后：`docker compose up -d --build` → `docker compose ps` 三服务 healthy → 浏览器走 `http://localhost:8082` 验全链路（首页 / `/projects/1` 直刷 / `/ai` SSE 真流式 / 管理端登录），并 `docker compose exec frontend nginx -t`；随后补跑 HTTPS 链路回归：生成 `certs/` 自签证书 → `docker compose --profile https up -d --build` → 验证 80→443 的 301、HSTS 头、TLS 握手、SSE 在 443 下仍真流式；再以非空 `REDIS_PASSWORD` 起容器验 `NOAUTH` 不再出现。收尾时把 `docs/DEPLOYMENT.md` §十一 的 ⛔ 两行改成 ✅。
+1. **~~Task-E018 + E019 收尾~~（已完成，2026-11-12）**—— 引擎恢复后全链路已实测通过：`docker compose build` backend / frontend 均 Built、三服务 healthy、`nginx -t` successful、`/api/*` 反代与 SPA 回退全 200、SSE `chunked` + `X-Accel-Buffering: no` + 多帧分片、Redis 键与 SQLite 文件 restart 后保留；HTTPS 侧 `tc-frontend-https` healthy，8083→301、443 首页 200 + HSTS + 四项安全头、`/api/profile` 反代 200、TLSv1.2/1.3 握手成功、SSE 在 443 下仍真流式；CORS 空白名单预检 403 无 ACAO。`docs/DEPLOYMENT.md` §十一 的 ⛔ 两行已改 ✅ 并补 3 行新记录。
+   - 遗留待办：`REDIS_PASSWORD` 非空状态下「整栈」启动未复测（此前仅用临时 6380 实例验证 `--requirepass` 分支）；`/api/test/redis` 测试端点的既有缺陷仍未修（见「已知遗留」）。
 2. **Task-E020 · README + 面试稿**（约 2h）—— 项目亮点（P2 的 RAG + SSE + 三级限流 + 三种降级，P3 的容器化 + 上线安全基线）、架构图、接口清单、本地启动步骤、验收数据（性能对比 / 限流实测）；可复用 `docs/DEPLOYMENT.md` 的拓扑与端口表、§十 安全自检清单。
 
 **真实上游验证（已完成，2026-11-05，阿里云百炼 qwen-plus）**：
@@ -137,7 +138,7 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 
 ## 进行中 / 阻塞
 
-- ⚠️ **Docker 引擎不可用（环境阻塞，非配置问题，2026-11-08）**：Docker Desktop 已安装（`%LOCALAPPDATA%\Programs\DockerDesktop`）且可拉起进程，但 `wsl -l -v` 报「没有已安装的发行版」，`npipe:////./pipe/dockerDesktopLinuxEngine` 不存在，`docker info` 失败 —— 镜像构建与 `nginx -t` 无法在本机验证。修复：`wsl --update`（或 `wsl --install`）后重启一次，再启动 Docker Desktop 至 Engine running，然后按 `docs/DEPLOYMENT.md` §三 执行 `docker compose up -d --build`。
+- ✅ **Docker 引擎已恢复（2026-11-12）**：`wsl --update` 后 `docker info` 正常，镜像构建、三服务启动、`nginx -t`、HTTPS 链路与 SSE 全部实测通过，阻塞已解除。
 - ⚠️ **git push 未完成（环境阻塞，非代码问题）**：本地 commit 已完成，但配置的代理 `127.0.0.1:10808` 当前不可达，`git push origin main` 失败。按约定**不擅自修改全局 git / 系统代理配置**，待网络恢复后手动 `git push origin main` 即可。
 
 ## 已知遗留（暂缓实现）
@@ -153,6 +154,12 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 | R5 | **管理端无法删除留言** —— `DELETE /api/admin/messages/{id}` 未实现 | 垃圾留言只能「隐藏」不能物理删除 | FUNCTION_REQUIREMENTS.md（Task-C010 遗留表）/ API_DOCUMENT.md § 5.3 |
 
 ## 最近更新
+
+- ✅ **容器验收补跑 + 两处运维缺陷修复（2026-11-12）**：
+  - **HTTPS 链路回归完成**：`tc-frontend-https` healthy；8083 `/` → `301 → https://127.0.0.1/`、`/healthz` 直出 200；443 首页 200 且 HSTS + `nosniff` / `SAMEORIGIN` / `strict-origin-when-cross-origin` / `Permissions-Policy` 齐全；`/api/profile` 反代 200；TLSv1.2 与 TLSv1.3 握手均成功；`/api/ai/chat` 在 443 下仍 `chunked` + `X-Accel-Buffering: no` + 5 帧分片 + `[DONE]`。
+  - **修复 `Cache-Control` 重复头**：`expires` 与 `add_header Cache-Control` 叠加导致响应里出现两个同名头（`no-cache,no-cache, no-store, must-revalidate`）。`nginx.conf` / `nginx-https.conf` 各改两处，只保留一种写法，重建镜像后 HTTP / HTTPS 两侧均为单次值。
+  - **修复 HTTPS 实例与默认前端端口冲突**：`frontend-https` 原复用 `WEB_PORT`（8082）导致 `Bind for 0.0.0.0:8082 failed`，容器进重启循环并被伪装成 `host not found in upstream "backend:8080"`。改为独立变量 `HTTPS_WEB_PORT`（默认 `8083`），`.env.example` 同步补项，现四容器可并存且全部 healthy。
+  - 文档：`PROBLEM_RESOLUTION.md` 新增 2 条记录（Cache-Control 重复头 / HTTPS 实例端口争用），E020 的「最终结果」由「待引擎补跑」更新为实测数据；`DEPLOYMENT.md` §十一 由 ⛔ 转 ✅。
 
 - ✅ **Task-E019 上线安全加固（2026-11-11）**：
   - 补齐三项上线硬缺口：**CORS 白名单化**（`WebConfig` 去掉 `allowedOriginPatterns("*")`，改环境变量注入精确来源，含通配符条目丢弃 + WARN，为空即不注册 CORS）、**HTTPS + HSTS**（新 `frontend/nginx-https.conf` + compose `https` profile，80 全量 301 / 443 TLSv1.2·1.3 + HSTS 1 年 + 四个安全响应头）、**Redis 认证**（口令非空才 `--requirepass`，healthcheck 同步适配）。

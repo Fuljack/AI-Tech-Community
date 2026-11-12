@@ -139,7 +139,10 @@ services:
     ports:
       - "${HTTPS_PORT:-443}:443"
       # HTTP 入口保留，仅用于 301 跳 https（/healthz 仍由 80 直出给健康检查用）
-      - "${WEB_PORT:-8082}:80"
+      # 刻意用独立的 HTTPS_WEB_PORT（默认 8083）而非复用 WEB_PORT：
+      # HTTPS 实例与默认 frontend 需要并存做对比验收，共用 8082 会直接
+      # "Bind for 0.0.0.0:8082 failed: port is already allocated" 起不来。
+      - "${HTTPS_WEB_PORT:-8083}:80"
     environment:
       TZ: Asia/Shanghai
     volumes:

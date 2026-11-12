@@ -1537,7 +1537,7 @@ healthcheck 同步判断（`redis-cli --no-auth-warning -a ... ping`），否则
 
 ### 最终结果
 
-已解决。Redis：口令为空时启动无 `NOAUTH` 告警、读写正常；口令非空（临时 6380 实例带 `--requirepass`）认证通过、告警 0 行。HTTPS：`docker compose config` 默认与 `--profile https` 均 exit 0，配置层就绪。**未完成部分**：本机 Docker Desktop Linux 引擎异常（`docker ps/images/info` 均 500）、本机无 nginx 二进制，故 301 / HSTS / TLS 握手与 `nginx -t` 未实测，已记入 `CURRENT_STATUS.md` 下一步，待引擎恢复补跑。
+已解决。Redis：口令为空时启动无 `NOAUTH` 告警、读写正常；口令非空（临时 6380 实例带 `--requirepass`）认证通过、告警 0 行。HTTPS：`docker compose config` 默认与 `--profile https` 均 exit 0；引擎恢复后完成容器级实测 —— `tc-frontend-https` healthy、`nginx -t` successful、HTTP 8083 对 `/` 返回 `301 → https://127.0.0.1/`、对 `/healthz` 直出 200、HTTPS 443 `/` 200 且 `Strict-Transport-Security: max-age=31536000; includeSubDomains` 与四项安全头齐全、`/api/profile` 反代 200（1156 B）、TLSv1.2 与 TLSv1.3 握手均成功、`/assets/*` 缓存头 `public, max-age=2592000, immutable`、`/api/ai/chat` SSE 在 HTTPS 侧仍 `chunked` + `X-Accel-Buffering: no` + 5 帧分片 + `[DONE]`。CORS 侧：白名单为空时带 `Origin: https://evil.example.com` 的预检返回 403 且无 `Access-Control-Allow-Origin`，符合「缺配置即功能失效」的设计方向。
 
 ### 经验总结
 
@@ -1546,4 +1546,115 @@ healthcheck 同步判断（`redis-cli --no-auth-warning -a ... ping`），否则
 - **Nginx `add_header` 不继承**：location 内一旦写了任意 `add_header`，server 级的安全头就全部失效。本次在每个带 `add_header` 的 location 里重复声明了安全头，这是必须记住的坑。
 - **容器探针路径不要被 301 劫持**：健康检查端点必须在那层「不跳转」的 server 里直出，否则一次上线全量失败。
 - **上线检查项要能被执行**：把「Redis 要设密码」「要上 HTTPS」写进文档是无效约束，要么由配置默认值强制（安全缺省），要么由 compose / CI 校验，否则永远停在「待补」。
+
+
+## 静态资源 Cache-Control 响应头重复
+
+### 问题描述
+
+容器化部署后用 `curl -D -` 检查响应头，发现 `/` 与 `/index.html` 返回 `Cache-Control: no-cache,no-cache, no-store, must-revalidate` —— 同一个头出现两次且值自相矛盾；`/assets/*.js` 返回 `max-age=2592000,public, immutable`，同样是两段拼接。浏览器按「最严格者生效」处理虽然没立刻出故障，但头部语义已经失控，CDN / 中间代理行为不可预测。
+
+### 错误表现
+
+- `GET /` → `Cache-Control: no-cache,no-cache, no-store, must-revalidate`（`no-cache` 与 `no-store` 同时存在）
+- `GET /index.html` → 同上
+- `GET /assets/admin-*.js` → `Cache-Control: max-age=2592000,public, immutable`（逗号后缺空格，两段值硬拼）
+- 功能层面表现为「偶发拿到旧页面」与「协商缓存失效」，难以复现、难以归因
+
+### 问题原因
+
+Nginx 的 `expires` 指令**本身就会生成 `Cache-Control`**：`expires -1;` 生成 `no-cache`，`expires 30d;` 生成 `max-age=2592000`。而 `add_header Cache-Control ...` 是**追加**一个同名头，不是覆盖。两者同时写，响应里就有两个 `Cache-Control`，客户端/代理各自取自己认的那一个。
+
+另外 Nginx 的 `add_header` 继承规则是「子级一旦定义任意 `add_header`，父级全部失效」，所以安全头不得不在每个 location 里重复声明，进一步放大了「随手再加一条 `add_header`」的机会。
+
+### 解决方案
+
+每个 location 只保留**一种**产生 `Cache-Control` 的手段：
+
+- `location = /index.html`：删掉 `expires -1;`，只留 `add_header Cache-Control "no-cache, no-store, must-revalidate";`，并在原位置留注释说明「不要再同时写 expires」。
+- `location /assets/`：删掉 `expires 30d;`，把两者合并为单条 `add_header Cache-Control "public, max-age=2592000, immutable";`。
+- `frontend/nginx.conf` 与 `frontend/nginx-https.conf` **两处同步修改** —— HTTPS 版是独立文件，改一份漏一份等于没修。
+
+### 涉及模块
+
+- `frontend/nginx.conf`（`location = /index.html`、`location /assets/`）
+- `frontend/nginx-https.conf`（同两处）
+- 镜像重建：`docker compose build frontend` + 容器 force-recreate 才生效（配置文件是进镜像的，不是挂载的）
+
+### 最终结果
+
+已解决。重建镜像后实测：HTTP 8082 首页 `Cache-Control: no-cache, no-store, must-revalidate`（单次）、`/assets/*` 为 `public, max-age=2592000, immutable`；HTTPS 443 侧同样为单次值。四项安全头（`X-Content-Type-Options` / `X-Frame-Options` / `Referrer-Policy` / `Permissions-Policy`）均仍存在，`/api/*` 反代 200、SPA 回退 200 未受影响。
+
+### 经验总结
+
+- **`expires` 和 `add_header Cache-Control` 是互斥的两种写法**，只用一种。看到响应头里逗号后没空格的拼接值，基本就是两段值被硬连起来了。
+- **响应头问题必须用 `curl -D -` 看原始头**，浏览器 DevTools 会把同名头合并显示，反而看不出重复。
+- **一份配置多个变体时按清单改**：HTTP / HTTPS 两份 nginx 配置同时存在，任何配置类修复都要问一句「另一份改了吗」。
+- 配置进镜像的服务，改完必须 `build` + `force-recreate`，`docker compose restart` 不会重新拉配置。
+
+## HTTPS 实例与默认前端争用宿主端口
+
+### 问题描述
+
+按「HTTPS 走 compose profile」的方案起 `frontend-https` 服务做 HTTPS 回归时，容器反复重启、`curl` 全部返回 000（连不上），日志报 `host not found in upstream "backend:8080"`。一度被误判为容器网络 / DNS 故障，实际根因是**端口绑定失败导致容器起不来**，错误日志把真正原因盖住了。
+
+### 错误表现
+
+- `docker ps` 里 `tc-frontend-https` 一直显示 `Up 1 second (health: starting)` —— 每次查都是「刚起 1 秒」，是典型的重启循环特征
+- `docker inspect tc-frontend-https --format '{{range $k,$v := .NetworkSettings.Networks}}...'` 输出**为空**，容器没附着到任何网络
+- `docker logs tc-frontend-https`：`[emerg] host not found in upstream "backend:8080" in /etc/nginx/conf.d/default.conf:12`
+- `curl http://127.0.0.1:18083/`、`curl -k https://127.0.0.1:18443/` 均返回 000
+- 真正的错误只出现在 `docker compose up` 的输出里：`driver failed programming external connectivity on endpoint tc-frontend-https: Bind for 0.0.0.0:8082 failed: port is already allocated`
+
+### 问题原因
+
+两层原因叠加：
+
+1. **`frontend-https` 的 80 端口映射复用了 `WEB_PORT` 变量**（`"${WEB_PORT:-8082}:80"`），而默认 `frontend` 服务已经占了宿主 8082。两个服务不能同时运行，一启动就撞端口。
+2. **报错链路误导**：端口绑定失败时，容器的**网络没有建立**，于是容器内 nginx 启动时解析不到 `backend` 这个服务名，抛出 `host not found in upstream`。这条 DNS 错误信息比端口冲突「更像根因」，直接排查方向跑偏。
+
+此外，`docker compose up` 在 PowerShell 下输出会被 CLIXML 进度对象污染（`#< CLIXML ... 正在准备首次使用模块`），真实报错行容易被淹没 —— 必须用 `cmd /c "... > log 2>&1"` 落盘再读。
+
+### 解决方案
+
+给 HTTPS 实例的 HTTP 入口一个**独立变量与独立默认值**，与默认前端解耦：
+
+```yaml
+ports:
+  - "${HTTPS_PORT:-443}:443"
+  # HTTP 入口保留，仅用于 301 跳 https
+  # 刻意用独立的 HTTPS_WEB_PORT（默认 8083）而非复用 WEB_PORT：
+  # 共用 8082 会直接 "Bind for 0.0.0.0:8082 failed: port is already allocated" 起不来
+  - "${HTTPS_WEB_PORT:-8083}:80"
+```
+
+`.env.example` 同步补 `HTTPS_WEB_PORT=8083` 及说明。这样 `docker compose --profile https up -d` 时默认前端与 HTTPS 实例可以并存，方便逐路径对照验收。
+
+排查动作同时固化：容器反复重启时，先看 `RestartCount`，再看「网络别名是否为空」，最后回到 `compose up` 的落盘输出找 daemon 报错，而不是只读容器内日志。
+
+### 涉及模块
+
+- `docker-compose.yml`（`frontend-https.ports`）
+- `.env.example`（新增 `HTTPS_WEB_PORT`）
+- `docs/DEPLOYMENT.md`（HTTPS 端口说明）
+
+### 最终结果
+
+已解决。`docker compose --profile https config` 解析为 `frontend: 8082→80`、`frontend-https: 443→443 / 8083→80`，exit 0。实际并存运行四个容器全部 healthy：
+
+```
+tc-frontend-https | Up (healthy) | 0.0.0.0:443->443/tcp, 0.0.0.0:8083->80/tcp
+tc-frontend       | Up (healthy) | 0.0.0.0:8082->80/tcp
+tc-backend        | Up (healthy) | 127.0.0.1:8080->8080/tcp
+tc-redis          | Up (healthy) | 127.0.0.1:6379->6379/tcp
+```
+
+8083 对 `/` 返回 `301 → https://127.0.0.1/`、`/healthz` 直出 200；443 侧首页 200 且安全头与 HSTS 齐全；8082 默认部署行为零变化。
+
+### 经验总结
+
+- **「容器反复重启 + 网络为空」优先怀疑端口/卷占用**，而不是 DNS 或网络配置。`host not found in upstream` 常常只是「容器没有网络」的下游症状。
+- **可选项服务的端口变量不要与默认服务共用**：复用 `WEB_PORT` 看着省事，实际把两个服务的生命周期绑死，反而失去「并存对照验收」的能力。
+- **PowerShell 下跑 `docker compose up` 必须落盘**：`cmd /c "... > log 2>&1"` 再 `Get-Content`，否则 daemon 的真实报错会被 CLIXML 进度对象挤掉。
+- 排障顺序建议固定：`RestartCount` → `NetworkSettings.Networks` 是否为空 → `compose up` 落盘输出 → 容器内日志。
 
