@@ -78,7 +78,7 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
   - CORS 运行时实测：白名单来源回显 + `Access-Control-Allow-Credentials: true`；非白名单来源被拒（403）；白名单为空或误配 `*` 时**完全不发 CORS 头**；预检 `OPTIONS` 返回方法集 + `authorization` 头 + `Max-Age: 3600`。
   - Redis 实测：口令为空时无 `NOAUTH` 告警、读写正常；口令非空（临时 6380 带 `--requirepass` 实例）认证通过、告警 0 行。
 - **未验证（受环境限制）**：本机 Docker Desktop Linux 引擎异常（`docker ps/images/info` 均 500），无法 `docker compose up` 实测；本机无 nginx，`nginx -t` 未执行；HTTPS 真实链路（301 / HSTS / TLS 握手）需证书环境验证。
-- **附带发现（未修）**：`/api/test/redis` 测试端点 `set(key, value, 30)` 被 Redis 客户端重载解析为 `SETRANGE`（写入 30 个 `\x00` 前缀、无 TTL），属既有测试端点缺陷，不影响业务链路。
+- **附带发现（已修复）**：`/api/test/redis` 测试端点 `set(key, value, 30)` 被 Redis 客户端重载解析为 `SETRANGE`（写入 30 个 `\x00` 前缀、无 TTL）。已改为 `set(key, "pong", 30, TimeUnit.SECONDS)`，并补齐成功分支缺失的 `connected: true` 字段。容器实测：修复前 `STRLEN=34`、`GET` 返回 30 个 `\x00` + `pong`、`TTL=-1`；修复后 `STRLEN=4`、`GET=pong`、`TTL=30`，键按 TTL 自动过期。
 - **状态**：✅ 三项已补齐并通过构建与协议层实测；容器级 HTTPS 链路待 Docker 引擎恢复后回归。
 
 **Task-E018 · Docker 部署（2026-11-08，产物完成，容器全链路待 Docker 引擎可用）**

@@ -14,6 +14,7 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 测试接口：用于验证工程启动 / 数据库连通 / Redis 连通
@@ -64,7 +65,8 @@ public class TestController {
                 return Result.<Map<String, Object>>fail(503, "Redis 未启用").setData(data);
             }
             String key = "test:ping";
-            redisTemplate.opsForValue().set(key, "pong", 30);
+            redisTemplate.opsForValue().set(key, "pong", 30, TimeUnit.SECONDS);
+            data.put("connected", true);
             data.put("set", key);
             data.put("get", redisTemplate.opsForValue().get(key));
             return Result.ok(data);
