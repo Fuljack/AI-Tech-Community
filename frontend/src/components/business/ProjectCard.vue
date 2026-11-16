@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /**
  * 项目卡片（首页 highlight 用）
- * - 封面占位 / 标题 / 副标题 / 技术栈标签 / hover 微动效
+ * - 封面 / 标题 / 副标题 / 技术栈标签 / hover 微动效
+ * - 封面统一走 AppImage：无图或加载失败均显示占位并提示「可在管理后台上传」，不静默破图
  */
+import AppImage from '@/components/common/AppImage.vue'
 import type { Project } from '@/types'
 
 defineProps<{
@@ -19,20 +21,15 @@ const flatStack = (p: Project): string[] => {
   <article
     class="group flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(15,23,42,0.08)] dark:border-slate-800 dark:bg-slate-800 dark:hover:shadow-[0_4px_12px_rgba(0,0,0,0.35)]"
   >
-    <!-- 封面占位（4:3 比例，保持视觉一致） -->
+    <!-- 封面（4:3 比例，保持视觉一致；无图回落到统一占位） -->
     <div class="relative aspect-[4/3] w-full overflow-hidden bg-slate-100 dark:bg-slate-700">
-      <img
-        v-if="project.cover"
-        :src="project.cover"
-        :alt="project.title"
-        class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
-        loading="lazy"
-      />
-      <div
-        v-else
-        class="flex h-full w-full items-center justify-center text-sm text-slate-400 dark:text-slate-500"
-      >
-        {{ project.category || 'Project' }}
+      <div class="h-full w-full transition duration-300 group-hover:scale-[1.03]">
+        <AppImage
+          :src="project.cover"
+          :alt="project.title"
+          :placeholder="project.category || '项目封面'"
+          upload-hint
+        />
       </div>
       <span
         v-if="project.category"

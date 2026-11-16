@@ -113,6 +113,35 @@
 }
 ```
 
+### 1.3 更新头像（管理端）· ✅ 已实现（2026-11-13）
+
+> 只更新头像单字段，不对 `PUT /api/admin/profile` 做整体替换，避免「只想换头像却要重发整份资料」。
+> 需 `Authorization: Bearer <token>`（`AuthInterceptor` 保护）。
+
+- **PUT** `/api/admin/profile/avatar`
+- **请求体**：
+
+```json
+{ "avatar": "/uploads/2026/11/b978732b85b44604b5c12a6f991411aa.png" }
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| avatar | string | 是 | 允许三种形态：① `/uploads/` 开头的站内相对路径；② `http://` / `https://` 外链；③ 空串 `""` 表示清空头像。其余形态返回 400 `头像地址不合法`；长度上限 512 |
+
+- **响应**：
+
+```json
+{
+  "code": 200,
+  "message": "ok",
+  "data": { "name": "袁正宇", "avatar": "/uploads/2026/11/b978732b85b44604b5c12a6f991411aa.png", "...": "（其余 ProfileVO 字段）" }
+}
+```
+
+- **错误**：`400` 地址不合法 / 超长；`404` `个人信息未初始化`（profile 表无记录）；`401` 未带 token 或 token 失效。
+- **实现**：`AdminProfileController#updateAvatar` → `ProfileService#updateAvatar` → `ProfileServiceImpl#normalizeAvatar`（归一化白名单）+ `updateTime` 同步刷新。
+
 ---
 
 ## 二、Project 模块（项目展示）
@@ -746,21 +775,150 @@ curl -N -X POST http://localhost:8080/api/ai/chat \
 
 ---
 
-## 七、Upload 模块（可选）
+## 七、Upload 模块（图片本地磁盘存储 · 已实现）
+
+> 设计原则：**不使用任何云 OSS**。图片存在服务器本地磁盘的项目根 `./uploads` 目录，
+> 通过 docker compose bind mount 进容器（`tc-backend` 读写 `/app/uploads`、
+> `tc-frontend` 只读 `/usr/share/nginx/uploads`），容器重建不丢图。
+> 数据库只存 `/uploads/yyyy/MM/{uuid}.{ext}` 这个**相对路径**，不存绝对路径、不存带域名的完整 URL。
+> 图片读取不经过后端：生产由 Nginx `location /uploads/` 静态直出，本地 dev 由 Vite 代理到后端 8080。
 
 ### 7.1 上传图片（管理端）
 
 - **POST** `/api/admin/upload/image`
+- **鉴权**：`Authorization: Bearer <token>`（`/api/admin/**` 由 `AuthInterceptor` 拦截）
 - **请求**：`multipart/form-data`，字段名 `file`
+- **限制**：
+  - 扩展名白名单 `jpg / jpeg / png / webp / gif`，**禁止 svg**（可内嵌脚本，直出即存储型 XSS）
+  - 文件魔数校验，且必须与扩展名同族（`.png` 里塞 jpeg/html 会被拒绝）
+  - 单文件 ≤ 5MB
+- **落盘**：`{UPLOAD_DIR}/yyyy/MM/{uuid32}.{ext}`，文件名用 UUID，不保留原始文件名
+- **响应**：
+
+```json
+{
+  "code": 200,
+  "message": "上传成功",
+  "data": {
+    "url": "/uploads/2026/11/b978732b85b44604b5c12a6f991411aa.png",
+    "path": "/uploads/2026/11/b978732b85b44604b5c12a6f991411aa.png",
+    "name": "b978732b85b44604b5c12a6f991411aa.png",
+    "originalName": "hero.png",
+    "size": 13057,
+    "sizeText": "12.8 KB",
+    "detectedType": "png"
+  },
+  "ts": 1794506413884
+}
+```
+
+- **失败示例**：
+
+| 场景 | code | message |
+| --- | --- | --- |
+| 空文件 | 400 | 上传文件为空 |
+| 5MB 以上（≤6MB 进得来） | 400 | 图片大小不能超过 5.00 MB |
+| 超过 multipart 上限（>6MB） | 400 | 图片大小超过限制（单文件最大 5MB） |
+| 传 svg / 非白名单扩展名 | 400 | 不支持的图片格式 .svg，仅支持 jpg/jpeg/png/webp/gif（svg 已禁用） |
+| 内容与扩展名不符 | 400 | 扩展名 .png 与真实内容（jpeg）不一致，已拒绝保存 |
+| 内容不是图片 | 400 | 文件内容不是受支持的图片格式（魔数校验未通过） |
+| 未带 token | 401 | 未登录或登录已过期 |
+
+### 7.2 图片列表（管理端）
+
+- **GET** `/api/admin/upload/list`
+- **鉴权**：同上
+- **说明**：**直接扫描磁盘**，不查库，因此用户手工拷进 `uploads` 目录的文件也会被列出
+- **参数**：
+
+| 参数 | 必填 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `current` | 否 | 1 | 页码 |
+| `size` | 否 | 20 | 每页条数，上限 200 |
+| `dir` | 否 | 空（根目录） | 子目录，如 `2026/11` |
+| `recursive` | 否 | `true` | 是否递归子目录；只列某一层时传 `false` |
+| `keyword` | 否 | 空 | 文件名关键词，不区分大小写 |
+
 - **响应**：
 
 ```json
 {
   "code": 200,
   "message": "ok",
-  "data": { "url": "https://cdn.example.com/xxx.png", "size": 102400 }
+  "data": {
+    "records": [
+      {
+        "name": "b978732b85b44604b5c12a6f991411aa.png",
+        "path": "/uploads/2026/11/b978732b85b44604b5c12a6f991411aa.png",
+        "dir": "2026/11",
+        "size": 13057,
+        "sizeText": "12.8 KB",
+        "lastModified": "2026-11-13 02:00:14"
+      }
+    ],
+    "total": 2,
+    "size": 10,
+    "current": 1,
+    "pages": 1
+  },
+  "ts": 1794504827045
 }
 ```
+
+- 按 `lastModified` 倒序，刚手工拷入的文件直接出现在第一页；隐藏文件与非白名单扩展名不返回
+- `dir` 不存在返回 `404`：`目录不存在：2099/01`
+
+### 7.3 删除图片（管理端）
+
+- **DELETE** `/api/admin/upload/file?path={相对路径}`
+- **鉴权**：同上
+- **`path` 取值**：`/uploads/2026/11/x.png` 或 `2026/11/x.png` 均可（带不带 `/uploads/` 前缀都接受）
+- **引用检查**：删除前检查 `profile.avatar`、`project.cover`、`project.gallery`（JSON 数组）、`article.cover`，
+  命中任一即拒绝，需先在管理端解除引用
+- **响应**：
+
+```json
+{ "code": 200, "message": "已删除", "data": null, "ts": 1794506437395 }
+```
+
+- **失败示例**：
+
+| 场景 | code | message |
+| --- | --- | --- |
+| 仍被引用 | 409 | 该图片仍被引用，无法删除：项目封面/截图 project.cover 或 project.gallery；请先在管理端解除引用 |
+| 文件不存在 | 404 | 文件不存在：/uploads/2026/11/nope.png |
+| 含 `..` 片段 | 400 | 非法路径片段：/uploads/../../etc/passwd |
+| 传绝对路径 | 400 | 只接受相对路径，不接受绝对路径：D:/x.png |
+| 传完整 URL | 400 | 只接受相对路径，不接受完整 URL：http://evil.com/a.png |
+
+> 所有接收路径的接口（7.2 的 `dir`、7.3 的 `path`）都会把最终绝对路径 `normalize` 后校验是否仍在
+> `UPLOAD_DIR` 内，防止目录穿越；并且显式拒绝 `..` / `.` 片段、盘符与 scheme，不依赖 `startsWith` 兜底。
+
+### 7.4 图片访问（不分权限）
+
+- **GET** `/uploads/yyyy/MM/{uuid}.{ext}`
+- 生产：Nginx `location /uploads/` 静态直出，`alias /usr/share/nginx/uploads/`，
+  带 `Cache-Control: public, max-age=2592000` 与 `X-Content-Type-Options: nosniff`，`try_files $uri =404`
+- 本地 dev：`vite.config.ts` 把 `/uploads` 代理到 `http://127.0.0.1:8080`，由后端静态映射直出
+
+### 7.5 前端接入（管理页 · 2026-11-13）
+
+| 层 | 文件 | 职责 |
+| --- | --- | --- |
+| api 封装 | `frontend/src/api/upload.ts` | `uploadImage(file)` → 7.1；`fetchUploadFiles(query)` → 7.2；`deleteUploadFile(path)` → 7.3 |
+| 选图弹窗 | `frontend/src/components/admin/MediaLibraryDialog.vue` | 浏览 / 搜索 / 分页 / 多选 / 当场上传 / 删除；被引用时原样展示 409 中文原因；空状态提示可当场上传或把图片拷入 `uploads/` |
+| 单图字段 | `frontend/src/components/admin/ImageField.vue` | 预览 + 「从媒体库选择」+ 手填 URL（兼容外链）+ 清除 |
+| 多图字段 | `frontend/src/components/admin/GalleryField.vue` | 缩略图顺序展示、上移 / 下移 / 移除、手填 URL 追加、多选去重 |
+| 前台图片 | `frontend/src/components/common/AppImage.vue` | src 归一化 + 空值占位 + `@error` 兜底 + 「可在管理后台上传」提示 |
+
+| 入口 | 页面 | 写入字段 | 接口 |
+| --- | --- | --- | --- |
+| 个人资料头像 | `/admin/profile`（`AdminProfileView.vue`） | `profile.avatar` | `PUT /api/admin/profile/avatar`（§1.3） |
+| 项目封面 | `/admin/projects/new`、`/admin/projects/:id/edit` | `project.cover` | `POST/PUT /api/admin/projects`（§2.3 / §2.4） |
+| 项目 Gallery | 同上 | `project.gallery: string[]` | 同上（表单内 `gallery` 由字符串改为数组） |
+| 文章封面 | `/admin/articles/new`、`/admin/articles/:id/edit` | `article.cover` | `POST/PUT /api/admin/articles`（§3.3 / §3.4） |
+
+> 图片路径一律以 `/uploads/yyyy/MM/{uuid}.{ext}` 相对路径入库；手填 URL 输入框保留，外链图仅在 `http://` / `https://` 前缀下才归一化放行。
 
 ---
 
@@ -819,7 +977,9 @@ curl -N -X POST http://localhost:8080/api/ai/chat \
 | Auth | POST | /api/auth/login | 公开 | 登录 |
 | Auth | POST | /api/auth/logout | 管理端 | 退出 |
 | Auth | PUT | /api/admin/auth/password | 管理端 | 改密码 |
-| Upload | POST | /api/admin/upload/image | 管理端 | 上传图片（🚧 未实现，后台编辑器暂用 URL 文本代替） |
+| Upload | POST | /api/admin/upload/image | 管理端 | 上传单图（本地磁盘，返回 `/uploads/yyyy/MM/{uuid}.{ext}`） |
+| Upload | GET | /api/admin/upload/list | 管理端 | 图片列表（扫盘，含手工拷入文件，支持子目录与分页） |
+| Upload | DELETE | /api/admin/upload/file | 管理端 | 删除图片（被 avatar/cover/gallery 引用时 409 拒绝） |
 
 > 标注 🚧 的为**设计稿、尚未实现**的接口，调用会返回 404。
 >

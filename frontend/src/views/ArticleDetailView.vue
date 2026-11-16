@@ -14,6 +14,7 @@ import { fetchArticleDetail } from '@/api/article'
 import { applyDocumentTitle, cleanTextForMeta } from '@/utils/seo'
 import type { TocItem } from '@/components/business/MarkdownViewer.vue'
 import ArticleTOC from '@/components/business/ArticleTOC.vue'
+import AppImage from '@/components/common/AppImage.vue'
 import MessageBoard from '@/components/business/MessageBoard.vue'
 import type { ArticleDetail } from '@/types'
 
@@ -141,6 +142,20 @@ function onHeadingsUpdate(h: TocItem[]) {
             >
               {{ t }}
             </span>
+          </div>
+
+          <!-- 文章封面（本轮补充：此前 ArticleDetailVO.cover 有值但从未渲染）
+               无图或加载失败均显示占位并提示「可在管理后台上传」，不静默破图 -->
+          <div class="mt-10 overflow-hidden rounded-xl border border-slate-700/60">
+            <div class="aspect-[16/9] w-full sm:aspect-[21/9]">
+              <AppImage
+                :src="article.cover"
+                :alt="article.title"
+                placeholder="文章封面"
+                error-text="封面加载失败"
+                upload-hint
+              />
+            </div>
           </div>
         </div>
       </section>

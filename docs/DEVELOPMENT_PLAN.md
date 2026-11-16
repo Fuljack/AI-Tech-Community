@@ -2,12 +2,14 @@
 AIGC:
     Label: "1"
     ContentProducer: 001191440300708461136T1XGW3
-    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_39b88383d8ca11f19232525400248c00
-    ReservedCode1: j7yZ8kJ6sD6omVZvtYB/kxJWutPQ2T3A+5JWHe3MRtjIAUZdb2hWst7whqmjT7Kk08W3/g3j+ssSZOcDL7SJziPReAOqaH25y7Luq2ejnt8nMqQaMpZrWSVE0yJE9GPwfr2p9QkJ6JW9tfU0O+mTpyVxqtV+LuvYdi1+H35/YwMXBqJ2S1evxMjt2gU=
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_2d812ad3df8611f189bc525400248c00
+    ReservedCode1: unw9mAuibm+07qYp0nvL8jfai0mDbpU0SZ0+g3PnJtYfFqjpWsBJyVl6xMMDoOwZ0B4QML2Pl+5M944pEP0AN3SOX4KjsBKXmi+sAf8aefaIaOx7Hw8wkDxXWDXO33ac6GNSur4yc1qgWqoiEVzK4sA0rY/IoO8/bMwTAKDHhx/cgXwU3WtDW4afc0s=
     ContentPropagator: 001191440300708461136T1XGW3
-    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_39b88383d8ca11f19232525400248c00
-    ReservedCode2: j7yZ8kJ6sD6omVZvtYB/kxJWutPQ2T3A+5JWHe3MRtjIAUZdb2hWst7whqmjT7Kk08W3/g3j+ssSZOcDL7SJziPReAOqaH25y7Luq2ejnt8nMqQaMpZrWSVE0yJE9GPwfr2p9QkJ6JW9tfU0O+mTpyVxqtV+LuvYdi1+H35/YwMXBqJ2S1evxMjt2gU=
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_2d812ad3df8611f189bc525400248c00
+    ReservedCode2: unw9mAuibm+07qYp0nvL8jfai0mDbpU0SZ0+g3PnJtYfFqjpWsBJyVl6xMMDoOwZ0B4QML2Pl+5M944pEP0AN3SOX4KjsBKXmi+sAf8aefaIaOx7Hw8wkDxXWDXO33ac6GNSur4yc1qgWqoiEVzK4sA0rY/IoO8/bMwTAKDHhx/cgXwU3WtDW4afc0s=
 ---
+
+
 
 # 开发计划（AI 增强型个人开发者主页）
 
@@ -49,7 +51,8 @@ AIGC:
 
 - [x] `Projects.vue`：项目卡片网格（按 category 筛选）
 - [x] `ProjectCard.vue`：项目封面 + 标题 + 技术栈标签
-- [x] `ProjectDetail.vue`：完整介绍（description Markdown 渲染）+ 技术栈 + Gallery + 链接
+- [x] `ProjectDetailView.vue`：完整介绍（description Markdown 渲染）+ 技术栈 + Gallery + 链接
+  - 勘误（2026-11-13）：此前详情页封面位渲染的是深色纯色块而非真实封面图，本轮已改为 `AppImage` 渲染 `project.cover`，并补加载失败兜底
 - [x] 调用 `GET /api/projects` 和 `GET /api/projects/{id}`
 
 **产出**：项目可浏览、可点开详情
@@ -59,7 +62,8 @@ AIGC:
 **目标**：博客列表 + 博客详情 + Markdown 体验
 
 - [x] `ArticlesView.vue`：文章列表（分类筛选 + 标签筛选 + 关键字搜索 + 分页器）
-- [x] `ArticleCard.vue`：封面 + 标题 + 摘要 + 标签
+- [x] `ArticleCard.vue`：标题 + 摘要 + 标签
+  - 勘误（2026-11-13）：原标注为「封面 + 标题 + 摘要 + 标签」与事实不符——`ArticleCard.vue` 当时**并未渲染 `article.cover`**，本轮已补上 16:9 封面区（`AppImage`），`ArticleDetailView.vue` 同步补齐封面位与加载失败兜底
 - [x] `ArticleDetailView.vue`：
   - `MarkdownViewer.vue` 组件：markdown-it + GFM + front-matter + 标题锚点
   - `ArticleTOC.vue` 自动生成目录（H2/H3）+ 滚动联动 + 点击跳转
@@ -164,6 +168,27 @@ AIGC:
 - [x] 联调与验收（Task-D017-4）：42903 两类额度 / 停 Redis 降级 / 无 token 全链路 / XSS 与渲染安全留证 + 性能优化（`AIChatView` 路由级懒加载、`MarkdownViewer` 与 `html2pdf` code-splitting，路由静态链路体积最多 -281 KB）
 
 **P2 完结标准（已达成）**：**未登录**状态打开 `/ai`，能问出「他做过哪些 AI 项目？」并流式得到答案，引用卡片可点进项目详情；触发限流有友好提示；LLM 挂掉不白屏。
+
+---
+
+### Day 15：图片本地存储 + 管理页媒体库 · ✅ 已完成（2026-11-13）
+
+**目标**：不租云 OSS，图片落在服务器本地磁盘，头像与各类封面全部由管理页控制
+
+- [x] 后端图片存储：`POST /api/admin/upload/image`、`GET /api/admin/upload/list`、`DELETE /api/admin/upload/file`
+  - 落盘路径 `/uploads/yyyy/MM/{uuid}.{ext}`；扩展名白名单 jpg/jpeg/png/webp/gif + 文件魔数校验，禁收 svg，单文件 ≤5MB
+  - 路径参数一律校验落在 `UPLOAD_DIR` 内，防目录穿越；被 profile.avatar / project.cover / project.gallery / article.cover 引用时拒绝删除（409）
+- [x] 头像保存接口 `PUT /api/admin/profile/avatar`（`/uploads/...` 相对路径、http(s) 外链、空串清空三种入参）
+- [x] Nginx `/uploads/` 静态直出（HTTP + HTTPS 双实例），后端 `UploadStaticConfig` 覆盖本地 dev 场景
+- [x] 前端 `api/upload.ts` 封装三个上传接口
+- [x] 前端统一媒体库选图组件：`MediaLibraryDialog.vue`（浏览 `/uploads` 已有文件、当场上传、搜索分页、删除）
+  - 包装组件 `ImageField.vue`（单图：媒体库 + 手填 URL 兼容外链）、`GalleryField.vue`（多图：增删 + 顺序调整 + 去重）
+  - 空状态给出明确指引（说明可当场上传或由运维拷入 `uploads/` 目录）
+- [x] 四个入口全部接入：管理端个人资料头像（新增 `/admin/profile` 页面 + 侧栏入口）、项目封面、项目 Gallery、文章封面；手填 URL 输入框保留
+- [x] 前台渲染修复：`AppImage.vue` 统一图片组件（空值占位 + 加载失败兜底 +「可在管理后台上传」提示），`ArticleCard.vue` / `ArticleDetailView.vue` 补文章封面，`ProjectDetailView.vue` 深色纯色块改真实封面，`MarkdownViewer.vue` 正文图兜底
+- [x] 清理种子数据：`init.sql` 与运行库中 10 个指向不存在 `/assets/*.png` 的字段（1 头像 / 3 项目封面 / 3 项目 Gallery / 3 文章封面）统一置空为 `''`、Gallery 置 `[]`，前台改为统一占位样式
+
+**产出**：管理页可上传并选中图片、封面与头像即时生效；前台无图不再静默破图
 
 ---
 
@@ -322,4 +347,5 @@ content/
 
 > 这些内容既可作为初始数据库 seed 数据，也是 AI 助手的 RAG 知识源。
 > **内容准备好了，项目就完成一半了。**
+*（内容由AI生成，仅供参考）*
 *（内容由AI生成，仅供参考）*

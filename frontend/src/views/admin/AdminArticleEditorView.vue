@@ -12,6 +12,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import MarkdownViewer from '@/components/business/MarkdownViewer.vue'
+import ImageField from '@/components/admin/ImageField.vue'
 import {
   createAdminArticle,
   deleteAdminArticle,
@@ -323,15 +324,13 @@ onMounted(loadForEdit)
             </p>
           </label>
 
-          <label class="block">
-            <span class="text-xs text-slate-500 dark:text-slate-400">封面 URL</span>
-            <input
+          <div class="block">
+            <ImageField
               v-model="form.cover"
-              type="text"
-              class="mt-1 w-full rounded-md border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
-              placeholder="https://..."
+              label="封面图"
+              hint="从媒体库选择上传/已存在的图片，或直接手填外链 URL；留空则前台展示统一占位。"
             />
-          </label>
+          </div>
 
           <div class="grid grid-cols-3 gap-3">
             <label class="block">

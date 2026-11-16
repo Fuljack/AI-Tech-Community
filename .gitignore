@@ -57,3 +57,8 @@ dist/
 # TLS 证书目录（Task-E019）：私钥严禁入库
 certs/
 *.pem
+
+# 图片本地存储：只保留目录占位，用户上传的图片不进入仓库
+uploads/*
+!uploads/.gitkeep
+

@@ -4,10 +4,10 @@ import { computed, ref } from 'vue'
 export type ThemeMode = 'light' | 'dark'
 export type ThemePreference = ThemeMode | 'system'
 
-export const THEME_STORAGE_KEY = 'theme_preference'
+const THEME_STORAGE_KEY = 'theme_preference'
 
 /** 读取用户偏好（'light' | 'dark' | 'system'） */
-export function readPreference(): ThemePreference {
+function readPreference(): ThemePreference {
   try {
     const raw = localStorage.getItem(THEME_STORAGE_KEY)
     return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : 'system'
@@ -17,7 +17,7 @@ export function readPreference(): ThemePreference {
 }
 
 /** 操作系统是否偏好暗色 */
-export function systemPrefersDark(): boolean {
+function systemPrefersDark(): boolean {
   return (
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
@@ -26,7 +26,7 @@ export function systemPrefersDark(): boolean {
 }
 
 /** 由偏好 + 系统偏好解析出实际生效的主题 */
-export function resolveTheme(preference: ThemePreference): ThemeMode {
+function resolveTheme(preference: ThemePreference): ThemeMode {
   if (preference === 'system') return systemPrefersDark() ? 'dark' : 'light'
   return preference
 }
@@ -36,7 +36,7 @@ export function resolveTheme(preference: ThemePreference): ThemeMode {
  * Tailwind 配置为 darkMode: 'class'，所以只需要切 .dark 类名。
  * 同步 color-scheme，让浏览器原生控件（滚动条 / 表单）跟着变。
  */
-export function applyThemeClass(theme: ThemeMode) {
+function applyThemeClass(theme: ThemeMode) {
   if (typeof document === 'undefined') return
   const root = document.documentElement
   root.classList.toggle('dark', theme === 'dark')

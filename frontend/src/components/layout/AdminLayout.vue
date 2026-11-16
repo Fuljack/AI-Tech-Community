@@ -23,6 +23,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: '文章管理', to: '/admin/articles', icon: '✎', matchPrefix: '/admin/articles' },
   { label: '项目管理', to: '/admin/projects', icon: '◫', matchPrefix: '/admin/projects' },
   { label: '留言管理', to: '/admin/messages', icon: '✉', matchPrefix: '/admin/messages' },
+  { label: '个人资料', to: '/admin/profile', icon: '☺', matchPrefix: '/admin/profile' },
   { label: '系统设置', to: '/admin/settings', icon: '⚙', matchPrefix: '/admin/settings' },
 ]
 

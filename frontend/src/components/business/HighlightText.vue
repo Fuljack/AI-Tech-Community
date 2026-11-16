@@ -40,6 +40,5 @@ const highlighted = computed(() => {
 </script>
 
 <template>
-  <!-- eslint-disable-next-line vue/no-v-html -->
   <span v-if="highlighted" v-html="highlighted" />
 </template>

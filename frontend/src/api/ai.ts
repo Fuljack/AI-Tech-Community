@@ -36,7 +36,7 @@ export interface AiReference {
 }
 
 /** SSE 结束标记（字面量，不是 JSON） */
-export const DONE_MARKER = '[DONE]'
+const DONE_MARKER = '[DONE]'
 
 const RAW_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
 

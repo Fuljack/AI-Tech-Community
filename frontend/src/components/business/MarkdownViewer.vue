@@ -167,11 +167,29 @@ watch(
   },
   { immediate: true },
 )
+
+/**
+ * 正文图片加载失败兜底（统一占位，不留破图）。
+ * 正文由 v-html 注入，无法套 AppImage，这里在容器上以捕获阶段监听 error，
+ * 命中 HTMLImageElement 后原地替换成占位块；已处理过的打标记避免重复替换。
+ */
+function onImgError(evt: Event) {
+  const el = evt.target
+  if (!(el instanceof HTMLImageElement)) return
+  if (el.dataset.fallbackApplied === '1') return
+  el.dataset.fallbackApplied = '1'
+  const ph = document.createElement('div')
+  ph.className = 'md-img-placeholder'
+  ph.textContent = '图片加载失败（可在管理后台上传后重新插入）'
+  el.replaceWith(ph)
+}
 </script>
 
 <template>
   <!-- 文章正文样式 -->
-  <div class="markdown-body" v-html="content" />
+  <!-- 图片加载失败兜底：v-html 内的 img 无法用组件包裹，改用捕获阶段委托，
+       error 事件不冒泡但会在捕获阶段经过容器，据此把破图替换为统一占位块 -->
+  <div class="markdown-body" v-html="content" @error.capture="onImgError" />
 </template>
 
 <style scoped>
@@ -304,6 +322,20 @@ watch(
   height: auto;
   border-radius: 6px;
   margin: 1em 0;
+}
+
+/* 正文图片加载失败后的统一占位（由 onImgError 生成，非 scoped 元素需 :deep） */
+.markdown-body :deep(.md-img-placeholder) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 96px;
+  margin: 1em 0;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #94a3b8;
+  font-size: 13px;
 }
 
 .markdown-body :deep(strong) {

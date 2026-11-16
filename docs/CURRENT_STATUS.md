@@ -2,12 +2,14 @@
 AIGC:
     Label: "1"
     ContentProducer: 001191440300708461136T1XGW3
-    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_386a7c6ad8ca11f19280525400393706
-    ReservedCode1: qlPrR3YT0dBlH0wQ+HjYDS4aSTrh46+4nR4xyTq243WNLVJeq+rp1FnsFH2fFK/5iczehb+DuwWrDIBwqkXGWGPHE4m2f72U9JLzW/Mp5SAyj1TBf9gUvD17JQeMEh+lV2lhNsnnumy8qBEIb2eH7XJGC9pKuzmsck4FeiC5+p5AC/iV34a5j27jB3c=
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_2cd5a586df8611f189bc525400248c00
+    ReservedCode1: hOhkcs7jwR34WYbTP0fYM4YAFiFjNNlT2uHoe7AeOQp/+kAIM6EjgxjIJmwclwFovMRARIakzwuzCBfHfmW/M10hq+vXF41p2P8khDDRAAqK7WCFtaLOgjFRM4qkoGdevYs83oTj9W5AWHFc906BnGetOo5Nhm1CpqQrjKHlJl/B+88AfNTtUeaBF6k=
     ContentPropagator: 001191440300708461136T1XGW3
-    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_386a7c6ad8ca11f19280525400393706
-    ReservedCode2: qlPrR3YT0dBlH0wQ+HjYDS4aSTrh46+4nR4xyTq243WNLVJeq+rp1FnsFH2fFK/5iczehb+DuwWrDIBwqkXGWGPHE4m2f72U9JLzW/Mp5SAyj1TBf9gUvD17JQeMEh+lV2lhNsnnumy8qBEIb2eH7XJGC9pKuzmsck4FeiC5+p5AC/iV34a5j27jB3c=
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_2cd5a586df8611f189bc525400248c00
+    ReservedCode2: hOhkcs7jwR34WYbTP0fYM4YAFiFjNNlT2uHoe7AeOQp/+kAIM6EjgxjIJmwclwFovMRARIakzwuzCBfHfmW/M10hq+vXF41p2P8khDDRAAqK7WCFtaLOgjFRM4qkoGdevYs83oTj9W5AWHFc906BnGetOo5Nhm1CpqQrjKHlJl/B+88AfNTtUeaBF6k=
 ---
+
+
 
 # Current Status
 
@@ -149,11 +151,33 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 | --- | --- | --- | --- |
 | R1 | **管理端无法编辑个人信息** —— `PUT /api/admin/profile` 只有设计稿，后端未实现、前端无编辑页 | 简历里的教育背景 / 工作经历只能直接改数据库 | FUNCTION_REQUIREMENTS.md（Task-C009 遗留表）/ API_DOCUMENT.md § 1.2 / `ProfileService.java` TODO |
 | R2 | **简历只展示「首页推荐」项目** —— `fetchProjects({ highlight: 1 })` | 某项目取消推荐后会从简历中消失 | FUNCTION_REQUIREMENTS.md（Task-C009 遗留表）/ `ResumeView.vue` TODO |
-| R3 | **后台上传图片接口未实现** —— `POST /api/admin/upload/image` | 后台编辑器的 Gallery / 封面目前靠手填 URL | FUNCTION_REQUIREMENTS.md（Task-C012）/ API_DOCUMENT.md § 9 |
+| R3 | ~~**后台上传图片接口未实现**~~ —— **已完整闭环（2026-11-13）**：后端 `POST /api/admin/upload/image`、`GET /api/admin/upload/list`、`DELETE /api/admin/upload/file` + 头像保存 `PUT /api/admin/profile/avatar`；前端媒体库选图组件 `MediaLibraryDialog.vue` / `ImageField.vue` / `GalleryField.vue` 已接入个人资料头像、项目封面、项目 Gallery、文章封面四个入口 | 无遗留 | API_DOCUMENT.md § 7 / DEPLOYMENT.md § 4.3 / `AdminUploadController.java` |
 | R4 | **git 仓库已建，但需养成及时提交的习惯** —— 仓库已存在（`origin` = GitHub `Fuljack/AI-Tech-Community`，分支 `main`），2026-10-30 复查确认此前「无 git 仓库」的记录有误 | 无阻塞影响；仅提醒每次功能完成后立即 commit，避免只靠文档人工追踪 | DEVELOPMENT_PLAN.md（Day 7 产出）/ `docs/` 历史记录 |
 | R5 | **管理端无法删除留言** —— `DELETE /api/admin/messages/{id}` 未实现 | 垃圾留言只能「隐藏」不能物理删除 | FUNCTION_REQUIREMENTS.md（Task-C010 遗留表）/ API_DOCUMENT.md § 5.3 |
 
 ## 最近更新
+
+- ✅ **管理页「控制全部图片」前端链路打通 + 原有破图修复（2026-11-13）**：在已跑通的本地磁盘存储之上补齐前端，并把历史破图问题一并清掉。
+  - **前端 api 层**：新增 `frontend/src/api/upload.ts`，封装 `uploadImage` / `fetchUploadFiles` / `deleteUploadFile`（含 `UploadFileItem` / `UploadListQuery` 类型与 `ensureOk` 统一错误处理）；`api/profile.ts` 新增 `updateProfileAvatar`。
+  - **媒体库选图组件**：`components/admin/MediaLibraryDialog.vue`（Teleport 弹窗，浏览 `/uploads` 已有文件含运维手工拷入、关键词搜索、分页 24/页、多选、当场上传、删除——被引用时原样展示 409 中文原因、空状态给出「可当场上传 / 或把图片拷进 uploads 目录」的明确指引）；包装出 `ImageField.vue`（单图）与 `GalleryField.vue`（多图：增删、上移/下移调序、自动去重、手填 URL 追加）。
+  - **四个入口接入**：新增管理端 `/admin/profile` 页面（`AdminProfileView.vue`，圆形头像预览 + 选图 + 保存，侧栏「个人资料」入口）+ 后端 `PUT /api/admin/profile/avatar`（`AdminProfileController` / `ProfileAvatarDTO` / `ProfileService.updateAvatar`，入参支持 `/uploads/...`、http(s) 外链、空串清空）；`AdminProjectEditorView.vue` 封面 → `ImageField`、Gallery → `GalleryField`（`FormState.gallery` 由字符串改为 `string[]`）；`AdminArticleEditorView.vue` 封面 → `ImageField`。手填 URL 输入框全部保留，兼容外链图。
+  - **前台渲染修复**：新增 `components/common/AppImage.vue` 统一图片组件（src 归一化 + 空值占位 + `@error` 兜底 + 「可在管理后台上传」提示）；`ArticleCard.vue` 补 16:9 封面区、`ArticleDetailView.vue` 补封面位、`ProjectDetailView.vue` 深色纯色块改真实 `project.cover` 与 Gallery 兜底、`Hero.vue` / `ProjectCard.vue` 统一走 `AppImage`、`MarkdownViewer.vue` 用捕获阶段 `@error.capture` 给正文图替换为占位块（v-html 无法套组件）。前台不再出现静默破图。
+  - **10 条坏种子数据清理**：`init.sql` 与运行库（named volume `ai-tech-community_tc-sqlite`）中 `profile.avatar` 1 条、`project.cover` 3 条、`project.gallery` 3 条、`article.cover` 3 条，全部置为 `''` / `[]`，不再引用不存在的 `/assets/*.png`；接口回归 `GET /api/profile` → `"avatar":""`、`GET /api/projects` 三个 cover 全空、`GET /api/articles` 三个 cover 全空、`GET /api/projects/1` → `"gallery":[]`。
+  - **构建与部署验证**：`npx vue-tsc --noEmit` 无报错、`npm run build` 成功；`docker compose build backend` + `build frontend` 重建镜像后 `docker compose up -d` 三容器 healthy；`http://127.0.0.1:8082/` 首页 200、`/uploads/2024/06/hero-manual.png` 直出 200。
+  - **文档勘误**：`DEVELOPMENT_PLAN.md` 中 `ArticleCard.vue` 原标注「封面 + 标题 + 摘要 + 标签」与事实不符（当时并未渲染封面），已按实际改正；`ProjectDetail.vue` 文件名勘误为 `ProjectDetailView.vue`；新增「Day 15：图片本地存储 + 管理页媒体库」小节。
+  - **真实浏览器验证（2026-11-13，Chromium + 管理端 admin）**：`/admin/profile` 经媒体库弹窗选中 `hero-manual.png` 保存后落库 `/uploads/2024/06/hero-manual.png`；`/admin/projects/2/edit` 封面 + Gallery 两张（上移/下移/移除均生效）保存成功；`/admin/articles/1`、`/admin/articles/2` 封面分别落库为 `/uploads/2026/11/9cefe48b….png`、`/uploads/2026/11/3a7a3522….png`。三个弹窗均确认「空状态引导文案」与「手填 URL 输入框」存在。前台首页（头像 + 3 项目卡片 + 3 文章卡片共 7 张）、`/blog`、3 个文章详情、`/projects`、3 个项目详情全部 `img.complete=true`、`naturalWidth=343`，无破图；注入 `console.error` / `window.onerror` / `unhandledrejection` 采集钩子后 SPA 连续跳转，零报错零警告。
+  - **HTTP 证据**：上述 7 个 `/uploads/...` 路径经 `http://127.0.0.1:8082` 直出全部 `HTTP 200 image/png 13057 bytes`；`GET /api/admin/upload/list?recursive=true` 返回 `total=19`（含运维手工拷入文件）；`DELETE /api/admin/upload/file?path=/uploads/2024/06/hero-manual.png` 被引用时返回 `code=409`「该图片仍被引用，无法删除…」。
+  - **运维注意**：直接替换 SQLite 主库文件时必须一并删除 `-wal` / `-shm` 并把属主改回容器内 `appuser`（uid `10001`），否则后端报 `SQLITE_CANTOPEN` 起不来（本次已踩到并修正）。
+
+- ✅ **图片本地磁盘存储基础设施与后端接口上线（2026-11-13）**：不引入任何云 OSS，图片落在服务器本地项目根 `./uploads`。
+  - **存储与挂载**：`docker-compose.yml` 给 `tc-backend` 加 `./uploads:/app/uploads`（读写）、`tc-frontend` / `tc-frontend-https` 加 `./uploads:/usr/share/nginx/uploads:ro`（只读）；后端配置 `app.upload.dir = ${UPLOAD_DIR:/app/uploads}`，容器内 `UPLOAD_DIR=/app/uploads`。容器重建图片不丢。
+  - **URL 形态**：统一 `/uploads/yyyy/MM/{uuid32}.{ext}`，数据库只存该相对路径（不存绝对路径、不存带域名 URL）。
+  - **接口**：`POST /api/admin/upload/image`（单图，白名单 jpg/jpeg/png/webp/gif + 魔数校验，禁 svg，≤5MB）、`GET /api/admin/upload/list`（扫盘取列表，含手工拷入文件，支持 `dir` / `recursive` / `keyword` / 分页）、`DELETE /api/admin/upload/file`（删除前检查 avatar / cover / gallery 引用，命中即 409）。
+  - **安全**：所有接收路径的入口把最终绝对路径 `normalize` 后校验仍在 `UPLOAD_DIR` 内，并显式拒绝 `..` / `.` 片段、盘符与 scheme（防目录穿越）。
+  - **Nginx**：`nginx.conf` 与 `nginx-https.conf` 均新增 `location /uploads/`（`alias` + 30 天缓存 + `nosniff` + `try_files $uri =404`），按本项目已知坑重复声明了 server 级安全头（`X-Frame-Options` / `Referrer-Policy` / `Permissions-Policy`，HTTPS 侧另含 HSTS）。
+  - **本地 dev**：`vite.config.ts` 新增 `/uploads` 代理到 `127.0.0.1:8080`（后端另有静态映射兜底），`npm run dev` 下图片可正常加载。
+  - **链路验证**：真实图片 `hero.png`（13057 B）上传 → 返回 `/uploads/2026/11/b978732b85b44604b5c12a6f991411aa.png` → 宿主机 `D:\项目\AI-Tech-Community\uploads\2026\11\...png` 落盘、MD5 与源文件一致 → `http://localhost:8082` 直出 `HTTP 200 / image/png / 13057 B`、下载字节 MD5 与源文件一致、响应头缓存与安全头齐全 → 局域网 IP 访问同样 200。`tc-backend` / `tc-frontend` 均 healthy。
+  - **未做（保持单一职责）**：现有 10 条坏种子数据（`/assets/hero.png` 等）本轮不动；管理端页面上的上传/选图 UI 属独立前端任务。
 
 - ✅ **容器验收补跑 + 两处运维缺陷修复（2026-11-12）**：
   - **HTTPS 链路回归完成**：`tc-frontend-https` healthy；8083 `/` → `301 → https://127.0.0.1/`、`/healthz` 直出 200；443 首页 200 且 HSTS + `nosniff` / `SAMEORIGIN` / `strict-origin-when-cross-origin` / `Permissions-Policy` 齐全；`/api/profile` 反代 200；TLSv1.2 与 TLSv1.3 握手均成功；`/api/ai/chat` 在 443 下仍 `chunked` + `X-Accel-Buffering: no` + 5 帧分片 + `[DONE]`。
@@ -351,4 +375,5 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 - ✅ Task-A003 数据库初始化：`backend/src/main/resources/db/init.sql`，SQLite 方言 6 张表（profile / project / article / message / admin / ai_chat_log），含 admin（admin123 BCrypt 已校验）、profile 1 行、project 3 行（AI/MiniProgram/AI）、article 3 行（已发布）。SQLite 文件库 `.data/sqlite/tech_community.db` 随后端首次启动自动创建并执行 init.sql。
   - ⚠️ Task-C009 已把 init.sql 从「DROP + CREATE」改为全幂等写法（`CREATE TABLE IF NOT EXISTS` + `INSERT OR IGNORE`），原因见下方「修复【严重 · 数据丢失】」。
 - ✅ 切换 MySQL → SQLite：pom.xml 替换 `mysql-connector-j` → `sqlite-jdbc` + `mybatis-plus-jsqlparser`；application.yml 数据源改为 `jdbc:sqlite:${user.dir}/../.data/sqlite/tech_community.db?foreign_keys=on&journal_mode=WAL`；MybatisPlusConfig 分页方言改为 `DbType.SQLITE`；docker-compose.yml 移除 mysql 服务，仅保留 redis。
+*（内容由AI生成，仅供参考）*
 *（内容由AI生成，仅供参考）*

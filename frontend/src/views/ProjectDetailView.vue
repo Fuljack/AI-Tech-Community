@@ -11,6 +11,7 @@ import { defineAsyncComponent, onMounted, ref } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { fetchProjectDetail } from '@/api/project'
 import { applyDocumentTitle, cleanTextForMeta } from '@/utils/seo'
+import AppImage from '@/components/common/AppImage.vue'
 import type { ProjectDetail } from '@/types'
 
 /**
@@ -99,6 +100,20 @@ onMounted(async () => {
           <p v-if="project.subtitle" class="mt-3 max-w-2xl text-base text-slate-400 dark:text-slate-400 sm:text-lg">
             {{ project.subtitle }}
           </p>
+
+          <!-- 项目封面（本轮修复：原来这里是纯深色块，project.cover 有值也不显示）
+               无图或加载失败均显示占位并提示「可在管理后台上传」，不静默破图 -->
+          <div class="mt-10 overflow-hidden rounded-xl border border-slate-700/60">
+            <div class="aspect-[16/9] w-full sm:aspect-[21/9]">
+              <AppImage
+                :src="project.cover"
+                :alt="project.title"
+                placeholder="项目封面"
+                error-text="封面加载失败"
+                upload-hint
+              />
+            </div>
+          </div>
         </div>
       </section>
 
@@ -211,12 +226,15 @@ onMounted(async () => {
               rel="noreferrer"
               class="block overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-800"
             >
-              <img
-                :src="src"
-                :alt="`${project.title} 截图 ${idx + 1}`"
-                class="h-full w-full object-cover transition hover:scale-[1.02]"
-                loading="lazy"
-              />
+              <div class="aspect-[16/10] w-full">
+                <AppImage
+                  :src="src"
+                  :alt="`${project.title} 截图 ${idx + 1}`"
+                  placeholder="项目截图"
+                  error-text="截图加载失败"
+                  upload-hint
+                />
+              </div>
             </a>
           </div>
         </div>

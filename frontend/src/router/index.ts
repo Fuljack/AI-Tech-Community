@@ -12,8 +12,6 @@ declare module 'vue-router' {
     description?: string
     /** 管理端标记 */
     admin?: boolean
-    /** 免登录访问 */
-    public?: boolean
     /** 需要登录 */
     requiresAuth?: boolean
   }
@@ -115,7 +113,6 @@ const routes: RouteRecordRaw[] = [
     name: 'admin-login',
     meta: {
       admin: true,
-      public: true,
       title: '管理后台登录',
       description: 'AI-Tech-Community 管理后台登录。',
     },
@@ -188,6 +185,12 @@ const routes: RouteRecordRaw[] = [
         name: 'admin-settings',
         meta: { title: '系统设置', description: '配置 AI 助手使用的 LLM 接入参数与 API Key。' },
         component: () => import('@/views/admin/AdminSettingsView.vue'),
+      },
+      {
+        path: 'profile',
+        name: 'admin-profile',
+        meta: { title: '个人资料', description: '管理个人头像，支持媒体库选图与当场上传。' },
+        component: () => import('@/views/admin/AdminProfileView.vue'),
       },
     ],
   },

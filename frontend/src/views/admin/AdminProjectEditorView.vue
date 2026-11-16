@@ -7,13 +7,17 @@
  *  - 基础信息（标题 / 副标题 / 分类 / 排序 / 状态 / 是否首页推荐）
  *  - 三段式技术栈（frontend / backend / ai）：逗号分隔输入
  *  - 链接（github / demo / blog）
- *  - 截图 Gallery：每行一个 URL，支持增删
+ *  - 封面：媒体库选图（ImageField）+ 手填 URL 兼容外链
+ *  - 截图 Gallery：媒体库多选（GalleryField），支持增删与顺序调整
  *  - 描述 Markdown 编辑
  *  - 保存 / 删除
  */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import MarkdownViewer from '@/components/business/MarkdownViewer.vue'
+import AppImage from '@/components/common/AppImage.vue'
+import ImageField from '@/components/admin/ImageField.vue'
+import GalleryField from '@/components/admin/GalleryField.vue'
 import {
   createAdminProject,
   deleteAdminProject,
@@ -52,7 +56,7 @@ interface FormState {
   cover: string
   category: string
   skills: SkillForm
-  galleryText: string
+  gallery: string[]
   links: LinkForm
   highlight: number
   sort: number
@@ -67,7 +71,7 @@ function emptyForm(): FormState {
     cover: '',
     category: 'Web',
     skills: { frontend: '', backend: '', ai: '' },
-    galleryText: '',
+    gallery: [],
     links: { github: '', demo: '', blog: '' },
     highlight: 0,
     sort: 0,
@@ -100,7 +104,7 @@ function joinList(list: string[] | undefined): string {
   return list ? list.join('\n') : ''
 }
 
-const galleryList = computed(() => splitCsv(form.galleryText))
+const galleryList = computed(() => form.gallery)
 const previewSkills = computed(() => ({
   frontend: splitCsv(form.skills.frontend),
   backend: splitCsv(form.skills.backend),
@@ -123,7 +127,7 @@ async function loadForEdit() {
       form.skills.backend = joinList(p.techStack.backend)
       form.skills.ai = joinList(p.techStack.ai)
     }
-    form.galleryText = joinList(p.gallery)
+    form.gallery = Array.isArray(p.gallery) ? [...p.gallery] : []
     if (p.links) {
       form.links.github = p.links.github ?? ''
       form.links.demo = p.links.demo ?? ''
@@ -155,7 +159,7 @@ function buildPayload(): ProjectSavePayload {
       backend: splitCsv(form.skills.backend),
       ai: splitCsv(form.skills.ai),
     },
-    gallery: galleryList.value,
+    gallery: form.gallery.map((s) => s.trim()).filter(Boolean),
     links: Object.keys(links).length ? links : undefined,
     highlight: form.highlight,
     sort: form.sort,
@@ -309,15 +313,13 @@ onMounted(loadForEdit)
             </label>
           </div>
 
-          <label class="block">
-            <span class="text-xs text-slate-500 dark:text-slate-400">封面 URL</span>
-            <input
+          <div class="block">
+            <ImageField
               v-model="form.cover"
-              type="text"
-              class="mt-1 w-full rounded-md border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
-              placeholder="https://..."
+              label="封面图"
+              hint="从媒体库选择上传/已存在的图片，或直接手填外链 URL；留空则前台展示统一占位。"
             />
-          </label>
+          </div>
 
           <label class="flex items-center gap-2 text-sm">
             <input v-model="form.highlight" type="checkbox" :true-value="1" :false-value="0" />
@@ -375,18 +377,11 @@ onMounted(loadForEdit)
         </div>
 
         <!-- 截图 -->
-        <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-5">
-          <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">截图 URL（每行一个）</h3>
-          <textarea
-            v-model="form.galleryText"
-            rows="4"
-            class="w-full rounded-md border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800 px-3 py-2 font-mono text-xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
-            placeholder="https://.../1.png&#10;https://.../2.png"
-          />
-          <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            共 {{ galleryList.length }} 张
-          </p>
-        </div>
+        <GalleryField
+          v-model="form.gallery"
+          label="项目截图（Gallery）"
+          hint="顺序即前台展示顺序；单张也可删除。"
+        />
 
         <!-- 描述 Markdown -->
         <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-5">
@@ -402,6 +397,10 @@ onMounted(loadForEdit)
       <!-- 预览 -->
       <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-5 sticky top-4 self-start max-h-[calc(100vh-2rem)] overflow-auto">
         <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">预览</h3>
+        <div class="mb-3 aspect-[16/9] w-full overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700">
+          <AppImage :src="form.cover" alt="封面预览" placeholder="未设置封面" error-text="封面加载失败" />
+        </div>
+        <p class="mb-3 text-xs text-slate-500 dark:text-slate-400">截图 {{ galleryList.length }} 张</p>
         <div v-if="form.title" class="mb-3">
           <h2 class="text-2xl font-bold">{{ form.title }}</h2>
           <p v-if="form.subtitle" class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ form.subtitle }}</p>

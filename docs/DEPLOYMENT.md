@@ -103,6 +103,45 @@ docker compose logs -f backend
 
 - **SQLite**：named volume `ai-tech-community_tc-sqlite` 挂在 `/app/data`。容器删除重建不丢数据。
 - **Redis**：bind mount `./.data/redis`，`appendonly yes`。
+- **图片（uploads）**：**不用云 OSS**，直接放服务器本地磁盘的项目根 `./uploads`，bind mount 进容器：
+  - `tc-backend`：`./uploads:/app/uploads`（读写，配置项 `UPLOAD_DIR=/app/uploads`）
+  - `tc-frontend` / `tc-frontend-https`：`./uploads:/usr/share/nginx/uploads:ro`（只读，Nginx `location /uploads/` 直出）
+
+  | 项目 | 说明 |
+  | --- | --- |
+  | 落盘规则 | `./uploads/yyyy/MM/{uuid32}.{ext}`，扩展名仅 `jpg/jpeg/png/webp/gif` |
+  | URL 形态 | `/uploads/yyyy/MM/{uuid32}.{ext}`，数据库只存这个相对路径 |
+  | 单文件上限 | 5MB（后端 `app.upload.max-size`，Nginx `client_max_body_size 20m` 留余量） |
+  | 备份 / 迁移 | 直接拷 `./uploads` 目录即可；`docker compose down -v` **不会**删它（不在卷里） |
+  | 手工加图 | 直接把文件拷进 `./uploads/yyyy/MM/`，再在管理端用 `GET /api/admin/upload/list` 就能看到并选用 |
+
+  > 目录权限：容器内后端以非 root 用户运行（`uid=10001(appuser)`、`gid=999`），bind mount 保留宿主机属主。
+  > 若从 git / 压缩包恢复 `uploads` 后出现上传失败（后端日志报 `Permission denied`），在服务器上执行
+  > `sudo chown -R 10001:999 uploads` 后重试。`uploads/*` 已在 `.gitignore` 里忽略，只提交 `uploads/.gitkeep` 占位。
+
+  **管理页上的图片入口（2026-11-13 起全部由页面控制，无需改库、无需改代码）**：
+
+  | 入口 | 路径 | 说明 |
+  | --- | --- | --- |
+  | 个人资料头像 | `/admin/profile` | 侧栏「个人资料」；圆形预览 + 「从媒体库选择」+ 手填 URL + 保存 |
+  | 项目封面 | `/admin/projects/new`、`/admin/projects/:id/edit` | 单图字段，可从媒体库选或手填外链 |
+  | 项目 Gallery | 同上 | 多图字段，支持增删、上移 / 下移调序、多选去重 |
+  | 文章封面 | `/admin/articles/new`、`/admin/articles/:id/edit` | 单图字段 |
+
+  - 选图弹窗直接列 `uploads` 目录实盘文件（含运维手工拷入的），支持关键词搜索、分页、当场上传、删除。
+  - 删除被引用的图片会被后端拦下（409「该图片仍被引用，无法删除」），先在对应表单里解除引用再删。
+  - 前台无图或加载失败时统一显示占位块与「可在管理后台上传」提示，不会出现静默破图。
+
+  > ⚠️ **直接替换 SQLite 主库文件时的坑（本次已踩到）**：除了拷 `.db`，必须一并删掉旧的 `tech_community.db-wal` / `-shm`，
+  > 并把属主改回容器内运行用户，否则后端起不来、日志报 `org.sqlite.SQLiteException: [SQLITE_CANTOPEN] Unable to open the database file`：
+  >
+  > ```bash
+  > docker compose stop backend
+  > docker run --rm -v ai-tech-community_tc-sqlite:/data redis:7-alpine \
+  >   sh -c 'rm -f /data/tech_community.db-wal /data/tech_community.db-shm && chown 10001:10001 /data/tech_community.db && chmod 644 /data/tech_community.db'
+  > docker compose up -d backend
+  > ```
+
 
 把**本地开发库**搬进容器（保留已录入的文章 / profile / 后台账号）：
 

@@ -7,6 +7,16 @@ spring:
   application:
     name: tech-community-backend
 
+  # 文件上传体积（图片本地上传接口用）
+  # max-file-size 刻意放到 6MB，把「5MB 业务上限」交给 UploadServiceImpl 判断，
+  # 这样超限时能返回明确的中文 400 提示，而不是 Spring 的 MultipartException。
+  # max-request-size 还要容纳 multipart 的 boundary 等额外开销。
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 6MB
+      max-request-size: 8MB
+
   # 数据源（SQLite · 本地文件库）
   datasource:
     driver-class-name: org.sqlite.JDBC
@@ -68,6 +78,15 @@ spring:
 app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:8082,http://127.0.0.1:8082}
+
+  # 图片本地磁盘存储（不使用任何云 OSS）
+  # 容器内由 UPLOAD_DIR=/app/uploads 覆盖，该目录在 docker-compose 中
+  # bind mount 到宿主机项目根的 ./uploads（后端读写、前端只读），
+  # 因此「服务器本地路径装图片」在重建容器后依然保留。
+  upload:
+    dir: ${UPLOAD_DIR:/app/uploads}
+    # 单文件上限 5MB（与前端校验、Nginx client_max_body_size 保持一致的量级）
+    max-size: ${UPLOAD_MAX_SIZE:5242880}
 
 # MyBatis Plus
 mybatis-plus:

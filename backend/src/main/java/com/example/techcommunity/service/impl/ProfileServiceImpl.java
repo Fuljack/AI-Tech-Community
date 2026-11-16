@@ -13,6 +13,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.List;
 
@@ -36,6 +38,48 @@ public class ProfileServiceImpl implements ProfileService {
             throw new BusinessException(404, "个人信息未初始化");
         }
         return toVO(profile);
+    }
+
+    @Override
+    public ProfileVO updateAvatar(String avatar) {
+        String normalized = normalizeAvatar(avatar);
+        Profile profile = profileMapper.selectOne(
+                new LambdaQueryWrapper<Profile>().last("LIMIT 1")
+        );
+        if (profile == null) {
+            throw new BusinessException(404, "个人信息未初始化");
+        }
+        Profile patch = new Profile();
+        patch.setId(profile.getId());
+        patch.setAvatar(normalized);
+        patch.setUpdateTime(LocalDateTime.now()
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+        profileMapper.updateById(patch);
+        profile.setAvatar(normalized);
+        return toVO(profile);
+    }
+
+    /**
+     * 头像地址校验与归一化。
+     * 只允许：空串（清空）/ {@code /uploads/} 开头的站内相对路径 / {@code http(s)://} 外链，
+     * 明确拒绝 {@code javascript:}、{@code data:} 等可执行伪协议，避免存储型 XSS。
+     */
+    private String normalizeAvatar(String avatar) {
+        if (avatar == null) {
+            return "";
+        }
+        String v = avatar.trim();
+        if (v.isEmpty()) {
+            return "";
+        }
+        if (v.startsWith("/uploads/")) {
+            return v;
+        }
+        String lower = v.toLowerCase();
+        if (lower.startsWith("http://") || lower.startsWith("https://")) {
+            return v;
+        }
+        throw new BusinessException(400, "头像地址不合法：仅支持 /uploads/ 相对路径或 http(s) 外链");
     }
 
     private ProfileVO toVO(Profile p) {

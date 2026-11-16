@@ -16,6 +16,14 @@ public interface ProfileService {
      */
     ProfileVO getProfile();
 
+    /**
+     * 保存个人头像（PUT /api/admin/profile/avatar）。
+     *
+     * @param avatar {@code /uploads/yyyy/MM/xxx.png} 相对路径、http(s) 外链，或空串表示清空
+     * @return 更新后的个人信息
+     */
+    ProfileVO updateAvatar(String avatar);
+
     // TODO（Task-C009 遗留项 R1，本轮明确不补）：
     // API_DOCUMENT.md § 1.2 定义了 PUT /api/admin/profile，但本接口尚未实现，
     // 目前简历里的教育背景 / 工作经历只能直接改数据库。

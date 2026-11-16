@@ -8,6 +8,7 @@
  */
 import { computed } from 'vue'
 import { useWindowScroll } from '@vueuse/core'
+import AppImage from '@/components/common/AppImage.vue'
 import type { Profile } from '@/types'
 
 defineProps<{
@@ -76,12 +77,12 @@ const contentStyle = computed(() => ({
           <div
             class="h-28 w-28 overflow-hidden rounded-full border-2 border-emerald-400/40 bg-slate-800 dark:bg-slate-800 sm:h-36 sm:w-36"
           >
-            <img
-              v-if="profile.avatar"
+            <AppImage
               :src="profile.avatar"
               :alt="profile.name"
-              class="h-full w-full object-cover"
-              loading="lazy"
+              placeholder="未设置头像"
+              error-text="头像加载失败"
+              upload-hint
             />
           </div>
         </div>

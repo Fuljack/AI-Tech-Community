@@ -2,12 +2,14 @@
 AIGC:
     Label: "1"
     ContentProducer: 001191440300708461136T1XGW3
-    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_45c3d0abd7e811f1a216525400248c00
-    ReservedCode1: zOCBJq/g7Y6bBDIY3vB3QBubHG/noQzS2VEyV8aMK7Ifu2G+D9M4DeYx09HDFvlxuqphlnQtWCPCmD4UYVcnoo8vx6Miwp93xM3RFQ6A4dvi34zR7F4St0w9qPCq/UV/QcOfP3YZSTnI7U/hRaUrlx9sRjDnR8K0RXACG2pwgvdVIDaegaOwUWYfR20=
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_2bcd06f7df8611f189bc525400248c00
+    ReservedCode1: uRw+fDmP1Dqnmwyh+YopeU3iawt80Xhk2/EBjYa6z301H+O7QrSR+AFgRzqsBxH2rcUHzZcqbmFFsH3PgvF92h/UafGKCRfhCu5Y3gp0MPQjc2rUPFa8jybYmZVw3GYoBnL2zqorngZXH8pxm9nolgqSb3RHk5b01m9GvJSaei+FgEhZkdpAlN6CeWM=
     ContentPropagator: 001191440300708461136T1XGW3
-    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_45c3d0abd7e811f1a216525400248c00
-    ReservedCode2: zOCBJq/g7Y6bBDIY3vB3QBubHG/noQzS2VEyV8aMK7Ifu2G+D9M4DeYx09HDFvlxuqphlnQtWCPCmD4UYVcnoo8vx6Miwp93xM3RFQ6A4dvi34zR7F4St0w9qPCq/UV/QcOfP3YZSTnI7U/hRaUrlx9sRjDnR8K0RXACG2pwgvdVIDaegaOwUWYfR20=
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_2bcd06f7df8611f189bc525400248c00
+    ReservedCode2: uRw+fDmP1Dqnmwyh+YopeU3iawt80Xhk2/EBjYa6z301H+O7QrSR+AFgRzqsBxH2rcUHzZcqbmFFsH3PgvF92h/UafGKCRfhCu5Y3gp0MPQjc2rUPFa8jybYmZVw3GYoBnL2zqorngZXH8pxm9nolgqSb3RHk5b01m9GvJSaei+FgEhZkdpAlN6CeWM=
 ---
+
+
 
 ﻿# Problem Resolution
 
@@ -41,6 +43,10 @@ AIGC:
 - [容器化后 SQLite 相对路径失效与数据不持久](#容器化后-sqlite-相对路径失效与数据不持久)
 - [CORS 通配来源叠加允许携带凭据](#cors-通配来源叠加允许携带凭据)
 - [Redis 无密码与缺失 HTTPS 的上线缺口](#redis-无密码与缺失-https-的上线缺口)
+- [本地 dev 模式下 `/uploads/**` 图片打不开](#本地-dev-模式下-uploads-图片打不开)
+- [前台静默破图：种子数据图片路径根本不存在](#前台静默破图种子数据图片路径根本不存在)
+- [`v-html` 渲染的 Markdown 正文图片无法套统一图片组件](#v-html-渲染的-markdown-正文图片无法套统一图片组件)
+- [直接替换容器内 SQLite 主库文件导致后端 SQLITE_CANTOPEN](#直接替换容器内-sqlite-主库文件导致后端-sqlite_cantopen)
 
 ---
 
@@ -1658,3 +1664,173 @@ tc-redis          | Up (healthy) | 127.0.0.1:6379->6379/tcp
 - **PowerShell 下跑 `docker compose up` 必须落盘**：`cmd /c "... > log 2>&1"` 再 `Get-Content`，否则 daemon 的真实报错会被 CLIXML 进度对象挤掉。
 - 排障顺序建议固定：`RestartCount` → `NetworkSettings.Networks` 是否为空 → `compose up` 落盘输出 → 容器内日志。
 
+
+---
+
+## 本地 dev 模式下 `/uploads/**` 图片打不开
+
+### 问题描述
+
+图片改为本地磁盘存储后，生产环境由 Nginx `location /uploads/` 直出，本地用 `npm run dev`（Vite，5173）调试时，页面里数据库存的 `/uploads/2026/11/xxx.png` 全部裂图。
+
+### 错误表现
+
+- 浏览器里图片请求返回 404，Network 面板显示 `http://localhost:5173/uploads/2026/11/xxx.png` 404
+- 后端容器本身正常（直接 `curl http://localhost:8080/uploads/...` 是 200）
+
+### 问题原因
+
+1. **Vite dev server 没有 `/uploads` 代理**：`vite.config.ts` 只代理了 `/api`，`/uploads` 请求落到 Vite 的静态文件中间件，找不到文件直接 404。
+2. 前端使用的路径是**同源相对路径**（`/uploads/...`），并非 `http://localhost:8080/uploads/...`，所以不会有跨域请求逃到后端。
+3. 生产能正常是因为 Nginx 有 `location /uploads/`；dev 没有对应的「Nginx 角色」。
+
+### 解决方案
+
+1. `frontend/vite.config.ts` 的 `server.proxy` 增加 `/uploads` → `http://127.0.0.1:8080`（`changeOrigin: true`）。
+   - 用 `127.0.0.1` 而不是 `localhost`：Node 18+ 的 `localhost` 会优先解析到 `::1`，而后端只监听 IPv4，会偶发 `ECONNREFUSED`。
+2. 后端补一份静态映射（`UploadStaticConfig`）：`/uploads/**` → `file:{UPLOAD_DIR}/`，让后端自身也能直出，
+   便于不开前端、直接用 8080 调试和 Swagger 里点开图片。
+3. 两处并存不冲突：dev 走 Vite 代理，容器内走 Nginx alias。
+
+### 涉及模块
+
+- `frontend/vite.config.ts`（server.proxy）
+- `backend/.../config/UploadStaticConfig.java`
+- `frontend/nginx.conf`、`frontend/nginx-https.conf`（生产直出）
+
+### 最终结果
+
+- `curl http://localhost:5173/uploads/2026/11/b978732b85b44604b5c12a6f991411aa.png` → 200（经 Vite 代理到后端）
+- `curl http://localhost:8082/uploads/...` → 200（Nginx 直出，`image/png`，带 30 天缓存头）
+- 两端口字节一致（MD5 与源图相同）
+
+### 经验总结
+
+同一份「URL → 磁盘文件」映射在三种环境下各有一套实现（Vite 代理 / 后端静态映射 / Nginx alias），
+**新增静态资源目录时必须三处都改**，否则只有生产能用，本地调试一律裂图。
+另：dev 下若图片真的不存在，后端会返回 HTTP 200 + `{"code":404,...}` 的 JSON 体（全局异常处理器统一包了 Result），
+浏览器仍表现为裂图，排查时不要只盯状态码，要看响应体。
+
+---
+
+## 前台静默破图：种子数据图片路径根本不存在
+
+### 问题描述
+
+前台首页头像、项目卡片封面、项目详情截图、文章封面/详情封面全部裂图，但页面自身不报错，用户只看到一个个破损图标。
+
+### 错误表现
+
+- 浏览器 Network 面板中，`/assets/hero.png`、`/assets/projects/ai-assistant.png`、`/assets/articles/vue3.png` 等请求一律 404
+- 页面无任何错误提示、无占位块，纯破图；`console` 里只有浏览器自带的图片加载失败，没有 JS 异常
+- 生产/容器环境必现，本地 dev 下也一样
+
+### 问题原因
+
+1. **种子数据里的图片路径是设计稿臆造出来的**：`init.sql` 写入 `profile.avatar='/assets/hero.png'`、`project.cover='/assets/projects/*.png'`、`project.gallery='/assets/projects/*-1.png,...'`、`article.cover='/assets/articles/*.png'`，共 10 处，但仓库里从来没有这些 png。
+2. **`frontend/public` 下只有 `favicon.svg` / `icons.svg`**，`dist/assets` 里也只有构建产物，`/assets/*.png` 无对应文件；Nginx 的 `location /assets/` 是 `try_files $uri =404`，所以必然 404。
+3. **渲染层没有任何兜底**：`<img :src="...">` 加载失败时浏览器只画破图，不会触发业务提示；此外 `ArticleCard.vue` 与 `ArticleDetailView.vue` 当时**根本没有渲染封面**（文档却标注为已完成，属误标）。
+4. **`ProjectDetailView.vue` 顶部的深色纯色块**其实是「封面占位」，但被写成了硬编码色块，永远不会显示真实封面。
+
+### 解决方案
+
+1. **新增统一图片组件 `components/common/AppImage.vue`**：`src` 归一化（空 → `''`、外链/`data:`/`blob:` 原样、相对路径补前导 `/`）+ 空值占位块 + `@error` 兜底，占位文案统一带「可在管理后台上传」提示。所有前台图片（`Hero.vue` / `ProjectCard.vue` / `ArticleCard.vue` / `ArticleDetailView.vue` / `ProjectDetailView.vue`）统一改走该组件。
+2. **补上缺失的渲染**：`ArticleCard.vue` 新增 16:9 封面区、`ArticleDetailView.vue` 在 tags 下方新增封面位；`ProjectDetailView.vue` 的深色纯色块替换为真实 `project.cover`，Gallery 每张截图同样包一层 `AppImage`。
+3. **清掉 10 条坏种子数据**：`init.sql` 与运行库中把 `avatar` / `cover` 置 `''`、`gallery` 置 `[]`，不再引用不存在的 `/assets/*.png`。空值由 `AppImage` 渲染为占位块，语义变成「尚未上传」，而不是「图挂了」。
+4. **划清边界**：图片一律用 `/uploads/yyyy/MM/{uuid}.{ext}` 相对路径，由管理页上传写入；不再往 `frontend/public/assets` 塞静态图。
+
+### 涉及模块
+
+- `frontend/src/components/common/AppImage.vue`（新增）
+- `frontend/src/components/business/{Hero,ProjectCard,ArticleCard,MarkdownViewer}.vue`
+- `frontend/src/views/{ArticleDetailView,ProjectDetailView}.vue`
+- `backend/src/main/resources/db/init.sql`（种子数据置空）
+
+### 最终结果
+
+已解决。`GET /api/profile` 返回 `"avatar":""`、`GET /api/projects` 三条 `cover` 全空、`GET /api/articles` 三条 `cover` 全空、`GET /api/projects/1` 返回 `"gallery":[]`；前台首页、项目详情、文章详情、卡片均显示统一占位块而非破图。`vue-tsc --noEmit` 无报错、`npm run build` 成功。
+
+### 经验总结
+
+「未上传」与「上传了但丢了」是两种不同状态，必须靠**空值**区分，而不是靠一个不存在的路径去撞 404。**种子数据里所有指向静态资源的路径都必须是仓库中真实存在的文件**，否则等于给未来埋一个必现的破图。另外，`<img>` 天然不会报错，凡是用户可见的图片都必须显式 `@error` 兜底，否则线上出问题只能靠肉眼发现。
+
+---
+
+## `v-html` 渲染的 Markdown 正文图片无法套统一图片组件
+
+### 问题描述
+
+把前台所有图片统一改成 `AppImage` 后，文章正文（Markdown 渲染）里的图片仍是裸 `<img>`，加载失败时继续破图。
+
+### 错误表现
+
+- 文章详情页正文中插入的图片路径失效时，破图无任何占位或提示，与页面其它位置的统一兜底风格不一致
+- 尝试在 `MarkdownViewer.vue` 里对 `<img>` 加 `:error` 绑定不起作用
+
+### 问题原因
+
+`MarkdownViewer.vue` 的正文是 `v-html` 注入的 HTML 字符串，Vue 不会对其中的标签做编译，**模板里写的任何指令、事件绑定、组件都不会作用于 v-html 内容**。因此既不能换成 `<AppImage>`，也不能给其中的 `img` 挂 `@error`。
+
+### 解决方案
+
+改用**事件委托 + 捕获阶段**：在包裹正文的容器上监听 `@error.capture="onImgError"`。`error` 事件不冒泡，但会在捕获阶段经过祖先节点，因此在容器上能收到；命中 `HTMLImageElement` 后给该图打 `dataset.fallbackApplied='1'` 防止重复处理，再 `replaceWith` 一个 `.md-img-placeholder` 占位块（文案「图片加载失败（可在管理后台上传后重新插入）」），样式用 `.markdown-body :deep(.md-img-placeholder)` 补在 `scoped` 样式里。
+
+### 涉及模块
+
+- `frontend/src/components/business/MarkdownViewer.vue`（模板 `@error.capture`、`onImgError`、占位块样式）
+
+### 最终结果
+
+已解决。正文中失效图片被替换为带提示的占位块，不再出现裸破图；正常图片不受影响。
+
+### 经验总结
+
+`v-html` 是「Vue 管不到的黑盒」，一切依赖组件/指令的方案都失效。图片兜底这类全局需求要用**原生 DOM 层面的捕获监听**实现，而不是试图把组件塞进 HTML 字符串。
+
+---
+
+## 直接替换容器内 SQLite 主库文件导致后端 SQLITE_CANTOPEN
+
+### 问题描述
+
+把修正后的 SQLite 库文件用 `docker cp` 覆盖进容器卷、重启后端后，`tc-backend` 直接起不来。
+
+### 错误表现
+
+- `docker logs tc-backend` 报 `org.sqlite.SQLiteException: [SQLITE_CANTOPEN] Unable to open the database file`
+- 容器反复重启，`/api/profile` 探测失败，健康检查长时间 `starting`
+- 宿主机上文件明明存在、路径也对
+
+### 问题原因
+
+两个原因叠加，都不是「文件不存在」：
+
+1. **属主错误**：`docker cp` 拷进去的文件属主是宿主/其他容器的 uid（本次是 `1000:redis`），而后端容器内以 `uid=10001(appuser)` 运行，无读权限，因此 SQLite 报 `CANTOPEN`。
+2. **残留 WAL/SHM**：覆盖 `.db` 时旧的 `tech_community.db-wal` / `-shm` 还在，与新版主库不匹配，即使权限修好也会在打开阶段异常。
+
+### 解决方案
+
+停后端 → 删除残留 `-wal` / `-shm` → 把属主改成容器内运行用户 → 重启：
+
+```bash
+docker compose stop backend
+docker run --rm -v ai-tech-community_tc-sqlite:/data redis:7-alpine \
+  sh -c 'rm -f /data/tech_community.db-wal /data/tech_community.db-shm && chown 10001:10001 /data/tech_community.db && chmod 644 /data/tech_community.db'
+docker compose up -d backend
+```
+
+随后 `GET /api/profile` 返回 200、`tc-backend` 恢复 healthy，种子数据置空结果落盘生效。
+
+### 涉及模块
+
+- named volume `ai-tech-community_tc-sqlite`
+- `docs/DEPLOYMENT.md` §五（已补该坑的处置命令）
+
+### 最终结果
+
+已解决。三容器均 healthy，接口回归通过（avatar/cover 全空、gallery 为 `[]`）。
+
+### 经验总结
+
+往 named volume 里写文件时，**权限模型跟着写入方走，不跟着目标容器的运行用户走**。凡是替换容器内数据文件，都要同时确认「属主/权限 + 伴生文件（`-wal`/`-shm`）」，`SQLITE_CANTOPEN` 优先查权限而不是查路径是否存在。
+*（内容由AI生成，仅供参考）*
