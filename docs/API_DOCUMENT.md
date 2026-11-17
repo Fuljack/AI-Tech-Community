@@ -4,6 +4,7 @@
 > **统一前缀**：`/api`
 > **认证方式**：仅 `/api/admin/**` 需 Header 携带 `Authorization: Bearer <token>`；**前台接口全部公开，包含 `POST /api/ai/chat`（SSE，访问者无需登录）**。
 > **数据格式**：`application/json; charset=utf-8`
+> **机器可读契约（P1-⑥）**：本文档的等价机读版本是 [`docs/openapi/openapi.json`](./openapi/openapi.json)（OpenAPI 3.0.1，由后端 `OpenApiContractTest` 从 springdoc 导出，含 26 个 path / 54 个 schema / 14 个 tag）。前端类型 `frontend/src/types/generated.ts` 由它生成（`npm run gen:types`），**接口变更后必须重新生成两者并一起提交**，否则 CI 的契约漂移检测会失败。契约与人读文档冲突时以契约为准并回头修本文档。详见 [`docs/openapi/README.md`](./openapi/README.md)。
 > **跨域策略（Task-E019）**：默认同源部署（Nginx 反代 `/api`），浏览器不触发跨域。仅当 `CORS_ALLOWED_ORIGINS` 显式配置精确来源时，服务端才对**白名单内**来源回显 `Access-Control-Allow-Origin`（配合 `Access-Control-Allow-Credentials: true`、`Max-Age: 3600`，方法集 `GET/POST/PUT/DELETE/OPTIONS/PATCH`）；白名单为空或误配 `*` 时不下发任何 CORS 头，非白名单来源的跨域请求浏览器侧即被拦截。
 > **传输要求**：生产入口为 HTTPS，HTTP 请求一律 `301` 跳转；HSTS 生效后浏览器会强制后续请求走 HTTPS。
 > **统一响应结构**：

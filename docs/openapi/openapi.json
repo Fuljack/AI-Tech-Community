@@ -1,0 +1,2323 @@
+{
+  "openapi" : "3.0.1",
+  "info" : {
+    "contact" : {
+      "name" : "Trae"
+    },
+    "description" : "AI 增强型个人开发者主页 · 后端接口文档",
+    "title" : "AI-Tech-Community API",
+    "version" : "v0.1"
+  },
+  "servers" : [ {
+    "url" : "http://localhost",
+    "description" : "Generated server url"
+  } ],
+  "tags" : [ {
+    "description" : "P2 · 公开接口（无需登录）：SSE 流式问答 + 三级限流 + 会话上下文",
+    "name" : "AI 助手"
+  }, {
+    "description" : "管理端 · 文章 CRUD",
+    "name" : "Admin · Article"
+  }, {
+    "description" : "管理端 · LLM 配置",
+    "name" : "Admin · LLM"
+  }, {
+    "description" : "管理端 · 留言管理",
+    "name" : "Admin · Message"
+  }, {
+    "description" : "管理端 · 个人信息（头像）",
+    "name" : "Admin · Profile"
+  }, {
+    "description" : "管理端 · 项目 CRUD",
+    "name" : "Admin · Project"
+  }, {
+    "description" : "管理端 · 访问统计",
+    "name" : "Admin · Stats"
+  }, {
+    "description" : "管理端 · 图片本地上传 / 列表 / 删除",
+    "name" : "Admin · Upload"
+  }, {
+    "description" : "博客文章",
+    "name" : "Article"
+  }, {
+    "description" : "留言板",
+    "name" : "Message"
+  }, {
+    "description" : "个人信息",
+    "name" : "Profile"
+  }, {
+    "description" : "项目展示",
+    "name" : "Project"
+  }, {
+    "description" : "访问统计",
+    "name" : "Stats"
+  }, {
+    "description" : "连通性测试",
+    "name" : "Test"
+  } ],
+  "paths" : {
+    "/api/admin/articles" : {
+      "get" : {
+        "operationId" : "get_api_admin_articles",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "query",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/ArticleQuery"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultIPageArticleListVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "文章列表（管理端，含草稿 / 隐藏）",
+        "tags" : [ "Admin · Article" ]
+      },
+      "post" : {
+        "operationId" : "post_api_admin_articles",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ArticleSaveDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultMapStringObject"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "新建文章",
+        "tags" : [ "Admin · Article" ]
+      }
+    },
+    "/api/admin/articles/{id}" : {
+      "delete" : {
+        "operationId" : "delete_api_admin_articles_id",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultVoid"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "删除文章",
+        "tags" : [ "Admin · Article" ]
+      },
+      "get" : {
+        "operationId" : "get_api_admin_articles_id",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultArticleDetailVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "文章详情（管理端）",
+        "tags" : [ "Admin · Article" ]
+      },
+      "put" : {
+        "operationId" : "put_api_admin_articles_id",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ArticleSaveDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultVoid"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "更新文章",
+        "tags" : [ "Admin · Article" ]
+      }
+    },
+    "/api/admin/llm/config" : {
+      "get" : {
+        "operationId" : "get_api_admin_llm_config",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultLlmConfigVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "读取 LLM 运行配置（key 脱敏）",
+        "tags" : [ "Admin · LLM" ]
+      },
+      "put" : {
+        "operationId" : "put_api_admin_llm_config",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LlmConfigSaveDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultLlmConfigVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "保存 LLM 配置（apiKey 留空表示不修改）",
+        "tags" : [ "Admin · LLM" ]
+      }
+    },
+    "/api/admin/llm/test" : {
+      "post" : {
+        "operationId" : "post_api_admin_llm_test",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultMapStringObject"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "连通性自测：用当前生效配置向上游发一次极短请求",
+        "tags" : [ "Admin · LLM" ]
+      }
+    },
+    "/api/admin/messages" : {
+      "get" : {
+        "operationId" : "get_api_admin_messages",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "query",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/MessageQuery"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultIPageMessageVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "留言列表（管理端，全部状态）",
+        "tags" : [ "Admin · Message" ]
+      }
+    },
+    "/api/admin/messages/{id}/status" : {
+      "put" : {
+        "operationId" : "put_api_admin_messages_id_status",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultVoid"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "切换留言显示 / 隐藏状态",
+        "tags" : [ "Admin · Message" ]
+      }
+    },
+    "/api/admin/profile/avatar" : {
+      "put" : {
+        "description" : "avatar 传 /uploads/yyyy/MM/xxx.png 相对路径或 http(s) 外链，空串表示清空",
+        "operationId" : "put_api_admin_profile_avatar",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProfileAvatarDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultProfileVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "保存个人头像",
+        "tags" : [ "Admin · Profile" ]
+      }
+    },
+    "/api/admin/projects" : {
+      "get" : {
+        "operationId" : "get_api_admin_projects",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "query",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/ProjectQuery"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultIPageProjectListVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "项目列表（管理端，含草稿 / 隐藏）",
+        "tags" : [ "Admin · Project" ]
+      },
+      "post" : {
+        "operationId" : "post_api_admin_projects",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProjectSaveDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultMapStringObject"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "新建项目",
+        "tags" : [ "Admin · Project" ]
+      }
+    },
+    "/api/admin/projects/{id}" : {
+      "delete" : {
+        "operationId" : "delete_api_admin_projects_id",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultVoid"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "删除项目",
+        "tags" : [ "Admin · Project" ]
+      },
+      "get" : {
+        "operationId" : "get_api_admin_projects_id",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultProjectDetailVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "项目详情（管理端）",
+        "tags" : [ "Admin · Project" ]
+      },
+      "put" : {
+        "operationId" : "put_api_admin_projects_id",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProjectSaveDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultVoid"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "更新项目",
+        "tags" : [ "Admin · Project" ]
+      }
+    },
+    "/api/admin/stats/overview" : {
+      "get" : {
+        "operationId" : "get_api_admin_stats_overview",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultStatsOverviewVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "访问统计概览（当日 / 昨日 PV-UV、7 日趋势、页面分布）",
+        "tags" : [ "Admin · Stats" ]
+      }
+    },
+    "/api/admin/upload/file" : {
+      "delete" : {
+        "description" : "path 传相对路径（/uploads/yyyy/MM/x.png 或 yyyy/MM/x.png）；仍被 avatar/cover/gallery 引用时拒绝删除",
+        "operationId" : "delete_api_admin_upload_file",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultVoid"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "删除图片",
+        "tags" : [ "Admin · Upload" ]
+      }
+    },
+    "/api/admin/upload/image" : {
+      "post" : {
+        "description" : "jpg/jpeg/png/webp/gif，单文件 ≤5MB，魔数校验；返回 /uploads/yyyy/MM/{uuid}.{ext}",
+        "operationId" : "post_api_admin_upload_image",
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "type" : "object",
+                "properties" : {
+                  "file" : {
+                    "type" : "string",
+                    "format" : "binary"
+                  }
+                },
+                "required" : [ "file" ]
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultUploadResultVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "上传单张图片",
+        "tags" : [ "Admin · Upload" ]
+      }
+    },
+    "/api/admin/upload/list" : {
+      "get" : {
+        "description" : "扫描 UPLOAD_DIR 下已有图片（含手工拷入的文件），支持子目录、递归、关键词与分页",
+        "operationId" : "get_api_admin_upload_list",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "query",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/UploadQuery"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultIPageUploadFileVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "图片列表",
+        "tags" : [ "Admin · Upload" ]
+      }
+    },
+    "/api/ai/chat" : {
+      "post" : {
+        "description" : "无需 Authorization。前置校验失败返回 HTTP 200 + JSON 业务码（400 参数 / 42902 提问太快 / 42903 额度用尽）；成功返回 text/event-stream，帧序为 sessionId → content 增量 → references → [DONE]，每 15s 一次 : ping 心跳",
+        "operationId" : "post_api_ai_chat",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AiChatRequestDTO"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SseEmitter"
+                }
+              },
+              "text/event-stream" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SseEmitter"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "AI 助手流式问答（SSE）",
+        "tags" : [ "AI 助手" ]
+      }
+    },
+    "/api/articles" : {
+      "get" : {
+        "operationId" : "get_api_articles",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "query",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/ArticleQuery"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultIPageArticleListVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "文章列表",
+        "tags" : [ "Article" ]
+      }
+    },
+    "/api/articles/{idOrSlug}" : {
+      "get" : {
+        "operationId" : "get_api_articles_idOrSlug",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "idOrSlug",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultArticleDetailVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "文章详情（id 或 slug）",
+        "tags" : [ "Article" ]
+      }
+    },
+    "/api/auth/login" : {
+      "post" : {
+        "operationId" : "post_api_auth_login",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdminLoginDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultLoginVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "管理端登录",
+        "tags" : [ "Auth · 管理端认证" ]
+      }
+    },
+    "/api/auth/logout" : {
+      "post" : {
+        "operationId" : "post_api_auth_logout",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultVoid"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "管理端退出",
+        "tags" : [ "Auth · 管理端认证" ]
+      }
+    },
+    "/api/messages" : {
+      "get" : {
+        "operationId" : "get_api_messages",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "query",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/MessageQuery"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultIPageMessageVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "留言列表（仅显示已通过的）",
+        "tags" : [ "Message" ]
+      },
+      "post" : {
+        "operationId" : "post_api_messages",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MessageSaveDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultMessageVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "提交留言（同一 IP 60 秒 1 条）",
+        "tags" : [ "Message" ]
+      }
+    },
+    "/api/profile" : {
+      "get" : {
+        "operationId" : "get_api_profile",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultProfileVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "获取个人信息",
+        "tags" : [ "Profile" ]
+      }
+    },
+    "/api/projects" : {
+      "get" : {
+        "operationId" : "get_api_projects",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "query",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/ProjectQuery"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultIPageProjectListVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "项目列表",
+        "tags" : [ "Project" ]
+      }
+    },
+    "/api/projects/{id}" : {
+      "get" : {
+        "operationId" : "get_api_projects_id",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultProjectDetailVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "项目详情",
+        "tags" : [ "Project" ]
+      }
+    },
+    "/api/stats/pv" : {
+      "post" : {
+        "operationId" : "post_api_stats_pv",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StatsReportDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultStatsReportVO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "上报一次页面访问（PV +1 / UV 按 IP 去重）",
+        "tags" : [ "Stats" ]
+      }
+    },
+    "/api/test/db" : {
+      "get" : {
+        "operationId" : "get_api_test_db",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultMapStringObject"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "数据库连通",
+        "tags" : [ "Test" ]
+      }
+    },
+    "/api/test/hello" : {
+      "get" : {
+        "operationId" : "get_api_test_hello",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultString"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "基础连通",
+        "tags" : [ "Test" ]
+      }
+    },
+    "/api/test/redis" : {
+      "get" : {
+        "operationId" : "get_api_test_redis",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultMapStringObject"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Redis 连通",
+        "tags" : [ "Test" ]
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "AdminInfo" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "nickname" : {
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AdminLoginDTO" : {
+        "required" : [ "password", "username" ],
+        "type" : "object",
+        "properties" : {
+          "password" : {
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AiChatRequestDTO" : {
+        "type" : "object",
+        "properties" : {
+          "question" : {
+            "type" : "string"
+          },
+          "sessionId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ArticleDetailVO" : {
+        "type" : "object",
+        "properties" : {
+          "aiSummary" : {
+            "type" : "string"
+          },
+          "category" : {
+            "type" : "string"
+          },
+          "content" : {
+            "type" : "string"
+          },
+          "cover" : {
+            "type" : "string"
+          },
+          "createTime" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "readingTime" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "slug" : {
+            "type" : "string"
+          },
+          "summary" : {
+            "type" : "string"
+          },
+          "tags" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "updateTime" : {
+            "type" : "string"
+          },
+          "viewCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ArticleListVO" : {
+        "type" : "object",
+        "properties" : {
+          "category" : {
+            "type" : "string"
+          },
+          "cover" : {
+            "type" : "string"
+          },
+          "createTime" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "readingTime" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "slug" : {
+            "type" : "string"
+          },
+          "sort" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "summary" : {
+            "type" : "string"
+          },
+          "tags" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "top" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "updateTime" : {
+            "type" : "string"
+          },
+          "viewCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ArticleQuery" : {
+        "type" : "object",
+        "properties" : {
+          "category" : {
+            "type" : "string"
+          },
+          "current" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "keyword" : {
+            "type" : "string"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "tag" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ArticleSaveDTO" : {
+        "required" : [ "category", "content", "slug", "title" ],
+        "type" : "object",
+        "properties" : {
+          "aiSummary" : {
+            "type" : "string"
+          },
+          "category" : {
+            "type" : "string"
+          },
+          "content" : {
+            "type" : "string"
+          },
+          "cover" : {
+            "type" : "string"
+          },
+          "readingTime" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "slug" : {
+            "type" : "string"
+          },
+          "sort" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "summary" : {
+            "type" : "string"
+          },
+          "tags" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "top" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "DailyCount" : {
+        "type" : "object",
+        "properties" : {
+          "date" : {
+            "type" : "string"
+          },
+          "pv" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "uv" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "EducationVO" : {
+        "type" : "object",
+        "properties" : {
+          "degree" : {
+            "type" : "string"
+          },
+          "desc" : {
+            "type" : "string"
+          },
+          "period" : {
+            "type" : "string"
+          },
+          "school" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ExperienceVO" : {
+        "type" : "object",
+        "properties" : {
+          "company" : {
+            "type" : "string"
+          },
+          "desc" : {
+            "type" : "string"
+          },
+          "period" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string"
+          }
+        }
+      },
+      "IPageArticleListVO" : {
+        "type" : "object",
+        "properties" : {
+          "current" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "pages" : {
+            "type" : "integer",
+            "format" : "int64",
+            "deprecated" : true
+          },
+          "records" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ArticleListVO"
+            }
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "IPageMessageVO" : {
+        "type" : "object",
+        "properties" : {
+          "current" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "pages" : {
+            "type" : "integer",
+            "format" : "int64",
+            "deprecated" : true
+          },
+          "records" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MessageVO"
+            }
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "IPageProjectListVO" : {
+        "type" : "object",
+        "properties" : {
+          "current" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "pages" : {
+            "type" : "integer",
+            "format" : "int64",
+            "deprecated" : true
+          },
+          "records" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ProjectListVO"
+            }
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "IPageUploadFileVO" : {
+        "type" : "object",
+        "properties" : {
+          "current" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "pages" : {
+            "type" : "integer",
+            "format" : "int64",
+            "deprecated" : true
+          },
+          "records" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UploadFileVO"
+            }
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "LinksDTO" : {
+        "type" : "object",
+        "properties" : {
+          "blog" : {
+            "type" : "string"
+          },
+          "demo" : {
+            "type" : "string"
+          },
+          "github" : {
+            "type" : "string"
+          }
+        }
+      },
+      "LinksVO" : {
+        "type" : "object",
+        "properties" : {
+          "blog" : {
+            "type" : "string"
+          },
+          "demo" : {
+            "type" : "string"
+          },
+          "github" : {
+            "type" : "string"
+          }
+        }
+      },
+      "LlmConfigSaveDTO" : {
+        "type" : "object",
+        "properties" : {
+          "apiKey" : {
+            "type" : "string",
+            "description" : "新的 API Key；留空表示不修改"
+          },
+          "baseUrl" : {
+            "type" : "string",
+            "description" : "OpenAI 兼容 base-url"
+          },
+          "clearApiKey" : {
+            "type" : "boolean",
+            "description" : "是否清空已保存的 key"
+          },
+          "enabled" : {
+            "type" : "boolean",
+            "description" : "AI 能力总开关"
+          },
+          "model" : {
+            "type" : "string",
+            "description" : "模型名"
+          },
+          "temperature" : {
+            "type" : "number",
+            "description" : "温度（0~2）",
+            "format" : "double"
+          }
+        },
+        "description" : "保存 LLM 配置"
+      },
+      "LlmConfigVO" : {
+        "type" : "object",
+        "properties" : {
+          "apiKeyConfigured" : {
+            "type" : "boolean",
+            "description" : "是否已配置 key（含环境变量兜底）"
+          },
+          "apiKeyMasked" : {
+            "type" : "string",
+            "description" : "脱敏后的 key，未配置为空串"
+          },
+          "apiKeySource" : {
+            "type" : "string",
+            "description" : "key 来源：db=管理端注入 / env=环境变量 / none=未配置"
+          },
+          "available" : {
+            "type" : "boolean",
+            "description" : "当前生效的 LLM 通道是否可用"
+          },
+          "baseUrl" : {
+            "type" : "string",
+            "description" : "OpenAI 兼容 base-url"
+          },
+          "connectTimeout" : {
+            "type" : "integer",
+            "description" : "建连超时（秒）",
+            "format" : "int32"
+          },
+          "enabled" : {
+            "type" : "boolean",
+            "description" : "AI 能力总开关"
+          },
+          "firstTokenTimeout" : {
+            "type" : "integer",
+            "description" : "首 token 超时（秒）",
+            "format" : "int32"
+          },
+          "model" : {
+            "type" : "string",
+            "description" : "模型名"
+          },
+          "temperature" : {
+            "type" : "number",
+            "description" : "温度",
+            "format" : "double"
+          },
+          "timeout" : {
+            "type" : "integer",
+            "description" : "整体超时（秒）",
+            "format" : "int32"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "description" : "配置最后更新时间"
+          }
+        },
+        "description" : "LLM 运行配置（key 脱敏）"
+      },
+      "LoginVO" : {
+        "type" : "object",
+        "properties" : {
+          "admin" : {
+            "$ref" : "#/components/schemas/AdminInfo"
+          },
+          "expiresIn" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "token" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MessageQuery" : {
+        "type" : "object",
+        "properties" : {
+          "current" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "keyword" : {
+            "type" : "string"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "targetId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "targetType" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MessageSaveDTO" : {
+        "required" : [ "content", "nickname", "targetType" ],
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "email" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "nickname" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "targetId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "targetType" : {
+            "pattern" : "home|article",
+            "type" : "string"
+          }
+        }
+      },
+      "MessageVO" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "string"
+          },
+          "createTime" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "ip" : {
+            "type" : "string"
+          },
+          "nickname" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "targetId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "targetType" : {
+            "type" : "string"
+          }
+        }
+      },
+      "PageCount" : {
+        "type" : "object",
+        "properties" : {
+          "path" : {
+            "type" : "string"
+          },
+          "pv" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "uv" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ProfileAvatarDTO" : {
+        "type" : "object",
+        "properties" : {
+          "avatar" : {
+            "maxLength" : 512,
+            "minLength" : 0,
+            "type" : "string",
+            "description" : "头像地址：/uploads/... 相对路径或 http(s) 外链，空串表示清空",
+            "example" : "/uploads/2026/11/avatar-1a2b3c.png"
+          }
+        },
+        "description" : "个人头像保存请求"
+      },
+      "ProfileVO" : {
+        "type" : "object",
+        "properties" : {
+          "about" : {
+            "type" : "string"
+          },
+          "aiStack" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "avatar" : {
+            "type" : "string"
+          },
+          "backendStack" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "education" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EducationVO"
+            }
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "experience" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ExperienceVO"
+            }
+          },
+          "focus" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "frontendStack" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "github" : {
+            "type" : "string"
+          },
+          "intro" : {
+            "type" : "string"
+          },
+          "location" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ProjectDetailVO" : {
+        "type" : "object",
+        "properties" : {
+          "category" : {
+            "type" : "string"
+          },
+          "cover" : {
+            "type" : "string"
+          },
+          "createTime" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "gallery" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "highlight" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "links" : {
+            "$ref" : "#/components/schemas/LinksVO"
+          },
+          "subtitle" : {
+            "type" : "string"
+          },
+          "techStack" : {
+            "$ref" : "#/components/schemas/SkillStackVO"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "updateTime" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ProjectListVO" : {
+        "type" : "object",
+        "properties" : {
+          "category" : {
+            "type" : "string"
+          },
+          "cover" : {
+            "type" : "string"
+          },
+          "createTime" : {
+            "type" : "string"
+          },
+          "highlight" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "sort" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "subtitle" : {
+            "type" : "string"
+          },
+          "techStack" : {
+            "$ref" : "#/components/schemas/SkillStackVO"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "updateTime" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ProjectQuery" : {
+        "type" : "object",
+        "properties" : {
+          "category" : {
+            "type" : "string"
+          },
+          "current" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "highlight" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "keyword" : {
+            "type" : "string"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ProjectSaveDTO" : {
+        "required" : [ "category", "description", "title" ],
+        "type" : "object",
+        "properties" : {
+          "category" : {
+            "type" : "string"
+          },
+          "cover" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "gallery" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "highlight" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "links" : {
+            "$ref" : "#/components/schemas/LinksDTO"
+          },
+          "sort" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "subtitle" : {
+            "type" : "string"
+          },
+          "techStack" : {
+            "$ref" : "#/components/schemas/SkillStackDTO"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ResultArticleDetailVO" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/ArticleDetailVO"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ts" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ResultIPageArticleListVO" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/IPageArticleListVO"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ts" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ResultIPageMessageVO" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/IPageMessageVO"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ts" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ResultIPageProjectListVO" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/IPageProjectListVO"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ts" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ResultIPageUploadFileVO" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/IPageUploadFileVO"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ts" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ResultLlmConfigVO" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/LlmConfigVO"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ts" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ResultLoginVO" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/LoginVO"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ts" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ResultMapStringObject" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "data" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "object"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ts" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ResultMessageVO" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/MessageVO"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ts" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ResultProfileVO" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/ProfileVO"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ts" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ResultProjectDetailVO" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/ProjectDetailVO"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ts" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ResultStatsOverviewVO" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/StatsOverviewVO"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ts" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ResultStatsReportVO" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/StatsReportVO"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ts" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ResultString" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "data" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ts" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ResultUploadResultVO" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/UploadResultVO"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ts" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ResultVoid" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "data" : {
+            "type" : "object"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ts" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "SkillStackDTO" : {
+        "type" : "object",
+        "properties" : {
+          "ai" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "backend" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "frontend" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "SkillStackVO" : {
+        "type" : "object",
+        "properties" : {
+          "ai" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "backend" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "frontend" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "SseEmitter" : {
+        "type" : "object",
+        "properties" : {
+          "timeout" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "StatsOverviewVO" : {
+        "type" : "object",
+        "properties" : {
+          "date" : {
+            "type" : "string"
+          },
+          "todayPv" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "todayUv" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "topPages" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PageCount"
+            }
+          },
+          "trend" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DailyCount"
+            }
+          },
+          "yesterdayPv" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "yesterdayUv" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "StatsReportDTO" : {
+        "required" : [ "path" ],
+        "type" : "object",
+        "properties" : {
+          "path" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        }
+      },
+      "StatsReportVO" : {
+        "type" : "object",
+        "properties" : {
+          "date" : {
+            "type" : "string"
+          },
+          "pv" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "uv" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "UploadFileVO" : {
+        "type" : "object",
+        "properties" : {
+          "dir" : {
+            "type" : "string"
+          },
+          "lastModified" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "sizeText" : {
+            "type" : "string"
+          }
+        }
+      },
+      "UploadQuery" : {
+        "type" : "object",
+        "properties" : {
+          "current" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "dir" : {
+            "type" : "string"
+          },
+          "keyword" : {
+            "type" : "string"
+          },
+          "recursive" : {
+            "type" : "boolean"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "UploadResultVO" : {
+        "type" : "object",
+        "properties" : {
+          "detectedType" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "originalName" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "sizeText" : {
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -37,6 +37,26 @@ jobs:
       - name: Build & test (mvn -B verify)
         run: mvn -B verify
 
+      # 契约漂移检测：mvn verify 内的 OpenApiContractTest 会重新导出
+      # docs/openapi/openapi.json，若与仓库里已提交的版本不一致，
+      # 说明接口改了却没重新生成契约，这里直接失败。
+      # 该 job 只用仓库内已提交的产物，不依赖其它 job 传 artifact。
+      - name: Check OpenAPI contract drift
+        working-directory: ${{ github.workspace }}
+        run: |
+          changes="$(git status --porcelain -- docs/openapi/openapi.json)"
+          if [ -n "$changes" ]; then
+            echo "::error::OpenAPI 契约漂移：docs/openapi/openapi.json 与当前后端代码不一致。"
+            echo "重新生成方式：cd backend && mvn -B test -Dtest=OpenApiContractTest"
+            echo "然后把更新后的 docs/openapi/openapi.json 一起提交。"
+            echo "检测到以下变更（状态为 ?? 或 A 表示契约文件还没提交进仓库）："
+            echo "$changes"
+            git --no-pager diff --stat -- docs/openapi/openapi.json
+            git --no-pager diff -- docs/openapi/openapi.json | head -200
+            exit 1
+          fi
+          echo "OpenAPI 契约与后端代码一致。"
+
       - name: Upload surefire reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -66,6 +86,25 @@ jobs:
       # npm ci 严格按 lockfile 安装，保证 CI 与本地一致
       - name: Install deps (npm ci)
         run: npm ci
+
+      # 类型漂移检测：用仓库内已提交的 docs/openapi/openapi.json 重新生成
+      # src/types/generated.ts，若与已提交版本不一致，说明契约变了却没重新生成前端类型。
+      # 该 job 只用仓库内已提交的产物，不依赖其它 job 传 artifact。
+      - name: Check generated OpenAPI types drift
+        run: |
+          npm run gen:types
+          changes="$(git -C "$GITHUB_WORKSPACE" status --porcelain -- frontend/src/types/generated.ts)"
+          if [ -n "$changes" ]; then
+            echo "::error::前端类型漂移：frontend/src/types/generated.ts 与 docs/openapi/openapi.json 不一致。"
+            echo "重新生成方式：cd frontend && npm run gen:types"
+            echo "然后把更新后的 src/types/generated.ts 一起提交。"
+            echo "检测到以下变更（状态为 ?? 或 A 表示类型文件还没提交进仓库）："
+            echo "$changes"
+            git -C "$GITHUB_WORKSPACE" --no-pager diff --stat -- frontend/src/types/generated.ts
+            git -C "$GITHUB_WORKSPACE" --no-pager diff -- frontend/src/types/generated.ts | head -200
+            exit 1
+          fi
+          echo "前端生成类型与 OpenAPI 契约一致。"
 
       - name: Unit tests (vitest)
         run: npm run test

@@ -8,9 +8,11 @@
     "build": "vue-tsc -b && vite build",
     "test": "vitest run",
     "test:watch": "vitest",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "gen:types": "openapi-typescript ../docs/openapi/openapi.json -o src/types/generated.ts"
   },
   "dependencies": {
+    "@vue/devtools-api": "^8.1.5",
     "@vueuse/core": "^14.4.0",
     "@vueuse/motion": "^3.0.3",
     "autoprefixer": "^10.5.4",
@@ -30,6 +32,7 @@
     "@vitejs/plugin-vue": "^6.0.8",
     "@vue/tsconfig": "^0.9.1",
     "jsdom": "^26.1.0",
+    "openapi-typescript": "^7.13.0",
     "typescript": "~6.0.2",
     "vite": "^8.2.0",
     "vitest": "^5.1.0",
