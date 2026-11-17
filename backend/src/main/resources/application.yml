@@ -91,6 +91,11 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
     operations-sorter: method
+  # 契约确定性（P1-⑥）：JSON 对象的键按字母序输出。
+  # 不开启时键序依赖 Jackson 内部 Map 遍历顺序，同一份代码在不同 JVM 上可能
+  # 输出不同的键序，导致 docs/openapi/openapi.json 产生无意义的 diff 噪音，
+  # CI 的「契约漂移检测」会误报。开启后同一代码连续生成两次字节一致。
+  writer-with-order-by-keys: true
   # 生产环境由 application-prod.yml 覆盖为 enabled: false（Nginx 层另有 404 兜底）
 
 # CORS 白名单（Task-E019）
@@ -112,7 +117,19 @@ app:
 # MyBatis Plus
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
-  type-aliases-package: com.fuljack.community.entity
+  # P1-⑤：包结构按业务域垂直切分后，实体分散在各域 entity 包内。
+  # 这里显式逐域列举，不使用宽父包（按 entity 技术层平铺的单一父包已在切包中取消，
+  # 且父包扫描会把 dto/vo 等非实体类一并纳入别名空间，产生别名冲突风险）。
+  # 说明：MybatisPlusProperties.typeAliasesPackage 的类型是 String 而非 List，
+  # 直接写 YAML 数组会在绑定阶段报类型不匹配，故用折叠标量逐行列举，
+  # 绑定结果为空格分隔字符串；MyBatis 以 ",; \t\n" 切分包名，语义等价于列表。
+  type-aliases-package: >
+    com.fuljack.community.profile.entity
+    com.fuljack.community.project.entity
+    com.fuljack.community.article.entity
+    com.fuljack.community.message.entity
+    com.fuljack.community.auth.entity
+    com.fuljack.community.ai.entity
   configuration:
     map-underscore-to-camel-case: true
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl

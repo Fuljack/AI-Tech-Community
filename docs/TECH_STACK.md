@@ -222,6 +222,8 @@
 - **关键能力**：自动生成 OpenAPI 3 规范 + Swagger UI
 - **项目角色**：开发与联调时接口文档
 - **环境隔离**（2026-11-17）：`springdoc.*` 是**顶级配置前缀**，此前误写为 `spring:` 的子键，导致 `operations-sorter: method` 静默失效（详见 `PROBLEM_RESOLUTION.md`）。已提升为顶级键；新增 `application-prod.yml` 关闭 `api-docs` 与 `swagger-ui`；容器默认 `SPRING_PROFILES_ACTIVE=prod`；nginx 对 `/swagger-ui`、`/v3/api-docs` 直接 404
+- **契约导出（P1-⑥，2026-11-17）**：`OpenApiContractTest`（`@SpringBootTest` + `@AutoConfigureMockMvc`）在 `mvn test` 阶段请求 `/v3/api-docs` 并写入 `docs/openapi/openapi.json`，无需启动端口、不连真实 Redis/LLM（`@DynamicPropertySource` 把 SQLite 指向 `target/`、`llm.enabled=false`）。契约必须**字节级可复现**：`springdoc.writer-with-order-by-keys: true` + `SwaggerConfig` 里自定义 `OpenApiCustomizer`（tags 固定自然序、`operationId` 由「HTTP 方法+路径」派生），否则每次生成的键序/ID 随机，CI diff 全是噪音
+- **前端类型生成**：`openapi-typescript`（devDependency）读契约产出 `frontend/src/types/generated.ts`（`npm run gen:types`）。该包 peer 声明 `typescript@^5`、项目用 `~6.0.2`，靠 `frontend/.npmrc` 的 `legacy-peer-deps=true` 兜住，升级 typescript 时应一并升级该工具以去掉变通
 
 ### 3.7 Lombok + MapStruct
 
@@ -231,8 +233,18 @@
 ### 3.8 测试与持续集成
 
 - **前端单测**：Vitest + jsdom（`npm run test`，24 用例）。SSE 帧解析从 `api/ai.ts` 抽为 `src/utils/sse.ts` 纯函数后单测——覆盖半帧残留、CRLF、心跳注释帧、非法 JSON 静默丢弃、`[DONE]` 停止解析、多字节字符被切片切开后拼回、流尾缺空行兜底；`stores/chat.ts` 覆盖 sessionId 生成/恢复/非法值丢弃、pending→streaming、空增量无副作用、abort 置 `stopped` 并落盘、150ms 节流（fake timers）
-- **后端单测**：JUnit 5 + Mockito，`mvn -B verify` 共 33 用例（LLM 客户端 8 + RAG 服务 25）
-- **CI**：`.github/workflows/ci.yml` 双 job —— `backend`（temurin 17 + maven 缓存 + `mvn -B verify`，失败上传 surefire 报告）、`frontend`（Node 22 + npm 缓存 + `npm ci` + `npm run test` + `npm run build`）；push / PR / 手动触发，同分支旧任务自动取消
+- **后端单测**：JUnit 5 + Mockito，`mvn -B verify` 共 34 用例（LLM 客户端 8 + RAG 服务 25 + OpenAPI 契约导出 1）
+- **CI**：`.github/workflows/ci.yml` 双 job —— `backend`（temurin 17 + maven 缓存 + `mvn -B verify` → 契约漂移检测，失败上传 surefire 报告）、`frontend`（Node 22 + npm 缓存 + `npm ci` → 生成类型漂移检测 → `npm run test` → `npm run build`）；push / PR / 手动触发，同分支旧任务自动取消
+- **契约漂移检测（P1-⑥，2026-11-17）**：两个 job 各自用仓库内已提交产物做 `git diff --exit-code` 校验，不跨 job 传 artifact —— backend 验 `docs/openapi/openapi.json` 与当前代码一致，frontend 验 `src/types/generated.ts` 与契约一致。契约过期即 CI 红，错误提示直接给出重新生成命令（`mvn -B test -Dtest=OpenApiContractTest` / `npm run gen:types`），避免「代码改了文档没改」的静默腐坏
+
+### 3.9 包组织：按业务域垂直切（P1-⑤，2026-11-18）
+
+- **组织方式**：由「按技术层平铺」（`controller/ service/ mapper/ entity/ dto/ vo/` 各一类桶）改为「域内纵向分层」——`com.fuljack.community` 下 8 个业务域 `auth / profile / project / article / message / stats / admin / ai`，外加无业务语义的 `common`（Result / 异常 / 全局处理）与技术设施 `infra`（config / utils / 连通性自检 controller）。每域内部再分 `controller / service / service/impl / mapper / entity / dto / vo`，只建实际存在的层（`admin`、`stats` 无 entity/mapper）
+- **收益**：改一个需求只动一个目录；域的边界（谁能依赖谁）一眼可见，`infra` 不反向依赖业务域；面试可讲「为什么这么切」——按变更频率与数据归属切，而非按框架约定切
+- **两处非显然归属**：`AuthInterceptor` 放 `auth`（只服务管理端 JWT 鉴权且调用 `AdminService`，放 `infra` 会形成 infra→业务域 的反向依赖）；`TestController`（`/api/test/hello|db|redis`）放 `infra.controller`（连通性自检，无业务数据语义）
+- **三处随包名硬编码的配置**（新增域时必须同步，否则静默失效）：① 启动类 `@MapperScan` 逐域列举 6 个 `*.mapper` 包 —— 不能扫父包，否则各域同为无注解 interface 的 `Service` 会被注册成 Mapper；② `mybatis-plus.type-aliases-package` 用折叠标量逐行列举 6 个 `*.entity` 包 —— 该字段类型是 `String`，写 YAML 数组会在绑定阶段失败；③ springdoc 目前无包路径过滤（`SwaggerConfig` 只有 info + `OpenApiCustomizer`），若将来加 `groups` / `packagesToScan` 需同步新路径
+- **回归断言**：重构不得改接口路径与 DTO/VO 结构，因此验收基准是 `docs/openapi/openapi.json` 与 `frontend/src/types/generated.ts` **字节不变**（md5 `01094041…` / `610CF3A4…`）。`mvn -B verify` 34 用例全绿 + 契约字节未变 ⇒ 零 API 行为变更
+- **已知限制**：`type-aliases-package` 的别名注册仅在 MyBatis 初始化时生效，现有测试不跑真实 SQL（RAG 为 mock、契约测试只导出文档），且工程无 Mapper XML，风险低；接入集成测试时建议补一条真实查询用例覆盖别名解析
 
 ---
 

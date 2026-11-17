@@ -835,7 +835,7 @@ async function unwrap<T>(p: Promise<ApiResult<T>>): Promise<ApiResult<T>> {
 - 前端 API 层（`api/message.ts`）
 - 前端 axios 封装（`utils/request.ts`）
 - 前端留言板组件（`components/business/MessageBoard.vue`）
-- 后端留言模块（`service/impl/MessageServiceImpl.java` 的限流逻辑本身是正确的）
+- 后端留言模块（`message/service/impl/MessageServiceImpl.java` 的限流逻辑本身是正确的）
 
 ### 最终结果
 
@@ -904,7 +904,7 @@ createTime: new Date().toISOString().slice(0, 19).replace('T', ' ')
 
 ### 涉及模块
 
-- 后端留言模块（`service/MessageService.java` / `service/impl/MessageServiceImpl.java` / `controller/MessageController.java`）
+- 后端留言模块（`message/service/MessageService.java` / `message/service/impl/MessageServiceImpl.java` / `message/controller/MessageController.java`）
 - 前端留言板组件（`components/business/MessageBoard.vue`）
 
 ### 最终结果

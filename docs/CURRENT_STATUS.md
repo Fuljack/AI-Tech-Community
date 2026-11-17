@@ -23,7 +23,7 @@ v0.1
 
 ## 当前阶段
 
-P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物 + Task-E019 上线安全加固（CORS / HTTPS+HSTS / Redis 认证）已落地，待 Docker 引擎就绪补跑容器全链路验收。**2026-11-17 结构工程化改造（P0 四项）已完成**：springdoc 顶级键修正 + 生产 profile 隔离、GitHub Actions CI 上线、前端 Vitest 最小测试（24 用例）、后端包名迁移 `com.example.techcommunity` → `com.fuljack.community`。**P1 结构可讲性改造进行中（4 项，已完成 1 项）**：数据库迁移由 Flyway 接管（`db/migration/V1__baseline.sql` + 老库 baseline 兼容）已落地；剩余 OpenAPI 契约导出、后端按业务域切包、前端目录语义化。
+P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物 + Task-E019 上线安全加固（CORS / HTTPS+HSTS / Redis 认证）已落地，待 Docker 引擎就绪补跑容器全链路验收。**2026-11-17 结构工程化改造（P0 四项）已完成**：springdoc 顶级键修正 + 生产 profile 隔离、GitHub Actions CI 上线、前端 Vitest 最小测试（24 用例）、后端包名迁移 `com.example.techcommunity` → `com.fuljack.community`。**P1 结构可讲性改造进行中（4 项，已完成 3 项）**：数据库迁移由 Flyway 接管（`db/migration/V1__baseline.sql` + 老库 baseline 兼容）、OpenAPI 契约导出（`docs/openapi/openapi.json` + `frontend/src/types/generated.ts` + CI 漂移检测）、后端按业务域垂直切包（10 个顶层域 + `common`/`infra`）已落地；剩余前端目录语义化。
 
 ## 已完成
 
@@ -126,7 +126,7 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 1. **~~Task-E018 + E019 收尾~~（已完成，2026-11-12）**—— 引擎恢复后全链路已实测通过：`docker compose build` backend / frontend 均 Built、三服务 healthy、`nginx -t` successful、`/api/*` 反代与 SPA 回退全 200、SSE `chunked` + `X-Accel-Buffering: no` + 多帧分片、Redis 键与 SQLite 文件 restart 后保留；HTTPS 侧 `tc-frontend-https` healthy，8083→301、443 首页 200 + HSTS + 四项安全头、`/api/profile` 反代 200、TLSv1.2/1.3 握手成功、SSE 在 443 下仍真流式；CORS 空白名单预检 403 无 ACAO。`docs/DEPLOYMENT.md` §十一 的 ⛔ 两行已改 ✅ 并补 3 行新记录。
    - 遗留待办：`REDIS_PASSWORD` 非空状态下「整栈」启动未复测（此前仅用临时 6380 实例验证 `--requirepass` 分支）；`/api/test/redis` 测试端点的既有缺陷仍未修（见「已知遗留」）。
 2. **Task-E020 · README + 面试稿**（约 2h）—— 项目亮点（P2 的 RAG + SSE + 三级限流 + 三种降级，P3 的容器化 + 上线安全基线）、架构图、接口清单、本地启动步骤、验收数据（性能对比 / 限流实测）；可复用 `docs/DEPLOYMENT.md` 的拓扑与端口表、§十 安全自检清单。
-3. **P1 结构可讲性改造（进行中，2026-11-17 结论；已完成 1/4）**—— 后端按业务域垂直切（profile / project / article / ai / message / stats / auth / admin，`llm` 与 `RagService` 收进 ai 域）；导出 `docs/openapi/` 契约并用 openapi-typescript 生成 `types/generated.ts`；✅ 引入 Flyway 把 `init.sql` 转为 `V1__baseline.sql`（2026-11-17 完成，见「最近更新」）；前端目录语义化 `src/features/*` 或至少拆出 `src/admin/`。对比依据见与 halo / ai-chatbot / leerob.io 的结构分析。
+3. **P1 结构可讲性改造（进行中，2026-11-18 结论；已完成 3/4）**—— ✅ 后端按业务域垂直切（`auth` / `profile` / `project` / `article` / `message` / `stats` / `admin` / `ai` + `common` / `infra`，`llm` 与 `RagService` 收进 ai 域，2026-11-18 完成，见「最近更新」）；✅ 导出 `docs/openapi/` 契约并用 openapi-typescript 生成 `types/generated.ts`（2026-11-17 完成，含 CI 漂移检测）；✅ 引入 Flyway 把 `init.sql` 转为 `V1__baseline.sql`（2026-11-17 完成）；剩余前端目录语义化 `src/features/*` 或至少拆出 `src/admin/`。对比依据见与 halo / ai-chatbot / leerob.io 的结构分析。
 
 **真实上游验证（已完成，2026-11-05，阿里云百炼 qwen-plus）**：
 
@@ -158,6 +158,24 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 | R5 | **管理端无法删除留言** —— `DELETE /api/admin/messages/{id}` 未实现 | 垃圾留言只能「隐藏」不能物理删除 | FUNCTION_REQUIREMENTS.md（Task-C010 遗留表）/ API_DOCUMENT.md § 5.3 |
 
 ## 最近更新
+
+- ✅ **P1-⑤ 后端按业务域垂直切包（2026-11-18）**：从「按技术层平铺」改为「域内纵向分层」，改一个需求只动一个目录，面试时能讲清边界划分依据。
+  - **结构**：`com.fuljack.community` 下保留 `TechCommunityApplication` + `common`（Result / BusinessException / GlobalExceptionHandler）+ `infra`（config 4、TestController、utils 4），业务拆为 `auth`（9）/ `profile`（9）/ `project`（11）/ `article`（11）/ `message`（10）/ `stats`（8）/ `admin`（7）/ `ai`（19）共 8 个域；每域内部再分 `controller / service / service/impl / mapper / entity / dto / vo`，只建实际存在的层。`llm` 6 个类与 `RagService(+Impl)` 收进 `ai` 域。
+  - **两处归属判断**：`AuthInterceptor` → `auth.interceptor`（只做管理端 JWT 鉴权，且反向调用 `AdminService`，放 infra 会让 infra 依赖业务域）；`TestController` → `infra.controller`（仅 `/api/test/hello|db|redis` 连通性自检，无业务数据语义）。
+  - **三处硬编码同步**：① `@MapperScan` 从 `"com.fuljack.community.mapper"` 改为逐域列举 6 个 `*.mapper` 包 —— 不扫父包，否则同为无注解 interface 的各域 Service 会被一并注册成 Mapper；② `mybatis-plus.type-aliases-package` 从单个 `...entity` 改为折叠标量逐行列举 6 个 `*.entity` 包 —— 该字段类型是 String，写 YAML 数组会在绑定阶段失败，MyBatis 按 `,; \t\n` 切分；③ springdoc 无包路径过滤（仅 info + `OpenApiCustomizer`），无需改动。
+  - **验收**：`mvn -B verify` exit 0、`Tests run: 34, Failures: 0, Errors: 0`（LLMClientD015Test 8 + RagServiceImplTest 25 + OpenApiContractTest 1）；**契约 `docs/openapi/openapi.json` md5 仍为 `01094041E5625D1CAEAEE2185A6A10F2`、`frontend/src/types/generated.ts` md5 仍为 `610CF3A4771989B2039FF10419BD66FE`** —— 字节未变即证明零 API 行为变更，这是本次重构最强的回归断言；旧技术层包引用全仓扫描命中 0。
+  - **改动统计**：新增 98 个 .java、删除 95 个（94 个技术层类 + 1 个 package-info）、修改 5 个 .java（启动类、common 三个类、test/package-info）+ `application.yml`。`common` 三个类的 diff 仅 import 排序与行尾换行，零语义变更。
+  - **过程中修掉的坑**：① 批量迁移脚本按「简单名是否出现在正文」重建 import，误删 `LLMClient` 的 `Reason` import → 改为从 git HEAD 全量重建；② HEAD 版本早于 P1-⑥，重建 `SwaggerConfig` import 时丢了 `Tag / Comparator / Locale / OpenApiCustomizer` → 已补全；③ `RagServiceImplTest.readSource()` 硬编码 `src/main/java/.../service/impl/RagServiceImpl.java` 路径 → 改为 `.../ai/service/impl/...`。
+  - **残留风险**：`type-aliases-package` 的别名注册只在 MyBatis 初始化时生效，现有测试未覆盖真实 SQL 执行路径（RAG 测试为 mock、契约测试只导出 OpenAPI），当前工程无 Mapper XML，影响面低；后续接入集成测试时建议补一条真实查询用例。`admin` / `stats` 域无 `entity` / `mapper`（上传与统计无独立实体表），与其他域层数不对称属预期。
+
+- ✅ **P1-⑥ OpenAPI 契约导出 + 前端类型生成（2026-11-17）**：把「接口文档靠人写」升级为「契约由代码生成、类型由契约生成、漂移由 CI 拦」，前后端接口口径从此只有一个来源。
+  - **契约生成**：新增 `backend/src/test/java/com/fuljack/community/contract/OpenApiContractTest.java`，`mvn test` 阶段以 `@SpringBootTest` + `@AutoConfigureMockMvc` 请求 `/v3/api-docs` 并落盘 `docs/openapi/openapi.json`（58 KB，OpenAPI 3.0.1，26 path / 54 schema / 14 tag）。`@DynamicPropertySource` 做环境隔离：SQLite 指向 `target/openapi-contract.db` 每次重建、`app.upload.dir` 落 target、`llm.enabled=false`、不激活任何 profile（生产 profile 仍关文档端点，nginx 404 策略不变）。
+  - **确定性**：`springdoc.writer-with-order-by-keys: true` + `SwaggerConfig` 新增 `OpenApiCustomizer`（tags 固定自然序、`operationId` 由「HTTP 方法 + 路径」派生），消除键序与自动 ID 的随机性；连跑两次 + `mvn verify` 内一次，md5 均为 `01094041E5625D1CAEAEE2185A6A10F2`，无 diff 噪音。
+  - **前端类型**：`openapi-typescript` 生成 `frontend/src/types/generated.ts`（1799 行），`package.json` 增 `gen:types` 脚本；peer 冲突（该包要求 `typescript@^5`，项目 `~6.0.2`）用 `frontend/.npmrc` 的 `legacy-peer-deps=true` 过渡，已在 `TECH_STACK.md` 记录待升级项。手写类型不回退，`vue-tsc` / `npm run build` 通过。
+  - **CI 漂移检测**：`ci.yml` 两个 job 各自校验仓库内产物，不跨 job 传 artifact —— backend `mvn -B verify` 后校验 `docs/openapi/openapi.json`，frontend `npm ci` 后重新生成并校验 `src/types/generated.ts`；不一致即红并打印重新生成命令。
+  - **实测**：`mvn -B verify` 34 用例全绿 BUILD SUCCESS；`npm run gen:types` / `npm run test`（24 用例）/ `npm run build`（3.52s）全通过；漂移演练——临时给 `AdminStatsController.overview()` 加 `@RequestParam days`，契约与类型 md5 双变、两检测脚本均 exit 1 并打出新增 `"name" : "days"`，恢复签名后 md5 还原；另在基线仓库模拟干净→漂移→恢复三路径，退出码符合预期。
+  - **注意**：契约/类型随 `mvn test` 与 `npm run gen:types` 刷新，`mvn -DskipTests package` 不会刷新契约（CI 用 `verify` 不受影响）；新增接口或改签名后必须重跑两条命令并与代码同一次提交，否则本地与 CI 都会判漂移。
+  - **配套说明**：`docs/openapi/README.md` 记录生成链路，`API_DOCUMENT.md` 顶部、`TECH_STACK.md` §3.6 / §3.8 已同步口径。
 
 - ✅ **P1-⑦ Flyway 接管数据库迁移（2026-11-17）**：把启动期「每次跑 init.sql」改为版本化迁移，表结构演进从此有可追溯的执行记录。
   - **基线**：`db/init.sql`（257 行、全幂等写法）整段转写为 `backend/src/main/resources/db/migration/V1__baseline.sql`（7 表 + 12 索引 + 种子数据，改非幂等写法）；旧 `init.sql` 删除，不留第二套建表入口。

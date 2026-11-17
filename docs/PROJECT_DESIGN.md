@@ -231,20 +231,39 @@ Markdown 源文件
 | 文档 | springdoc-openapi | Swagger UI（仅 dev profile，生产关闭） |
 | 工具 | Lombok / MapStruct | 简化代码 |
 
-### 5.2 分层结构
+### 5.2 包结构（按业务域垂直切，P1-⑤，2026-11-18）
+
+后端不再按技术层平铺，改为「域内纵向分层」，改一个需求只动一个目录：
 
 ```
-controller/    # 控制层
-service/       # 业务层
-mapper/        # 数据访问层
-entity/        # 实体类
-dto/           # 数据传输对象
-vo/            # 视图对象
-config/        # 配置类（Web / Redis / MybatisPlus）
-utils/         # 工具类（JWT / RedisUtil）
-common/        # 公共类（Result / BizException）
-interceptor/   # 拦截器（管理端登录校验）
+com.fuljack.community/
+├── TechCommunityApplication.java   # 启动类 + @MapperScan（显式列出各域 mapper 包）
+├── common/                         # 无业务语义的公共件：Result / BusinessException / GlobalExceptionHandler
+├── infra/                          # 技术设施，不反向依赖业务域
+│   ├── config/                     # MybatisPlus / Swagger / UploadStatic / Web
+│   ├── controller/                 # TestController（启动、DB、Redis 连通性自检，无业务语义）
+│   └── utils/                      # Crypto / Ip / Jwt / RedisUtil
+├── auth/                           # 管理端认证：Admin / AdminService(+Impl) / AdminMapper / AuthInterceptor / LoginVO / AdminLoginDTO
+├── profile/                        # 个人信息：Profile 域全套
+├── project/                        # 项目展示
+├── article/                        # 文章 / 博客
+├── message/                        # 留言板（含 ZSET 滑动窗口限流）
+├── stats/                          # 站点统计
+├── admin/                          # 管理端上传：AdminUploadController / UploadService(+Impl) / Upload* DTO·VO
+└── ai/                             # AI 助手全域：AiChatController、RagService(+Impl)、llm/ 包（LLMClient 等 6 类）、LLM 配置管理
 ```
+
+每个域内部统一为 `controller / service / service/impl / mapper / entity / dto / vo` 子包，只建该域实际存在的层。域内文件量：ai 19、project 11、article 11、infra 10、message 10、auth 9、profile 9、stats 8、admin 7、common 4。
+
+**必须同步维护的三处配置**（改包名或加新域时漏改会静默失效）：
+
+| 位置 | 写法 | 原因 |
+| --- | --- | --- |
+| 启动类 `@MapperScan` | 逐域列举各 `*.mapper` 包 | 扫父包会把同为无注解 interface 的 Service 接口一并注册为 Mapper |
+| `application.yml` `mybatis-plus.type-aliases-package` | 折叠标量逐行列举各 `*.entity` 包 | 字段类型是 String，写 YAML 数组会绑定失败；MyBatis 按 `,; \t\n` 切分 |
+| springdoc | 无包路径过滤（仅 OpenAPI info + 自定义 `OpenApiCustomizer`） | 若引入 groups / packagesToScan，需同步新包路径 |
+
+**约束**：包结构重构不得改变接口路径、DTO/VO 结构、SQL 与迁移脚本 —— `docs/openapi/openapi.json` 的字节内容不变即为回归基准（见 `CURRENT_STATUS.md` P1-⑤ 记录）。
 
 ### 5.3 核心模块设计
 
