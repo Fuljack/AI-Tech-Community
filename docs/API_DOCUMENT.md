@@ -592,7 +592,7 @@ curl -N -X POST http://localhost:8080/api/ai/chat \
 
 > **遗留 R5**：`DELETE /api/admin/messages/{id}`（物理删除）尚未实现，垃圾留言目前只能「隐藏」。见 [FUNCTION_REQUIREMENTS.md](file:///d:/项目/AI-Tech-Community/docs/FUNCTION_REQUIREMENTS.md) Task-C010 遗留表。
 
-> ⚠️ **业务错误约定**：本项目所有业务错误都返回 **HTTP 200**，错误码在 body 的 `code` 字段（如 `400` / `401` / `404` / `429`）。前端新增 API 调用时**必须**检查 `code !== 200` 并转 reject，否则业务错误会被静默当成成功。参考 [message.ts](file:///d:/项目/AI-Tech-Community/frontend/src/api/message.ts) 的 `unwrap()`。
+> ⚠️ **业务错误约定**：本项目所有业务错误都返回 **HTTP 200**，错误码在 body 的 `code` 字段（如 `400` / `401` / `404` / `429`）。前端新增 API 调用时**必须**检查 `code !== 200` 并转 reject，否则业务错误会被静默当成成功。参考 [message.ts](file:///d:/项目/AI-Tech-Community/frontend/src/shared/api/message.ts) 的 `unwrap()`。
 
 ---
 
@@ -902,15 +902,15 @@ curl -N -X POST http://localhost:8080/api/ai/chat \
   带 `Cache-Control: public, max-age=2592000` 与 `X-Content-Type-Options: nosniff`，`try_files $uri =404`
 - 本地 dev：`vite.config.ts` 把 `/uploads` 代理到 `http://127.0.0.1:8080`，由后端静态映射直出
 
-### 7.5 前端接入（管理页 · 2026-11-13）
+### 7.5 前端接入（管理页 · 2026-11-13，路径已随 P1-⑧ 目录语义化更新为 2026-11-18 结构）
 
 | 层 | 文件 | 职责 |
 | --- | --- | --- |
-| api 封装 | `frontend/src/api/upload.ts` | `uploadImage(file)` → 7.1；`fetchUploadFiles(query)` → 7.2；`deleteUploadFile(path)` → 7.3 |
-| 选图弹窗 | `frontend/src/components/admin/MediaLibraryDialog.vue` | 浏览 / 搜索 / 分页 / 多选 / 当场上传 / 删除；被引用时原样展示 409 中文原因；空状态提示可当场上传或把图片拷入 `uploads/` |
-| 单图字段 | `frontend/src/components/admin/ImageField.vue` | 预览 + 「从媒体库选择」+ 手填 URL（兼容外链）+ 清除 |
-| 多图字段 | `frontend/src/components/admin/GalleryField.vue` | 缩略图顺序展示、上移 / 下移 / 移除、手填 URL 追加、多选去重 |
-| 前台图片 | `frontend/src/components/common/AppImage.vue` | src 归一化 + 空值占位 + `@error` 兜底 + 「可在管理后台上传」提示 |
+| api 封装 | `frontend/src/admin/api/upload.ts` | `uploadImage(file)` → 7.1；`fetchUploadFiles(query)` → 7.2；`deleteUploadFile(path)` → 7.3 |
+| 选图弹窗 | `frontend/src/admin/components/MediaLibraryDialog.vue` | 浏览 / 搜索 / 分页 / 多选 / 当场上传 / 删除；被引用时原样展示 409 中文原因；空状态提示可当场上传或把图片拷入 `uploads/` |
+| 单图字段 | `frontend/src/admin/components/ImageField.vue` | 预览 + 「从媒体库选择」+ 手填 URL（兼容外链）+ 清除 |
+| 多图字段 | `frontend/src/admin/components/GalleryField.vue` | 缩略图顺序展示、上移 / 下移 / 移除、手填 URL 追加、多选去重 |
+| 前台图片 | `frontend/src/shared/components/AppImage.vue` | src 归一化 + 空值占位 + `@error` 兜底 + 「可在管理后台上传」提示 |
 
 | 入口 | 页面 | 写入字段 | 接口 |
 | --- | --- | --- | --- |

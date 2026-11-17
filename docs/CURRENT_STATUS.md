@@ -23,7 +23,7 @@ v0.1
 
 ## 当前阶段
 
-P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物 + Task-E019 上线安全加固（CORS / HTTPS+HSTS / Redis 认证）已落地，待 Docker 引擎就绪补跑容器全链路验收。**2026-11-17 结构工程化改造（P0 四项）已完成**：springdoc 顶级键修正 + 生产 profile 隔离、GitHub Actions CI 上线、前端 Vitest 最小测试（24 用例）、后端包名迁移 `com.example.techcommunity` → `com.fuljack.community`。**P1 结构可讲性改造进行中（4 项，已完成 3 项）**：数据库迁移由 Flyway 接管（`db/migration/V1__baseline.sql` + 老库 baseline 兼容）、OpenAPI 契约导出（`docs/openapi/openapi.json` + `frontend/src/types/generated.ts` + CI 漂移检测）、后端按业务域垂直切包（10 个顶层域 + `common`/`infra`）已落地；剩余前端目录语义化。
+P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物 + Task-E019 上线安全加固（CORS / HTTPS+HSTS / Redis 认证）已落地，待 Docker 引擎就绪补跑容器全链路验收。**2026-11-17 结构工程化改造（P0 四项）已完成**：springdoc 顶级键修正 + 生产 profile 隔离、GitHub Actions CI 上线、前端 Vitest 最小测试（24 用例）、后端包名迁移 `com.example.techcommunity` → `com.fuljack.community`。**P1 结构可讲性改造已完成（4 项全部落地，2026-11-18）**：数据库迁移由 Flyway 接管（`db/migration/V1__baseline.sql` + 老库 baseline 兼容）、OpenAPI 契约导出（`docs/openapi/openapi.json` + `frontend/src/types/generated.ts` + CI 漂移检测）、后端按业务域垂直切包（8 个业务域 + `common`/`infra`）、前端按业务域垂直切（`app` / `features` 6 域 / `shared` / `admin`）。前后端结构叙事现已一致。
 
 ## 已完成
 
@@ -126,7 +126,7 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 1. **~~Task-E018 + E019 收尾~~（已完成，2026-11-12）**—— 引擎恢复后全链路已实测通过：`docker compose build` backend / frontend 均 Built、三服务 healthy、`nginx -t` successful、`/api/*` 反代与 SPA 回退全 200、SSE `chunked` + `X-Accel-Buffering: no` + 多帧分片、Redis 键与 SQLite 文件 restart 后保留；HTTPS 侧 `tc-frontend-https` healthy，8083→301、443 首页 200 + HSTS + 四项安全头、`/api/profile` 反代 200、TLSv1.2/1.3 握手成功、SSE 在 443 下仍真流式；CORS 空白名单预检 403 无 ACAO。`docs/DEPLOYMENT.md` §十一 的 ⛔ 两行已改 ✅ 并补 3 行新记录。
    - 遗留待办：`REDIS_PASSWORD` 非空状态下「整栈」启动未复测（此前仅用临时 6380 实例验证 `--requirepass` 分支）；`/api/test/redis` 测试端点的既有缺陷仍未修（见「已知遗留」）。
 2. **Task-E020 · README + 面试稿**（约 2h）—— 项目亮点（P2 的 RAG + SSE + 三级限流 + 三种降级，P3 的容器化 + 上线安全基线）、架构图、接口清单、本地启动步骤、验收数据（性能对比 / 限流实测）；可复用 `docs/DEPLOYMENT.md` 的拓扑与端口表、§十 安全自检清单。
-3. **P1 结构可讲性改造（进行中，2026-11-18 结论；已完成 3/4）**—— ✅ 后端按业务域垂直切（`auth` / `profile` / `project` / `article` / `message` / `stats` / `admin` / `ai` + `common` / `infra`，`llm` 与 `RagService` 收进 ai 域，2026-11-18 完成，见「最近更新」）；✅ 导出 `docs/openapi/` 契约并用 openapi-typescript 生成 `types/generated.ts`（2026-11-17 完成，含 CI 漂移检测）；✅ 引入 Flyway 把 `init.sql` 转为 `V1__baseline.sql`（2026-11-17 完成）；剩余前端目录语义化 `src/features/*` 或至少拆出 `src/admin/`。对比依据见与 halo / ai-chatbot / leerob.io 的结构分析。
+3. **~~P1 结构可讲性改造~~（已完成，2026-11-18，4/4）**—— ✅ 后端按业务域垂直切（`auth` / `profile` / `project` / `article` / `message` / `stats` / `admin` / `ai` + `common` / `infra`，`llm` 与 `RagService` 收进 ai 域，2026-11-18）；✅ 导出 `docs/openapi/` 契约并用 openapi-typescript 生成 `types/generated.ts`（2026-11-17，含 CI 漂移检测）；✅ 引入 Flyway 把 `init.sql` 转为 `V1__baseline.sql`（2026-11-17）；✅ 前端目录语义化 —— `app` / `features` 6 域 / `shared` / `admin`（2026-11-18，见「最近更新」）。前后端结构叙事一致。
 
 **真实上游验证（已完成，2026-11-05，阿里云百炼 qwen-plus）**：
 
@@ -158,6 +158,14 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 | R5 | **管理端无法删除留言** —— `DELETE /api/admin/messages/{id}` 未实现 | 垃圾留言只能「隐藏」不能物理删除 | FUNCTION_REQUIREMENTS.md（Task-C010 遗留表）/ API_DOCUMENT.md § 5.3 |
 
 ## 最近更新
+
+- ✅ **P1-⑧ 前端目录语义化（2026-11-18）**：前端从 `api/ components/ composables/ stores/ utils/ views/ router/` 技术层平铺改为语义四层，与后端 P1-⑤ 形成一致的结构叙事。
+  - **结构**：`app/`（main、App、style.css、router、layouts/SiteLayout、views/NotFoundView）+ `shared/`（api 6 组纯请求封装、utils request/mock/seo、stores site/theme、components 7 个多域复用件、types）+ `features/{home, article, project, ai, resume, search}`（域内 views + 专属 components + api + composables + store + 单测）+ `admin/`（9 视图 + 3 组件 + admin/setting/upload 三组 api + store + AdminLayout）+ `types/`（index.ts + generated.ts 原位）。旧的 7 个顶层技术层目录全部消失，66 个文件迁移。
+  - **依赖方向**：`app → features → shared`、`admin → shared`，单向无环。`features` 各域之间 0 引用、`shared` 0 引用上层、`admin` 0 引用 features（已扫描验证）。
+  - **四处与原计划的偏差（都是为了守住「域间零引用」这条线）**：① `MarkdownViewer`（被 ai/article/home/project/admin 五处使用）、`ArticleCard` / `ProjectCard` / `SectionHeader`（各 2~4 处）下沉 `shared/components`，不塞进 article 域；② 未单列 `features/message` 与 `features/profile` —— `MessageBoard` 被 home/article 复用、`api/profile` 被 shared/store、home、resume、admin 复用，单列即产生跨域依赖，故归 `shared`；③ `site` / `theme` store 放 `shared/stores` 而非 `app/stores`，否则 `shared/utils/seo` 与 `features/resume` 会反向引用 app 形成目录级循环；④ `SiteLayout` 放 `app/layouts`，它内嵌 `AiFab`（ai 域）并读 site store，放 shared 会造成 shared→features 倒置。
+  - **验证**：`npm run test` 24 用例全绿（Test Files 2 passed）；`npm run build`（`vue-tsc -b` + vite）exit 0，产物 51 文件，chunk 体积告警与改造前一致；`@/` 引用解析失败 0、相对路径残留 0、旧顶层路径引用 0。
+  - **等价性硬证据**：把新旧 68 个源文件里所有引用路径字面量抹掉后做内容哈希比对，新旧集合**完全一致（0 差异）** —— 说明 256 行改动全部是引用路径，逻辑零变更。`src/types/generated.ts` 与 `docs/openapi/openapi.json` 未被触碰。
+  - **配置面**：仅 `index.html` 入口 `/src/main.ts` → `/src/app/main.ts`；`package.json` 的 `gen:types` 输出路径保持不变（CI 漂移检测依赖）。
 
 - ✅ **P1-⑤ 后端按业务域垂直切包（2026-11-18）**：从「按技术层平铺」改为「域内纵向分层」，改一个需求只动一个目录，面试时能讲清边界划分依据。
   - **结构**：`com.fuljack.community` 下保留 `TechCommunityApplication` + `common`（Result / BusinessException / GlobalExceptionHandler）+ `infra`（config 4、TestController、utils 4），业务拆为 `auth`（9）/ `profile`（9）/ `project`（11）/ `article`（11）/ `message`（10）/ `stats`（8）/ `admin`（7）/ `ai`（19）共 8 个域；每域内部再分 `controller / service / service/impl / mapper / entity / dto / vo`，只建实际存在的层。`llm` 6 个类与 `RagService(+Impl)` 收进 `ai` 域。

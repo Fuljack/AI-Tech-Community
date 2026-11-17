@@ -148,6 +148,15 @@
 - **关键能力**：声明式入场动画、滚动驱动动画
 - **项目角色**：首页 Hero、项目卡片、AI 回答打字机效果
 
+### 2.14 目录组织：按业务域垂直切（P1-⑧，2026-11-18）
+
+- **组织方式**：原 `src/{api,components,composables,stores,utils,views,router}/` 技术层平铺改为四层语义 —— `app/`（入口与装配：main、App、router、SiteLayout、404）、`shared/`（跨域共享：request/seo/mock、site/theme store、多域复用的业务组件、api 类型）、`features/{home,article,project,ai,resume,search}/`（域内 views + 专属 components + api + composables + store + 单测）、`admin/`（管理端 9 视图 + 3 组件 + admin/setting/upload 三组 api + store + AdminLayout）
+- **依赖方向**：`app → features → shared`、`admin → shared`，单向无环；`features` 各域之间零互相引用，`shared` 不反向依赖上层。入口页面（router）放 `app` 而非 features，路由表是全站装配职责
+- **判据（决定一个组件放哪）**：被 ≥2 个域使用即下沉 `shared/components`（`MarkdownViewer` 被 5 处使用、`ArticleCard` / `ProjectCard` / `SectionHeader` 各 2~4 处、`MessageBoard` 被 home/article 复用）；只被单域使用才留在该域。`api/` 层同样按此原则：`api/ai` 只服务 ai 域留在域内，其余请求封装因多域共用归 `shared/api`
+- **搬迁安全性**：已有 `@/*` 别名（tsconfig paths + vite alias）覆盖绝大多数引用，搬迁以「整串替换引用路径」为主；配置层只需改 `index.html` 的入口 `/src/main.ts` → `/src/app/main.ts`
+- **回归断言**：搬迁只允许改引用路径字面量。验收方式是抹掉所有引用路径字面量后对 68 个源文件做内容哈希比对，新旧集合必须完全一致（本次 0 差异）；外加 `npm run test` 24 用例全绿、`npm run build`（`vue-tsc -b` 类型检查 + vite 构建）exit 0
+- **固定路径**：`src/types/generated.ts` 位置不变（`npm run gen:types` 输出与 CI 漂移检测都依赖它），域重组不碰契约产物
+
 ---
 
 ## 三、后端技术栈

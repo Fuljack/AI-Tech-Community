@@ -16,6 +16,8 @@ AIGC:
 > **阅读对象**：开发者本人 + Trae（AI 编程助手）。
 >
 > **协作方式**：对 Trae 说「执行 `FUNCTION_REQUIREMENTS.md` 中的 Task-xxx」，即可一次性领取任务。
+>
+> **前端路径口径（2026-11-18）**：P1-⑧ 已把前端目录改为 `src/{app,shared,features/*,admin}/`。下文各 Task 的步骤清单保留了任务书编写当时（技术层平铺）的路径，仅作历史任务描述；新写代码请按 `docs/PROJECT_DESIGN.md` §二 与 `docs/TECH_STACK.md` §2.14 的现结构与依赖方向落位（`app → features → shared`）。
 
 ---
 
@@ -881,8 +883,8 @@ Editor
 
 **关键文件**：
 - 后端 [ArticleController.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/fuljack/community/article/controller/ArticleController.java) / [ArticleServiceImpl.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/fuljack/community/article/service/impl/ArticleServiceImpl.java)（浏览量 Redis 计数 + tags 反序列化）
-- 前端 [ArticlesView.vue](file:///d:/项目/AI-Tech-Community/frontend/src/views/ArticlesView.vue) / [ArticleDetailView.vue](file:///d:/项目/AI-Tech-Community/frontend/src/views/ArticleDetailView.vue)（TOC + 阅读进度条）
-- 组件 [ArticleTOC.vue](file:///d:/项目/AI-Tech-Community/frontend/src/components/business/ArticleTOC.vue) / [MarkdownViewer.vue](file:///d:/项目/AI-Tech-Community/frontend/src/components/business/MarkdownViewer.vue)（headings 收集 + normalize）
+- 前端 [ArticlesView.vue](file:///d:/项目/AI-Tech-Community/frontend/src/features/article/views/ArticlesView.vue) / [ArticleDetailView.vue](file:///d:/项目/AI-Tech-Community/frontend/src/features/article/views/ArticleDetailView.vue)（TOC + 阅读进度条）
+- 组件 [ArticleTOC.vue](file:///d:/项目/AI-Tech-Community/frontend/src/features/article/components/ArticleTOC.vue) / [MarkdownViewer.vue](file:///d:/项目/AI-Tech-Community/frontend/src/shared/components/MarkdownViewer.vue)（headings 收集 + normalize）
 - 数据 [init.sql](file:///d:/项目/AI-Tech-Community/backend/src/main/resources/db/init.sql) 3 条种子文章
 
 **依赖**：Task-A001 / Task-A002 / Task-A003
@@ -956,9 +958,9 @@ Editor
 **关键文件**：
 - 后端 [MessageServiceImpl.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/fuljack/community/message/service/impl/MessageServiceImpl.java)（ZSET 滑动窗口限流 + email/ip 隔离）
 - 后端 [MessageController.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/fuljack/community/message/controller/MessageController.java) / [AdminMessageController.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/fuljack/community/message/controller/AdminMessageController.java)
-- 前端 [MessageBoard.vue](file:///d:/项目/AI-Tech-Community/frontend/src/components/business/MessageBoard.vue)
-- 前端 [AdminMessageListView.vue](file:///d:/项目/AI-Tech-Community/frontend/src/views/admin/AdminMessageListView.vue)
-- 前端 [message.ts](file:///d:/项目/AI-Tech-Community/frontend/src/api/message.ts)（含 `unwrap()` 业务码守卫，**新增 API 必须照做**）
+- 前端 [MessageBoard.vue](file:///d:/项目/AI-Tech-Community/frontend/src/shared/components/MessageBoard.vue)
+- 前端 [AdminMessageListView.vue](file:///d:/项目/AI-Tech-Community/frontend/src/admin/views/AdminMessageListView.vue)
+- 前端 [message.ts](file:///d:/项目/AI-Tech-Community/frontend/src/shared/api/message.ts)（含 `unwrap()` 业务码守卫，**新增 API 必须照做**）
 
 #### ⚠️ 本任务遗留（暂缓实现 · 不阻塞验收）
 
@@ -1024,7 +1026,7 @@ Editor
 
 **关键文件**：
 - 后端 [ProfileServiceImpl.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/fuljack/community/profile/service/impl/ProfileServiceImpl.java)（parseEducation / parseExperience）
-- 前端 [ResumeView.vue](file:///d:/项目/AI-Tech-Community/frontend/src/views/ResumeView.vue)
+- 前端 [ResumeView.vue](file:///d:/项目/AI-Tech-Community/frontend/src/features/resume/views/ResumeView.vue)
 - 数据 [init.sql](file:///d:/项目/AI-Tech-Community/backend/src/main/resources/db/init.sql) profile 表 education / experience 种子
 
 **本次发现并已修复的 Bug**：

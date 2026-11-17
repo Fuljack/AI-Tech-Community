@@ -15,6 +15,8 @@ AIGC:
 
 > 项目问题解决知识库。记录开发过程中遇到的 Bug、异常、配置错误、架构问题、数据问题，以及最终解决方案。
 
+> **前端路径口径说明（2026-11-18）**：P1-⑧ 已把前端目录从 `src/{api,components,composables,stores,utils,views,router}/` 技术层平铺改为 `src/{app,shared,features/*,admin}/`。本文件各条目中的前端文件路径**保留问题发生当时的原路径**（还原现场、便于对照历史 commit），映射关系为：`src/api/*` → `src/shared/api/*`（`ai` → `src/features/ai/api/`，`admin`/`setting`/`upload` → `src/admin/api/`）；`src/components/common|business|layout/*` → `src/shared/components/*`（`SiteLayout` → `src/app/layouts/`，`Hero`/`SkillCloud` → `src/features/home/components/`，`ArticleTOC` → `src/features/article/components/`）；`src/views/*` → 对应 `src/features/<域>/views/*`；`src/views/admin/*` → `src/admin/views/*`；`src/stores/{site,theme}` → `src/shared/stores/`（`admin` → `src/admin/stores/`，`chat` → `src/features/ai/stores/`）；`src/utils/*` → `src/shared/utils/*`（`sse` → `src/features/ai/utils/`）；`src/router/index.ts` → `src/app/router/index.ts`。当前结构以 `docs/PROJECT_DESIGN.md` §二 与 `docs/TECH_STACK.md` §2.14 为准。
+
 ---
 
 ## 目录
@@ -135,7 +137,7 @@ AIGC:
 
 **前端修复**（不修改后端、避免改 DB seed 数据带来的回归）：
 
-- [MarkdownViewer.vue](file:///d:/项目/AI-Tech-Community/frontend/src/components/business/MarkdownViewer.vue) 新增 `normalize(s)` 函数：
+- [MarkdownViewer.vue](file:///d:/项目/AI-Tech-Community/frontend/src/shared/components/MarkdownViewer.vue) 新增 `normalize(s)` 函数：
   ```ts
   function normalize(s: string): string {
     return s.replace(/\\r\\n|\\n|\\r/g, (m) =>

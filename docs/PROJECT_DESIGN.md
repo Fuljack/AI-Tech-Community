@@ -27,27 +27,29 @@
 
 ## 二、页面规划与信息架构
 
-```
-src/views
-├── Home.vue         首页（个人简介 + 技术能力 + 亮点项目 + 入口）
-├── About.vue        关于我（详细介绍 + 技术标签云）
-├── Projects.vue     项目展示（卡片网格 + 标签筛选）
-├── ProjectDetail.vue  项目详情（架构 / 截图 / 链接）
-├── Blog.vue         博客列表（分类 + 标签）
-├── BlogDetail.vue   博客详情（Markdown 渲染 + 代码高亮 + 目录）
-├── Resume.vue       在线简历 + 导出 PDF
-└── AIChatView.vue   AI 个人助手（对话式，公开可访问 · 无需登录）
-```
-
-可选：管理端
+前端目录同样按业务域垂直切（P1-⑧，2026-11-18 落地），不再按 `views/ components/ stores/` 技术层平铺：
 
 ```
-src/views/admin
-├── Login.vue
-├── Dashboard.vue
-├── ProjectEditor.vue
-└── ArticleEditor.vue
+src/
+├── app/            入口与装配层：main.ts、App.vue、style.css、router/、layouts/SiteLayout.vue、views/NotFoundView.vue
+├── shared/         跨域共享：api/（article·project·profile·message·stats·auth 的纯请求封装）、
+│                   utils/（request·mock·seo）、stores/（site·theme）、
+│                   components/（AppImage·MarkdownViewer·ArticleCard·ProjectCard·MessageBoard·SectionHeader·ThemeToggle）、
+│                   types/（api.ts·html2pdf.d.ts）
+├── features/
+│   ├── home/       首页（个人简介 + 技术能力 + 亮点项目）：views/HomeView + Hero / SkillCloud + useHomeData
+│   ├── article/    博客列表与详情：ArticlesView / ArticleDetailView + ArticleTOC + useArticlesData
+│   ├── project/    项目列表与详情：ProjectsView / ProjectDetailView + useProjectsData
+│   ├── ai/         AI 个人助手（公开免登录 · 全站悬浮）：AiChatPanel / AiFab + api/ai + stores/chat + utils/sse（含单测）
+│   ├── resume/     在线简历 + 导出 PDF：ResumeView
+│   └── search/     全站搜索：SearchView + SearchBar / HighlightText + useSearchData
+├── admin/          管理端（登录、仪表盘、项目/文章/留言/个人资料/设置）：views 9 个 + components 3 个 + api（admin·setting·upload）+ stores/admin + layouts/AdminLayout
+└── types/          index.ts（对外类型汇总）+ generated.ts（由 OpenAPI 契约生成，路径固定供 CI 校验）
 ```
+
+依赖方向是单向的：`app → features → shared`，`admin → shared`；`features` 各域之间零互相引用，`shared` 不反向依赖任何上层。被多个域复用的业务组件（`MarkdownViewer` 被 ai/article/home/project/admin 五处使用，`ArticleCard` / `ProjectCard` / `SectionHeader` 各被 2~4 处使用，`MessageBoard` 被 home/article 复用）一律下沉 `shared/components`，而不是塞进某个域后制造跨域引用。
+
+> 与早期规划（原 `src/views/*.vue` + `src/views/admin/*`）的对应关系：`Home.vue` → `app` 下路由 + `features/home/views/HomeView.vue`；`About.vue` 未单列页面，内容并入首页与简历页；`AIChatView.vue` 未单列页面，改为全站悬浮 `features/ai/AiFab`；`Blog.vue` / `BlogDetail.vue` → `features/article`；`ProjectDetail.vue` → `features/project`；`Resume.vue` → `features/resume`；管理端 4 页已扩为 9 个视图。
 
 ---
 

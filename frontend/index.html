@@ -15,7 +15,7 @@
     <script>
       // 主题初始化（Task-C014）
       // 必须在 Vue 加载前同步执行，否则暗色用户会先看到一帧亮色（白屏闪烁）。
-      // 逻辑与 src/stores/theme.ts 保持一致。
+      // 逻辑与 src/shared/stores/theme.ts 保持一致。
       ;(function () {
         try {
           var pref = localStorage.getItem('theme_preference')
@@ -34,6 +34,6 @@
   </head>
   <body>
     <div id="app"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/app/main.ts"></script>
   </body>
 </html>

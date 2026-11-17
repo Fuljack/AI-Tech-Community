@@ -1,5 +1,5 @@
-export * from './api'
-import type { SkillStacks } from './api'
+export * from '@/shared/types/api'
+import type { SkillStacks } from '@/shared/types/api'
 
 /** 教育背景条目（对齐后端 GET /api/profile） */
 export interface Education {
