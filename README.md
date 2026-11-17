@@ -42,7 +42,7 @@ AI-Tech-Community/
 │   └── PROBLEM_RESOLUTION.md # 问题复盘
 ├── backend/                  # Spring Boot 后端
 │   └── src/main/
-│       ├── java/com/example/techcommunity/
+│       ├── java/com/fuljack/community/
 │       │   ├── controller / service / mapper / entity
 │       │   ├── dto / vo / config / utils / common / interceptor
 │       └── resources/

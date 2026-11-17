@@ -16,7 +16,7 @@ AI 增强型个人开发者主页 · 后端服务。
 ## 目录结构
 
 ```
-src/main/java/com/example/techcommunity/
+src/main/java/com/fuljack/community/
 ├── TechCommunityApplication.java     # 启动类
 ├── common/                            # 通用：Result / 业务异常 / 全局异常
 ├── config/                            # WebMvc / MyBatis Plus / Swagger
