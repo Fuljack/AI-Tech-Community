@@ -19,11 +19,11 @@ AIGC:
 
 ## 当前版本
 
-v0.1
+v0.2.0
 
 ## 当前阶段
 
-P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物 + Task-E019 上线安全加固（CORS / HTTPS+HSTS / Redis 认证）已落地，待 Docker 引擎就绪补跑容器全链路验收。**2026-11-17 结构工程化改造（P0 四项）已完成**：springdoc 顶级键修正 + 生产 profile 隔离、GitHub Actions CI 上线、前端 Vitest 最小测试（24 用例）、后端包名迁移 `com.example.techcommunity` → `com.fuljack.community`。**P1 结构可讲性改造已完成（4 项全部落地，2026-11-18）**：数据库迁移由 Flyway 接管（`db/migration/V1__baseline.sql` + 老库 baseline 兼容）、OpenAPI 契约导出（`docs/openapi/openapi.json` + `frontend/src/types/generated.ts` + CI 漂移检测）、后端按业务域垂直切包（8 个业务域 + `common`/`infra`）、前端按业务域垂直切（`app` / `features` 6 域 / `shared` / `admin`）。前后端结构叙事现已一致。
+P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物 + Task-E019 上线安全加固（CORS / HTTPS+HSTS / Redis 认证）已落地，待 Docker 引擎就绪补跑容器全链路验收。**2026-11-17 结构工程化改造（P0 四项）已完成**：springdoc 顶级键修正 + 生产 profile 隔离、GitHub Actions CI 上线、前端 Vitest 最小测试（24 用例）、后端包名迁移 `com.example.techcommunity` → `com.fuljack.community`。**P1 结构可讲性改造已完成（4 项全部落地，2026-11-18）**：数据库迁移由 Flyway 接管（`db/migration/V1__baseline.sql` + 老库 baseline 兼容）、OpenAPI 契约导出（`docs/openapi/openapi.json` + `frontend/src/types/generated.ts` + CI 漂移检测）、后端按业务域垂直切包（8 个业务域 + `common`/`infra`）、前端按业务域垂直切（`app` / `features` 6 域 / `shared` / `admin`）。前后端结构叙事现已一致。**P1 端到端验收已通过（2026-11-18，12 项全通过 / 0 失败 / 0 无法验证）**：后端 `mvn -B verify` 34 用例 0 失败；OpenAPI 契约与生成类型 md5 零漂移，`npm run gen:types` 重生成后字节不变；Flyway 全新建库迁移成功、老库 baseline 兼容分支不重跑 V1；真实 SQL 路径 4 个公开读接口与 5 个鉴权管理接口全部 `code=200`，留言写入读回正常；启动日志中 SQL 绑定异常 / 类型别名 / 语法错误命中均为 0；前端 `npm run test` 24 用例全绿、`npm run build` 通过，预览下 `/` `/projects` `/blog/*` `/admin/login` `/resume` `/search` 全 200。
 
 ## 已完成
 
