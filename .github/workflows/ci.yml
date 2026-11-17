@@ -1,0 +1,75 @@
+name: CI
+
+# 触发：主干推送 / PR / 手动。
+# 目的：把「能编译 → 能过测试 → 前端能打包」变成每次提交的硬门槛，
+# 避免像 springdoc 缩进失效、包名残留这类问题静默流进主干。
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+# 同一分支连推时取消上一次，省 runner 也避免旧结果覆盖新结果
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: backend (JDK 17 + mvn -B verify)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          # 缓存 ~/.m2/repository，命中时跳过重复下载依赖
+          cache: maven
+
+      # verify > package：会跑 surefire 单测，单测失败即 job 失败
+      - name: Build & test (mvn -B verify)
+        run: mvn -B verify
+
+      - name: Upload surefire reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-surefire-reports
+          path: backend/target/surefire-reports/
+          if-no-files-found: ignore
+
+  frontend:
+    name: frontend (Node 22 + npm ci + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          # 依赖 lockfile 做缓存 key：package-lock.json 变了才重新装
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # npm ci 严格按 lockfile 安装，保证 CI 与本地一致
+      - name: Install deps (npm ci)
+        run: npm ci
+
+      - name: Unit tests (vitest)
+        run: npm run test
+
+      # build 内含 vue-tsc -b 类型检查：类型错误同样视为失败
+      - name: Build (vue-tsc + vite build)
+        run: npm run build
