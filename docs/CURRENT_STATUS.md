@@ -23,7 +23,7 @@ v0.1
 
 ## 当前阶段
 
-P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物 + Task-E019 上线安全加固（CORS / HTTPS+HSTS / Redis 认证）已落地，待 Docker 引擎就绪补跑容器全链路验收
+P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物 + Task-E019 上线安全加固（CORS / HTTPS+HSTS / Redis 认证）已落地，待 Docker 引擎就绪补跑容器全链路验收。**2026-11-17 结构工程化改造（P0 四项）已完成**：springdoc 顶级键修正 + 生产 profile 隔离、GitHub Actions CI 上线、前端 Vitest 最小测试（24 用例）、后端包名迁移 `com.example.techcommunity` → `com.fuljack.community`
 
 ## 已完成
 
@@ -31,6 +31,7 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 - [x] 技术栈确定
 - [x] Task-A001 初始化前端工程（Vue3 + Vite + TS + Tailwind + Pinia + Router）
 - [x] Task-A002 初始化后端工程（Spring Boot 3 + MyBatis Plus + SQLite + Redis + JWT + springdoc）
+- [x] Task-F001 结构与工程化改造（2026-11-17）：springdoc 顶级键修正 + `application-prod.yml` 关闭文档端点 + compose 默认 `prod` profile + nginx 双段 404 兜底；新增 `.github/workflows/ci.yml`；前端 Vitest（`utils/sse.ts` 纯函数抽取 + 24 用例全绿）；包名迁移 `com.fuljack.community`（101 个 Java 文件 / 287 处引用，`mvn -B clean verify` 33 用例全绿）。容器侧复验（2026-11-17 17:47）：镜像重建后三服务 healthy、后端启动日志 `The following 1 profile is active: "prod"`、`docker compose exec frontend nginx -t` syntax ok、首页 200 / `/api/profile` 200、经 nginx 的 `/v3/api-docs` 与 `/swagger-ui/index.html` 均 404 `Not Found`、直连 8080 返回业务 404 JSON
 - [x] Task-A003 数据库初始化与种子数据：6 张表 + admin/profile/project/article 种子，`backend/src/main/resources/db/init.sql`
 - [x] 切换数据库：MySQL → **SQLite 3**（零运维单文件库 `.data/sqlite/tech_community.db`）
 - [x] Task-A004 后端启动期自动执行 init.sql：`spring.sql.init.mode=always` + `schema-locations=classpath:/db/init.sql`（Task-B006 引入）
@@ -125,6 +126,7 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 1. **~~Task-E018 + E019 收尾~~（已完成，2026-11-12）**—— 引擎恢复后全链路已实测通过：`docker compose build` backend / frontend 均 Built、三服务 healthy、`nginx -t` successful、`/api/*` 反代与 SPA 回退全 200、SSE `chunked` + `X-Accel-Buffering: no` + 多帧分片、Redis 键与 SQLite 文件 restart 后保留；HTTPS 侧 `tc-frontend-https` healthy，8083→301、443 首页 200 + HSTS + 四项安全头、`/api/profile` 反代 200、TLSv1.2/1.3 握手成功、SSE 在 443 下仍真流式；CORS 空白名单预检 403 无 ACAO。`docs/DEPLOYMENT.md` §十一 的 ⛔ 两行已改 ✅ 并补 3 行新记录。
    - 遗留待办：`REDIS_PASSWORD` 非空状态下「整栈」启动未复测（此前仅用临时 6380 实例验证 `--requirepass` 分支）；`/api/test/redis` 测试端点的既有缺陷仍未修（见「已知遗留」）。
 2. **Task-E020 · README + 面试稿**（约 2h）—— 项目亮点（P2 的 RAG + SSE + 三级限流 + 三种降级，P3 的容器化 + 上线安全基线）、架构图、接口清单、本地启动步骤、验收数据（性能对比 / 限流实测）；可复用 `docs/DEPLOYMENT.md` 的拓扑与端口表、§十 安全自检清单。
+3. **P1 结构可讲性改造（未开始，2026-11-17 结论）**—— 后端按业务域垂直切（profile / project / article / ai / message / stats / auth / admin，`llm` 与 `RagService` 收进 ai 域）；导出 `docs/openapi/` 契约并用 openapi-typescript 生成 `types/generated.ts`；引入 Flyway 把 `init.sql` 转为 `V1__baseline.sql`；前端目录语义化 `src/features/*` 或至少拆出 `src/admin/`。对比依据见与 halo / ai-chatbot / leerob.io 的结构分析。
 
 **真实上游验证（已完成，2026-11-05，阿里云百炼 qwen-plus）**：
 

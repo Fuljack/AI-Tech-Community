@@ -221,11 +221,18 @@
 
 - **关键能力**：自动生成 OpenAPI 3 规范 + Swagger UI
 - **项目角色**：开发与联调时接口文档
+- **环境隔离**（2026-11-17）：`springdoc.*` 是**顶级配置前缀**，此前误写为 `spring:` 的子键，导致 `operations-sorter: method` 静默失效（详见 `PROBLEM_RESOLUTION.md`）。已提升为顶级键；新增 `application-prod.yml` 关闭 `api-docs` 与 `swagger-ui`；容器默认 `SPRING_PROFILES_ACTIVE=prod`；nginx 对 `/swagger-ui`、`/v3/api-docs` 直接 404
 
 ### 3.7 Lombok + MapStruct
 
 - **Lombok**：`@Data` / `@Builder` / `@Slf4j`
 - **MapStruct**：编译期生成 Bean 映射代码
+
+### 3.8 测试与持续集成
+
+- **前端单测**：Vitest + jsdom（`npm run test`，24 用例）。SSE 帧解析从 `api/ai.ts` 抽为 `src/utils/sse.ts` 纯函数后单测——覆盖半帧残留、CRLF、心跳注释帧、非法 JSON 静默丢弃、`[DONE]` 停止解析、多字节字符被切片切开后拼回、流尾缺空行兜底；`stores/chat.ts` 覆盖 sessionId 生成/恢复/非法值丢弃、pending→streaming、空增量无副作用、abort 置 `stopped` 并落盘、150ms 节流（fake timers）
+- **后端单测**：JUnit 5 + Mockito，`mvn -B verify` 共 33 用例（LLM 客户端 8 + RAG 服务 25）
+- **CI**：`.github/workflows/ci.yml` 双 job —— `backend`（temurin 17 + maven 缓存 + `mvn -B verify`，失败上传 surefire 报告）、`frontend`（Node 22 + npm 缓存 + `npm ci` + `npm run test` + `npm run build`）；push / PR / 手动触发，同分支旧任务自动取消
 
 ---
 

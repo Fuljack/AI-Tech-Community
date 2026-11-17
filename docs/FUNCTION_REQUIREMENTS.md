@@ -746,7 +746,7 @@ Editor
 [ ] mvn spring-boot:run 验证启动
 [ ] 调整 application.yml：端口 8080 / SQLite / Redis 配置
 [ ] 建立分层包结构
-    com.example.techcommunity
+    com.fuljack.community
       ├── controller
       ├── service / service.impl
       ├── mapper
@@ -762,7 +762,7 @@ Editor
 **验收**：
 
 - [ ] `GET /api/test/hello` 返回 200 + `{code:200, message:"ok"}`
-- [ ] Swagger UI 可见 `/swagger-ui.html`
+- [x] Swagger UI 在开发环境可见 `/swagger-ui.html`；生产 profile 关闭（2026-11-17 补齐 profile 隔离，见 `TECH_STACK.md` §3.6）
 
 ---
 
@@ -884,7 +884,7 @@ Editor
 **验收**：列表筛选、详情渲染、TOC、阅读进度条、+1 浏览量全部正常；`npm run build` 183 modules 通过；接口实测列表/详情/slug/category 筛选均 200。
 
 **关键文件**：
-- 后端 [ArticleController.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/example/techcommunity/controller/ArticleController.java) / [ArticleServiceImpl.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/example/techcommunity/service/impl/ArticleServiceImpl.java)（浏览量 Redis 计数 + tags 反序列化）
+- 后端 [ArticleController.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/fuljack/community/controller/ArticleController.java) / [ArticleServiceImpl.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/fuljack/community/service/impl/ArticleServiceImpl.java)（浏览量 Redis 计数 + tags 反序列化）
 - 前端 [ArticlesView.vue](file:///d:/项目/AI-Tech-Community/frontend/src/views/ArticlesView.vue) / [ArticleDetailView.vue](file:///d:/项目/AI-Tech-Community/frontend/src/views/ArticleDetailView.vue)（TOC + 阅读进度条）
 - 组件 [ArticleTOC.vue](file:///d:/项目/AI-Tech-Community/frontend/src/components/business/ArticleTOC.vue) / [MarkdownViewer.vue](file:///d:/项目/AI-Tech-Community/frontend/src/components/business/MarkdownViewer.vue)（headings 收集 + normalize）
 - 数据 [init.sql](file:///d:/项目/AI-Tech-Community/backend/src/main/resources/db/init.sql) 3 条种子文章
@@ -958,8 +958,8 @@ Editor
 **验收**：`mvn package` + `npm run build`（410 modules）通过；接口实测：提交 200 / 二次提交 429 / 缺字段 400 / 非法 targetType 400 / 管理端无 token 401 / 显隐切换后前台列表同步增减；浏览器实测：首页与文章页留言板渲染 + 提交 + 隔离（文章页只显示本文章留言）全部通过，管理端显隐切换联动前台通过，控制台无报错。
 
 **关键文件**：
-- 后端 [MessageServiceImpl.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/example/techcommunity/service/impl/MessageServiceImpl.java)（ZSET 滑动窗口限流 + email/ip 隔离）
-- 后端 [MessageController.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/example/techcommunity/controller/MessageController.java) / [AdminMessageController.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/example/techcommunity/controller/AdminMessageController.java)
+- 后端 [MessageServiceImpl.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/fuljack/community/service/impl/MessageServiceImpl.java)（ZSET 滑动窗口限流 + email/ip 隔离）
+- 后端 [MessageController.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/fuljack/community/controller/MessageController.java) / [AdminMessageController.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/fuljack/community/controller/AdminMessageController.java)
 - 前端 [MessageBoard.vue](file:///d:/项目/AI-Tech-Community/frontend/src/components/business/MessageBoard.vue)
 - 前端 [AdminMessageListView.vue](file:///d:/项目/AI-Tech-Community/frontend/src/views/admin/AdminMessageListView.vue)
 - 前端 [message.ts](file:///d:/项目/AI-Tech-Community/frontend/src/api/message.ts)（含 `unwrap()` 业务码守卫，**新增 API 必须照做**）
@@ -1027,7 +1027,7 @@ Editor
 **验收**：`mvn package` + `npm run build` 通过；`GET /api/profile` 实测返回 `education` / `experience` 各 1 条；浏览器实测简历页 4 个 Section + 5 条条目全部渲染，无控制台报错。
 
 **关键文件**：
-- 后端 [ProfileServiceImpl.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/example/techcommunity/service/impl/ProfileServiceImpl.java)（parseEducation / parseExperience）
+- 后端 [ProfileServiceImpl.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/fuljack/community/service/impl/ProfileServiceImpl.java)（parseEducation / parseExperience）
 - 前端 [ResumeView.vue](file:///d:/项目/AI-Tech-Community/frontend/src/views/ResumeView.vue)
 - 数据 [init.sql](file:///d:/项目/AI-Tech-Community/backend/src/main/resources/db/init.sql) profile 表 education / experience 种子
 

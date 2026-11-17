@@ -70,7 +70,7 @@ docker compose logs -f backend
 
 - 站点首页 <http://localhost:8082>
 - AI 助手 <http://localhost:8082/ai>
-- 接口文档 <http://localhost:8082/swagger-ui/index.html>（生产可删掉 nginx.conf 里对应两段）
+- 接口文档 <http://localhost:8082/swagger-ui/index.html> —— **仅开发环境可见**。容器默认以 `SPRING_PROFILES_ACTIVE=prod` 启动，该路径与 `/v3/api-docs` 已由 `application-prod.yml` 关闭，且 nginx 两段 `location` 直接返回 404（双保险）。**要看文档必须同时放开两层**：`SPRING_PROFILES_ACTIVE=dev` **且** 临时注释掉 nginx 两段 `location`——nginx 那层是硬编码 404，不看 profile。本地开发建议直接 `mvn spring-boot:run` 访问 `localhost:8080/swagger-ui/index.html`，不绕 nginx 最省事
 
 ---
 
@@ -90,6 +90,7 @@ docker compose logs -f backend
 | `REDIS_PASSWORD` | 空 | Redis 认证口令。非空时 compose 以 `--requirepass` 启动 Redis，后端同名变量注入 Lettuce；**上线必填**，`openssl rand -base64 32` 生成 |
 | `CORS_ALLOWED_ORIGINS` | 空 | 跨域白名单（逗号分隔、精确来源）。同源部署下浏览器不触发跨域，**容器部署留空即不开放跨域**（compose 以空值透传，覆盖 `application.yml` 的本地默认值）；本地 `npm run dev` 直连 8080 时用 `application.yml` 默认的 5173 / 8082 四来源。**留空或含 `*` 一律不开放跨域**（不会回落通配） |
 | `HTTPS_PORT` | `443` | HTTPS 版前端（`--profile https`）在宿主机映射的 443 端口 |
+| `SPRING_PROFILES_ACTIVE` | `prod` | Spring 生效 profile。`prod` 关闭 springdoc（`/v3/api-docs`、`/swagger-ui` 不再输出任何内容）；本地要看接口文档用 `SPRING_PROFILES_ACTIVE=dev` |
 | `JAVA_OPTS` | `-XX:MaxRAMPercentage=70 …` | JVM 参数 |
 
 容器内另有两条由 compose 固定注入的关键变量（对应 `application.yml` 的占位符）：
@@ -292,7 +293,7 @@ docker compose up -d --force-recreate redis backend
 - [ ] 后端返回头中 `Access-Control-Allow-Origin` 只出现真实来源（或不出现）
 - [ ] `docker compose ps` 三/四个容器均 healthy
 - [ ] `grep -r "sk-" frontend/dist` 与后端日志均零命中
-- [ ] Swagger 两段 location 已按需删除（生产不建议暴露 `/v3/api-docs`）
+- [ ] 生产 profile 下两条链路都要验：经 nginx 访问返回 404 + `Not Found` 纯文本（nginx 层拦截），直连后端 8080 返回业务 404 JSON（springdoc 层关闭）。注意直连时 **HTTP 状态码仍是 200** —— 全局异常处理器会把未匹配路由包成统一响应体，判定以**响应体**为准
 
 ---
 

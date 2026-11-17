@@ -228,7 +228,7 @@ Markdown 源文件
 | 缓存 | Redis | 热点数据 / 浏览计数 / 限流 |
 | 认证 | JWT (jjwt) | 管理端登录态 |
 | AI | LLM API + 简易 RAG | AI 助手 |
-| 文档 | springdoc-openapi | Swagger UI |
+| 文档 | springdoc-openapi | Swagger UI（仅 dev profile，生产关闭） |
 | 工具 | Lombok / MapStruct | 简化代码 |
 
 ### 5.2 分层结构
@@ -707,7 +707,8 @@ data: [DONE]
 | --- | --- |
 | 代码规范 | ESLint + Prettier |
 | Git Hooks | Husky + lint-staged |
-| 测试 | Vitest（关键函数） |
+| 测试 | Vitest（前端 SSE 解析 + chat store）/ JUnit 5 + Mockito |
+| CI | GitHub Actions（backend `mvn -B verify` + frontend `test` / `build`） |
 | 提交规范 | Conventional Commits |
 | 部署 | Docker + docker-compose |
 

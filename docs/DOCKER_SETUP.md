@@ -120,6 +120,8 @@ curl http://localhost:8080/api/test/redis
 ### Swagger UI（看所有接口）
 浏览器打开：http://localhost:8080/swagger-ui.html
 
+> 2026-11-17 起容器默认以 `SPRING_PROFILES_ACTIVE=prod` 启动，Swagger 与 OpenAPI 已关闭；且 nginx 对 `/swagger-ui`、`/v3/api-docs` 硬编码 404，**光切 dev profile 也看不到**，需连 nginx 两段 `location` 一起放开。本地开发直接裸跑后端（不经 nginx）最省事，详见 `DEPLOYMENT.md` §四。
+
 ---
 
 ## 5. 日常使用

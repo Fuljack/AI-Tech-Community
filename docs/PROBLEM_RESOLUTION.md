@@ -1475,7 +1475,7 @@ private String allowedOrigins;
 
 ### 涉及模块
 
-- `backend/src/main/java/com/example/techcommunity/config/WebConfig.java`
+- `backend/src/main/java/com/fuljack/community/config/WebConfig.java`
 - `backend/src/main/resources/application.yml`（`app.cors.allowed-origins`）
 - `.env.example`（`CORS_ALLOWED_ORIGINS`）
 - `docs/API_DOCUMENT.md`（跨域策略）、`docs/DEPLOYMENT.md`（§10.3）
@@ -1833,4 +1833,55 @@ docker compose up -d backend
 ### 经验总结
 
 往 named volume 里写文件时，**权限模型跟着写入方走，不跟着目标容器的运行用户走**。凡是替换容器内数据文件，都要同时确认「属主/权限 + 伴生文件（`-wal`/`-shm`）」，`SQLITE_CANTOPEN` 优先查权限而不是查路径是否存在。
+*（内容由AI生成，仅供参考）*
+
+## springdoc 配置误置于 spring 命名空间导致配置静默失效，生产环境暴露完整接口文档
+
+### 问题描述
+
+`backend/src/main/resources/application.yml` 中 `springdoc:` 段被缩进为 `spring:` 的子键，而 springdoc-openapi 的全部配置项前缀是顶级 `springdoc.*`，整段配置从未被绑定；同时缺少 profile 隔离，公网站点可直接访问 Swagger UI 与完整 OpenAPI 描述。
+
+### 错误表现
+
+- 启动无任何报错或告警，`/v3/api-docs`、`/swagger-ui/index.html` 均返回 200，表面看配置"生效了"；
+- 配置里的 `operations-sorter: method`（接口按 HTTP 方法排序）从未生效，文档中接口顺序与源码声明顺序一致；
+- 生产环境与开发环境行为完全相同，`/v3/api-docs` 直接吐出约 38 KB 完整接口定义。
+
+### 问题原因
+
+YAML 缩进决定层级。`springdoc` 作为 `spring:` 的子级时被解析成未知属性 `spring.springdoc.*`，宽松绑定找不到对应的 `@ConfigurationProperties`，未知属性默认静默忽略——既不报错也不生效。端点之所以"能用"，是因为 `api-docs.enabled`、`swagger-ui.enabled` 的默认值本就是 `true`，默认路径也正好是 `/v3/api-docs` 与 `/swagger-ui/index.html`，**"配置错位"的结果恰好等于"默认值"**，因此完全没有暴露。
+
+### 解决方案
+
+1. 把 `springdoc:` 整段从 `spring:` 下提升为顶级键，与 `server` / `spring` / `app` / `mybatis-plus` / `jwt` / `logging` / `llm` 同级；
+2. 新增 `application-prod.yml`：`springdoc.api-docs.enabled=false`、`springdoc.swagger-ui.enabled=false`；
+3. `docker-compose.yml` 的 backend 增加 `SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}`，容器默认以生产 profile 运行；
+4. `frontend/nginx.conf` 与 `frontend/nginx-https.conf` 对 `location ^~ /swagger-ui`、`location ^~ /v3/api-docs` 直接 `return 404` 兜底。
+
+### 验证结果
+
+| 场景 | `/v3/api-docs` | `/swagger-ui/index.html` |
+| --- | --- | --- |
+| dev（本地裸跑 jar，端口 18085） | 200，38026 字节 OpenAPI JSON，正文 `{"openapi":"3.0.1",...}` | 200（734 字节 HTML） |
+| prod（本地裸跑 jar，端口 18081） | 响应体 `{"code":404,"message":"接口不存在: /v3/api-docs","data":null}` | 同样业务 404 |
+| prod 容器 · 经 nginx 8082 | HTTP 404，`Not Found`（10 字节纯文本，nginx 层拦截） | HTTP 404，`Not Found` |
+| prod 容器 · 直连后端 8080 | HTTP 200 + 业务 404 JSON（85 字节，springdoc 层关闭） | HTTP 200 + 业务 404 JSON（95 字节） |
+
+两点需注意：
+
+- prod 下 **HTTP 状态码仍是 200**：`GlobalExceptionHandler` 的兜底分支把任何未匹配路由包装成统一响应体（静态图片也走同一通道），判定必须以**响应体**为准；
+- `nginx -t` 已在容器内补验：`docker compose exec frontend nginx -t` → `syntax is ok`（首次验证时 Docker daemon 未运行，后补跑通过）。
+- 一个伴随约束：nginx 两段 `location` 是**硬编码 404，不看 Spring profile**，因此开发环境想看 Swagger 必须「dev profile + 注释 nginx 两段」同时放开，否则经 8082 一律 404。本地裸跑后端最省事，该约束已写入 `DEPLOYMENT.md` §三 与 `DOCKER_SETUP.md`。
+
+### 涉及模块
+
+- `backend/src/main/resources/application.yml`、`backend/src/main/resources/application-prod.yml`
+- `docker-compose.yml`（backend environment）
+- `frontend/nginx.conf`、`frontend/nginx-https.conf`
+- `docs/DEPLOYMENT.md` §三 / §四 / §10.4、`docs/TECH_STACK.md` §3.6、`docs/DOCKER_SETUP.md`
+
+### 经验总结
+
+"配置写了但没生效"最常见的形态不是报错，而是**结果恰好等于默认值**。给第三方 starter 加配置时先确认属性前缀是不是顶级（springdoc / mybatis-plus / jjwt 这类都不是 `spring.*` 的子命名空间），再用 `--debug` 启动看条件评估报告或 `/actuator/env` 确认属性真被绑定。对外暴露类端点（Swagger、actuator、h2-console）要做 **profile 隔离 + 网关层兜底** 双保险，只靠一层迟早漏。另外，从本次起把 `/v3/api-docs` 是否可达纳入上线自检清单。
+
 *（内容由AI生成，仅供参考）*
