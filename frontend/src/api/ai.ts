@@ -16,27 +16,15 @@
  * 任何内容渲染都交给 MarkdownViewer（markdown-it html:false）。
  */
 
-/** 引用来源类型（后端 RagReferenceVO.type） */
-export type ReferenceType = 'profile' | 'project' | 'article'
+/**
+ * 帧解析（切帧 / 剥 data 前缀 / 心跳忽略 / [DONE]）已抽到 utils/sse.ts，
+ * 那边是纯函数实现，可直接用字符串写单测。本文件只负责发请求与按 Content-Type 分流。
+ */
+import { consumeStream } from '@/utils/sse'
+import type { StreamChatHandlers } from '@/utils/sse'
 
-/** 引用来源（对应 references 帧的元素） */
-export interface AiReference {
-  /** profile / project / article */
-  type?: ReferenceType | string
-  /** 记录主键 */
-  id?: number | null
-  /** 标题（渲染时必须转义，禁止当 HTML 用） */
-  title?: string | null
-  /** 文章 URL 别名（仅 article 有值） */
-  slug?: string | null
-  /** 后端拼好的站内相对链接（可能为空） */
-  url?: string | null
-  /** 关键词命中分（仅排查用） */
-  score?: number
-}
-
-/** SSE 结束标记（字面量，不是 JSON） */
-const DONE_MARKER = '[DONE]'
+// 既有调用方仍是 `import type { AiReference } from '@/api/ai'`，这里保留 re-export
+export type { AiReference, ReferenceType, StreamChatHandlers } from '@/utils/sse'
 
 const RAW_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
 
@@ -61,18 +49,6 @@ export class AiChatError extends Error {
   get retryable(): boolean {
     return this.code !== 42903
   }
-}
-
-/** 流式回调：全部可选，调用方按需监听 */
-export interface StreamChatHandlers {
-  /** 首帧回传的 sessionId（服务端可能重新生成，前端应覆盖本地） */
-  onSessionId?: (sessionId: string) => void
-  /** 内容增量（纯文本，可能为空帧） */
-  onDelta?: (text: string) => void
-  /** 引用来源（可多次累加） */
-  onReferences?: (references: AiReference[]) => void
-  /** 收到 [DONE] */
-  onDone?: () => void
 }
 
 export interface StreamChatOptions extends StreamChatHandlers {
@@ -149,107 +125,4 @@ async function readJsonSafely(response: Response): Promise<{ code?: number; mess
   } catch {
     return null
   }
-}
-
-/**
- * 消费 SSE 字节流：
- *  - TextDecoder 增量解码（多字节中文可能被 chunk 切断，必须 stream: true + 残留 buffer）
- *  - 按空行切帧（兼容 \r\n\r\n）
- *  - 剥 `data:` 前缀；`:` 开头的注释帧（心跳 ping）整行忽略
- *  - 遇 [DONE] 立即结束并释放 reader
- */
-async function consumeStream(body: ReadableStream<Uint8Array>, handlers: StreamChatHandlers): Promise<void> {
-  const reader = body.getReader()
-  const decoder = new TextDecoder('utf-8')
-  let buffer = ''
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-
-      let frame = takeFrame(buffer)
-      while (frame) {
-        buffer = frame.rest
-        const finished = handleFrame(frame.frame, handlers)
-        if (finished) {
-          // 收到 [DONE]：主动断开，避免连接挂着等后端超时
-          await reader.cancel().catch(() => undefined)
-          return
-        }
-        frame = takeFrame(buffer)
-      }
-    }
-    // 收尾：把解码器残留 + 最后一个没被空行结尾的帧也处理掉（后端正常都以空行结尾，属兜底）
-    buffer += decoder.decode()
-    const tail = buffer.trim()
-    if (tail) handleFrame(tail, handlers)
-  } finally {
-    try {
-      reader.releaseLock()
-    } catch {
-      // reader 可能已 cancel / 已释放，忽略
-    }
-  }
-}
-
-/** 从缓冲区取出一帧（以空行分隔），返回帧内容与剩余缓冲 */
-function takeFrame(buffer: string): { frame: string; rest: string } | null {
-  const match = /\r?\n\r?\n/.exec(buffer)
-  if (!match || match.index === undefined) return null
-  return {
-    frame: buffer.slice(0, match.index),
-    rest: buffer.slice(match.index + match[0].length),
-  }
-}
-
-/**
- * 处理单帧：返回 true 表示收到 [DONE]（调用方应结束读取）。
- * 解析失败的帧一律忽略——心跳 / 半帧都不能让整条流报错。
- */
-function handleFrame(frame: string, handlers: StreamChatHandlers): boolean {
-  const dataLines: string[] = []
-  for (const rawLine of frame.split(/\r?\n/)) {
-    // 注释帧（`: ping`）与空行直接跳过
-    if (!rawLine || rawLine.startsWith(':')) continue
-    // 只认 data 字段：event / id / retry 本协议未使用
-    if (!rawLine.startsWith('data:')) continue
-    let value = rawLine.slice(5)
-    if (value.startsWith(' ')) value = value.slice(1)
-    dataLines.push(value)
-  }
-  if (dataLines.length === 0) return false
-
-  const payload = dataLines.join('\n').trim()
-  if (!payload) return false
-  if (payload === DONE_MARKER) {
-    handlers.onDone?.()
-    return true
-  }
-
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(payload)
-  } catch {
-    return false
-  }
-  if (!parsed || typeof parsed !== 'object') return false
-
-  const node = parsed as {
-    sessionId?: unknown
-    content?: unknown
-    references?: unknown
-  }
-
-  if (typeof node.sessionId === 'string' && node.sessionId) {
-    handlers.onSessionId?.(node.sessionId)
-  }
-  if (typeof node.content === 'string' && node.content) {
-    handlers.onDelta?.(node.content)
-  }
-  if (Array.isArray(node.references) && node.references.length > 0) {
-    handlers.onReferences?.(node.references as AiReference[])
-  }
-  return false
 }
