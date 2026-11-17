@@ -1,29 +1,35 @@
 -- ============================================================
--- AI 增强型个人开发者主页 · 数据库初始化脚本
+-- V1 · 基线（baseline）—— AI 增强型个人开发者主页
 -- 数据库：SQLite 3
--- 引用文档：docs/DATABASE_DESIGN.md
--- 说明：
---   * 本脚本既可被 Spring Boot 启动期执行（spring.sql.init.schema-locations），
---     也可手工执行：sqlite3 tech_community.db < init.sql
---   * SQLite 没有 BOOLEAN/JSON 字段，状态用 INTEGER(0/1)，
---     JSON 列表/对象以 TEXT 存 JSON 字符串。
---   * SQLite 没有「ON UPDATE CURRENT_TIMESTAMP」，更新时间由应用层维护。
---   * SQLite 没有 COMMENT 语法，列含义写在本文件的注释里。
---
--- ⚠️ 幂等性约定（Task-C009 修复）：
---   建表一律用 CREATE TABLE IF NOT EXISTS，索引用 CREATE INDEX IF NOT EXISTS，
---   种子数据一律用 INSERT OR IGNORE + 唯一索引。
---   禁止使用 DROP TABLE —— 否则每次后端重启都会清空管理端写入的内容。
 -- ============================================================
-
--- 打开外键 & WAL（提升并发与一致性）
-PRAGMA foreign_keys = ON;
-PRAGMA journal_mode = WAL;
+-- 本文件来源：原 src/main/resources/db/init.sql（Task-B006 建表 + 种子，Task-C009 幂等化）
+--            在 Task-P1 引入 Flyway 时整段转写为「一次性基线」。
+--
+-- ⚠️ 这是一份**非幂等**脚本，与旧 init.sql 的关键差异：
+--   * 全部去掉 IF NOT EXISTS —— 库一旦不是空的，执行必须失败而不是静默跳过，
+--     否则「表结构实际与预期不一致」会被悄悄放过。
+--   * 种子数据用普通 INSERT（不再是 INSERT OR IGNORE）—— 重复执行会主键/唯一键冲突，
+--     这样重复执行的问题会在启动期立刻暴露。
+--   * 不再写 PRAGMA journal_mode / foreign_keys —— SQLite 不允许在事务内切换 journal_mode，
+--     而 Flyway 每个迁移脚本都在事务内执行。这两项由 JDBC URL 保证：
+--     jdbc:sqlite:...?foreign_keys=on&journal_mode=WAL（见 application.yml）。
+--
+-- 适用范围（Flyway 语义）：
+--   * 全新空库：Flyway 检测到 schema 为空 → 直接执行本脚本 → 建 7 表 + 12 索引 + 种子数据，
+--     然后在 flyway_schema_history 写入 (version=1, success=1, type=SQL)。
+--   * 已有数据的旧库（有业务表、无 flyway_schema_history）：
+--     由 spring.flyway.baseline-on-migrate=true + baseline-version=1 打基线，
+--     只往 flyway_schema_history 写 (version=1, type=BASELINE)，**不执行本脚本**，
+--     因此不会重复建表、不会覆盖任何已有数据。
+--
+-- 约定：本脚本一旦发布（进入任何环境）即冻结，禁止回头修改；
+--      后续变更一律新增 V2__xxx.sql、V3__xxx.sql。
+-- ============================================================
 
 -- ============================================================
 -- 1. profile 个人信息表（仅一行）
 -- ============================================================
-CREATE TABLE IF NOT EXISTS profile (
+CREATE TABLE profile (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
   name            TEXT    NOT NULL,                       -- 姓名
   title           TEXT    NOT NULL,                       -- 头衔
@@ -41,12 +47,12 @@ CREATE TABLE IF NOT EXISTS profile (
   experience      TEXT    NOT NULL DEFAULT '[]',          -- 工作经历 (JSON 数组, Task-C009)
   update_time     TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uk_profile_name ON profile(name);
+CREATE UNIQUE INDEX uk_profile_name ON profile(name);
 
 -- ============================================================
 -- 2. project 项目展示表
 -- ============================================================
-CREATE TABLE IF NOT EXISTS project (
+CREATE TABLE project (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   title       TEXT    NOT NULL,                                  -- 项目名
   subtitle    TEXT,                                              -- 副标题
@@ -62,14 +68,14 @@ CREATE TABLE IF NOT EXISTS project (
   create_time TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
   update_time TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uk_project_title   ON project(title);
-CREATE        INDEX IF NOT EXISTS idx_project_category_status ON project(category, status);
-CREATE        INDEX IF NOT EXISTS idx_project_status_sort     ON project(status, sort);
+CREATE UNIQUE INDEX uk_project_title   ON project(title);
+CREATE        INDEX idx_project_category_status ON project(category, status);
+CREATE        INDEX idx_project_status_sort     ON project(status, sort);
 
 -- ============================================================
 -- 3. article 博客文章表
 -- ============================================================
-CREATE TABLE IF NOT EXISTS article (
+CREATE TABLE article (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   title         TEXT    NOT NULL,                                -- 标题
   slug          TEXT    NOT NULL,                                -- URL别名(唯一)
@@ -87,14 +93,14 @@ CREATE TABLE IF NOT EXISTS article (
   create_time   TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
   update_time   TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uk_article_slug                ON article(slug);
-CREATE        INDEX IF NOT EXISTS idx_article_category_status    ON article(category, status);
-CREATE        INDEX IF NOT EXISTS idx_article_status_create_time ON article(status, create_time);
+CREATE UNIQUE INDEX uk_article_slug                ON article(slug);
+CREATE        INDEX idx_article_category_status    ON article(category, status);
+CREATE        INDEX idx_article_status_create_time ON article(status, create_time);
 
 -- ============================================================
 -- 4. message 留言表
 -- ============================================================
-CREATE TABLE IF NOT EXISTS message (
+CREATE TABLE message (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   nickname    TEXT    NOT NULL,                                  -- 昵称
   email       TEXT,                                              -- 邮箱(不公开)
@@ -105,13 +111,13 @@ CREATE TABLE IF NOT EXISTS message (
   status      INTEGER NOT NULL DEFAULT 1,                        -- 状态 0隐藏 1显示
   create_time TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
 );
-CREATE INDEX IF NOT EXISTS idx_message_target               ON message(target_type, target_id);
-CREATE INDEX IF NOT EXISTS idx_message_status_create_time   ON message(status, create_time);
+CREATE INDEX idx_message_target             ON message(target_type, target_id);
+CREATE INDEX idx_message_status_create_time ON message(status, create_time);
 
 -- ============================================================
 -- 5. admin 管理端账号表
 -- ============================================================
-CREATE TABLE IF NOT EXISTS admin (
+CREATE TABLE admin (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
   username        TEXT    NOT NULL,                              -- 账号(唯一)
   password        TEXT    NOT NULL,                              -- 密码(BCrypt)
@@ -122,12 +128,12 @@ CREATE TABLE IF NOT EXISTS admin (
   create_time     TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
   update_time     TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uk_admin_username ON admin(username);
+CREATE UNIQUE INDEX uk_admin_username ON admin(username);
 
 -- ============================================================
 -- 6. ai_chat_log AI 对话日志表
 -- ============================================================
-CREATE TABLE IF NOT EXISTS ai_chat_log (
+CREATE TABLE ai_chat_log (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   session_id    TEXT    NOT NULL,                                -- 会话ID
   question      TEXT    NOT NULL,                                -- 用户问题
@@ -136,32 +142,31 @@ CREATE TABLE IF NOT EXISTS ai_chat_log (
   ip            TEXT,                                            -- 访客IP
   create_time   TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
 );
-CREATE INDEX IF NOT EXISTS idx_ai_session     ON ai_chat_log(session_id);
-CREATE INDEX IF NOT EXISTS idx_ai_create_time ON ai_chat_log(create_time);
+CREATE INDEX idx_ai_session     ON ai_chat_log(session_id);
+CREATE INDEX idx_ai_create_time ON ai_chat_log(create_time);
 
 -- ============================================================
--- 6.1 sys_config 运行期配置表（Task-D018 · 管理端注入 LLM Key）
---     敏感值（llm.api_key）落库前用 AES-256-GCM 加密，库内只存 enc:v1: 前缀密文。
---     不灌种子数据：未配置时 LLMClient 走兜底话术，配置由管理端 /admin/settings 写入。
+-- 7. sys_config 运行期配置表（Task-D018 · 管理端注入 LLM Key）
+--    敏感值（llm.api_key）落库前用 AES-256-GCM 加密，库内只存 enc:v1: 前缀密文。
+--    不灌种子数据：未配置时 LLMClient 走兜底话术，配置由管理端 /admin/settings 写入。
 -- ============================================================
-CREATE TABLE IF NOT EXISTS sys_config (
+CREATE TABLE sys_config (
   config_key   TEXT PRIMARY KEY,                                 -- 配置键，如 llm.api_key
   config_value TEXT,                                             -- 配置值(敏感项为密文)
   updated_at   TEXT    NOT NULL DEFAULT (datetime('now','localtime'))  -- 更新时间
 );
 
 -- ============================================================
--- 7. 种子数据
---    一律 INSERT OR IGNORE：表已存在且数据已存在时跳过，不会覆盖管理端修改。
+-- 8. 种子数据（仅随基线执行一次；后续一律由管理端维护，脚本不再插入）
 -- ============================================================
 
--- 7.1 admin（密码 admin123，BCrypt cost=10）
--- 该哈希通过 Hutool BCrypt.hashpw("admin123", 10) 生成，密码原文为 admin123
-INSERT OR IGNORE INTO admin (username, password, nickname) VALUES
+-- 8.1 admin（密码 admin123，BCrypt cost=10）
+-- 哈希由 Hutool BCrypt.hashpw("admin123", 10) 生成
+INSERT INTO admin (username, password, nickname) VALUES
 ('admin', '$2a$10$Ll5ttLugTETwjCF0iwHeAOyy0sq4OLOInbNTI76Dxp1y08JK1FYKe', '袁正宇');
 
--- 7.2 profile
-INSERT OR IGNORE INTO profile
+-- 8.2 profile（1 行）
+INSERT INTO profile
   (name, title, avatar, intro, about, location, email, github,
    focus, frontend_stack, backend_stack, ai_stack, education, experience)
 VALUES
@@ -182,8 +187,8 @@ VALUES
   '[{"company":"某某科技有限公司","role":"前端开发工程师","period":"2022.07 - 至今","desc":"负责中后台管理系统前端架构，推动 Vue3 + TypeScript 技术栈落地"}]'
 );
 
--- 7.3 project（3 条）
-INSERT OR IGNORE INTO project
+-- 8.3 project（3 条）
+INSERT INTO project
   (title, subtitle, description, cover, category, tech_stack, gallery, links, highlight, sort, status)
 VALUES
 (
@@ -220,8 +225,8 @@ VALUES
   1, 80, 1
 );
 
--- 7.4 article（3 篇）
-INSERT OR IGNORE INTO article
+-- 8.4 article（3 篇正式种子）
+INSERT INTO article
   (title, slug, summary, content, cover, category, tags,
    view_count, reading_time, status, top, sort)
 VALUES

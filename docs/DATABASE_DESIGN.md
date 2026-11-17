@@ -52,10 +52,13 @@
 
 > **全站只有 1 行**：单一管理员自身的个人信息。无 id 设计冗余。
 
-> ⚠️ **建表语句必须幂等**（Task-C009 修复）：`init.sql` 由 `spring.sql.init.mode=always` 在**每次启动**执行。
-> 一律用 `CREATE TABLE IF NOT EXISTS` + `CREATE INDEX IF NOT EXISTS` + `INSERT OR IGNORE`，
-> **禁止 `DROP TABLE`** —— 否则后端每次重启都会清空管理端写入的内容。
-> 新增列还需在 `config/SchemaMigration.java` 的 MIGRATIONS 里登记一条（`IF NOT EXISTS` 不会给旧表补列）。
+> ✅ **迁移已由 Flyway 接管（2026-11-17，P1-⑦）**：DDL 与种子统一写在 `db/migration/V1__baseline.sql`，
+> 由 Flyway 按版本号执行**且只执行一次**，执行记录落在 `flyway_schema_history` 表；
+> `spring.sql.init.mode` 已置 `never`，旧的 `db/init.sql` 与手写的 `config/SchemaMigration.java` 一并删除。
+> 后续结构变更一律新增 `V<版本>__<说明>.sql`（**非幂等**写法：`CREATE TABLE` / `ALTER TABLE ADD COLUMN` / `INSERT`），
+> **已发布脚本冻结，禁止回头修改**；也不再手写启动期加列代码。
+> 既有库（存在业务表但无 `flyway_schema_history`）首次启动按 `baseline-on-migrate=true` + `baseline-version=1` 打基线，
+> **V1 不会重跑、数据不丢**；空库则正常执行 V1 建表 + 灌种子。
 
 | 字段 | 类型 | 约束 | 说明 |
 | --- | --- | --- | --- |
@@ -373,7 +376,7 @@ CREATE TABLE IF NOT EXISTS sys_config (
 
 ## 四、初始化数据
 
-> 完整脚本见 `backend/src/main/resources/db/init.sql`。
+> 完整脚本见 `backend/src/main/resources/db/migration/V1__baseline.sql`（Flyway 基线，2026-11-17 起）。
 
 ```sql
 -- 管理端账号（密码 admin123 -> BCrypt 加密后）

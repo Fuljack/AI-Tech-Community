@@ -58,7 +58,7 @@ docker run --rm hello-world
 
 我已经在项目根目录写好了：
 - `docker-compose.yml`：**仅 Redis** 一个服务（MySQL 已切到 SQLite，零容器）
-- `backend/src/main/resources/db/init.sql`：后端首次启动会自动建库并执行
+- `backend/src/main/resources/db/migration/V1__baseline.sql`：后端首次启动由 Flyway 自动建库并执行（旧库走 baseline，不重跑）
 
 ### 启动
 ```powershell
@@ -99,7 +99,7 @@ mvn spring-boot:run
 
 看到 `Started TechCommunityApplication in X seconds` 就 OK。
 
-> **首次启动会自动**：在 `backend/data/` 目录创建 `tech_community.db` 文件并执行 `db/init.sql`，无需手工建库。
+> **首次启动会自动**：在 `backend/data/` 目录创建 `tech_community.db` 文件，并由 Flyway 执行 `db/migration/V1__baseline.sql` 建表灌种子，无需手工建库。
 
 ### 验证 3 个测试接口
 

@@ -31,14 +31,32 @@ spring:
       minimum-idle: 1
       connection-test-query: SELECT 1
 
-  # SQL 初始化（Task-B006 起启用：启动期自动执行 db/init.sql 建表 + 灌种子）
-  # init.sql 内含 DROP IF EXISTS + INSERT，每次启动幂等
+  # SQL 初始化：已停用（Task-P1 · 由 Flyway 接管数据库迁移）
+  # 原配置为 mode: always + schema-locations: classpath:/db/init.sql，
+  # 每次启动都执行 init.sql。保留它与 Flyway 会形成「两套并行建表入口」：
+  #   - 两份 DDL 一旦漂移，实际结构取决于谁先跑，排查成本极高；
+  #   - init.sql 的 IF NOT EXISTS 幂等写法会把结构不一致静默吃掉。
+  # 历史 init.sql 已整段转写为 db/migration/V1__baseline.sql，本段必须保持 never。
   sql:
     init:
-      mode: always
-      schema-locations: classpath:/db/init.sql
-      encoding: UTF-8
-      continue-on-error: false
+      mode: never
+
+  # Flyway 数据库迁移（唯一建表 / 改表入口）
+  flyway:
+    enabled: true
+    # 迁移脚本位置：src/main/resources/db/migration/V<版本>__<说明>.sql
+    locations: classpath:db/migration
+    # 旧库兼容：线上/本地已存在业务表但没有 flyway_schema_history 的库，
+    # 先打基线到 version 1 再迁移，即「V1 视为已执行」——
+    # 不会重复执行 V1（不会 duplicate table），也不会动任何已有数据。
+    # 空库不受影响：Flyway 检测到 schema 为空会直接跑 V1 建表 + 灌种子。
+    baseline-on-migrate: true
+    baseline-version: 1
+    baseline-description: 既有库基线：结构已由历史 init.sql 建好，仅登记版本
+    # 已执行脚本一旦被改动，启动即报错（发现基线被偷偷改过的唯一手段）
+    validate-on-migrate: true
+    # 明确禁止 flyway clean（会清空业务库），双保险
+    clean-disabled: true
 
   # Redis
   data:

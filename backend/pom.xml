@@ -121,6 +121,20 @@
             <version>${springdoc.version}</version>
         </dependency>
 
+        <!-- Flyway 数据库迁移（Task-P1：唯一建表/改表入口，替代 spring.sql.init）
+             版本由 spring-boot-starter-parent 3.3.5 的 BOM 管理（flyway.version=10.10.0），此处不写 version。
+
+             关于「SQLite 需要独立 artifact」：
+             Flyway 10 只把 MySQL / Oracle / PostgreSQL / SQLServer 等拆成 flyway-database-* 模块，
+             SQLite 仍内建在 flyway-core（SQLiteDatabaseType + SQLiteParser 均在 core jar 内）。
+             已核对 Maven Central 上 org.flywaydb 的完整 artifact 清单：不存在 flyway-database-sqlite，
+             写它会导致构建失败（'dependencies.dependency.version' is missing）。
+             因此这里只引 flyway-core，无需额外 SQLite 模块。 -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+
         <!-- 测试 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

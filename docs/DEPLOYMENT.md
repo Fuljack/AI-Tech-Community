@@ -158,7 +158,7 @@ docker cp ".data/sqlite/tech_community.db" tc-backend:/app/data/tech_community.d
 docker compose up -d backend
 ```
 
-`init.sql` 全部使用 `CREATE TABLE IF NOT EXISTS` 与 `INSERT OR IGNORE`，**幂等**：空库首次启动会自动建表 + 写入 profile / project / article / admin 种子数据，老库启动不会重复插入。
+数据库迁移由 **Flyway** 接管（2026-11-17 起）：空库首次启动执行 `db/migration/V1__baseline.sql` 建表 + 写入 profile / project / article / admin 种子数据；已有业务表的旧库按 `baseline-on-migrate` + `baseline-version=1` 打基线，**不会重跑 V1、不重启清数据**。执行记录见库内 `flyway_schema_history` 表，`spring.sql.init.mode` 已为 `never`（旧的 `db/init.sql` 已删除）。
 
 彻底重置（**会删库**）：
 

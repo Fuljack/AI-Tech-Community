@@ -23,7 +23,7 @@ v0.1
 
 ## 当前阶段
 
-P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物 + Task-E019 上线安全加固（CORS / HTTPS+HSTS / Redis 认证）已落地，待 Docker 引擎就绪补跑容器全链路验收。**2026-11-17 结构工程化改造（P0 四项）已完成**：springdoc 顶级键修正 + 生产 profile 隔离、GitHub Actions CI 上线、前端 Vitest 最小测试（24 用例）、后端包名迁移 `com.example.techcommunity` → `com.fuljack.community`
+P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物 + Task-E019 上线安全加固（CORS / HTTPS+HSTS / Redis 认证）已落地，待 Docker 引擎就绪补跑容器全链路验收。**2026-11-17 结构工程化改造（P0 四项）已完成**：springdoc 顶级键修正 + 生产 profile 隔离、GitHub Actions CI 上线、前端 Vitest 最小测试（24 用例）、后端包名迁移 `com.example.techcommunity` → `com.fuljack.community`。**P1 结构可讲性改造进行中（4 项，已完成 1 项）**：数据库迁移由 Flyway 接管（`db/migration/V1__baseline.sql` + 老库 baseline 兼容）已落地；剩余 OpenAPI 契约导出、后端按业务域切包、前端目录语义化。
 
 ## 已完成
 
@@ -126,7 +126,7 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 1. **~~Task-E018 + E019 收尾~~（已完成，2026-11-12）**—— 引擎恢复后全链路已实测通过：`docker compose build` backend / frontend 均 Built、三服务 healthy、`nginx -t` successful、`/api/*` 反代与 SPA 回退全 200、SSE `chunked` + `X-Accel-Buffering: no` + 多帧分片、Redis 键与 SQLite 文件 restart 后保留；HTTPS 侧 `tc-frontend-https` healthy，8083→301、443 首页 200 + HSTS + 四项安全头、`/api/profile` 反代 200、TLSv1.2/1.3 握手成功、SSE 在 443 下仍真流式；CORS 空白名单预检 403 无 ACAO。`docs/DEPLOYMENT.md` §十一 的 ⛔ 两行已改 ✅ 并补 3 行新记录。
    - 遗留待办：`REDIS_PASSWORD` 非空状态下「整栈」启动未复测（此前仅用临时 6380 实例验证 `--requirepass` 分支）；`/api/test/redis` 测试端点的既有缺陷仍未修（见「已知遗留」）。
 2. **Task-E020 · README + 面试稿**（约 2h）—— 项目亮点（P2 的 RAG + SSE + 三级限流 + 三种降级，P3 的容器化 + 上线安全基线）、架构图、接口清单、本地启动步骤、验收数据（性能对比 / 限流实测）；可复用 `docs/DEPLOYMENT.md` 的拓扑与端口表、§十 安全自检清单。
-3. **P1 结构可讲性改造（未开始，2026-11-17 结论）**—— 后端按业务域垂直切（profile / project / article / ai / message / stats / auth / admin，`llm` 与 `RagService` 收进 ai 域）；导出 `docs/openapi/` 契约并用 openapi-typescript 生成 `types/generated.ts`；引入 Flyway 把 `init.sql` 转为 `V1__baseline.sql`；前端目录语义化 `src/features/*` 或至少拆出 `src/admin/`。对比依据见与 halo / ai-chatbot / leerob.io 的结构分析。
+3. **P1 结构可讲性改造（进行中，2026-11-17 结论；已完成 1/4）**—— 后端按业务域垂直切（profile / project / article / ai / message / stats / auth / admin，`llm` 与 `RagService` 收进 ai 域）；导出 `docs/openapi/` 契约并用 openapi-typescript 生成 `types/generated.ts`；✅ 引入 Flyway 把 `init.sql` 转为 `V1__baseline.sql`（2026-11-17 完成，见「最近更新」）；前端目录语义化 `src/features/*` 或至少拆出 `src/admin/`。对比依据见与 halo / ai-chatbot / leerob.io 的结构分析。
 
 **真实上游验证（已完成，2026-11-05，阿里云百炼 qwen-plus）**：
 
@@ -158,6 +158,15 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 | R5 | **管理端无法删除留言** —— `DELETE /api/admin/messages/{id}` 未实现 | 垃圾留言只能「隐藏」不能物理删除 | FUNCTION_REQUIREMENTS.md（Task-C010 遗留表）/ API_DOCUMENT.md § 5.3 |
 
 ## 最近更新
+
+- ✅ **P1-⑦ Flyway 接管数据库迁移（2026-11-17）**：把启动期「每次跑 init.sql」改为版本化迁移，表结构演进从此有可追溯的执行记录。
+  - **基线**：`db/init.sql`（257 行、全幂等写法）整段转写为 `backend/src/main/resources/db/migration/V1__baseline.sql`（7 表 + 12 索引 + 种子数据，改非幂等写法）；旧 `init.sql` 删除，不留第二套建表入口。
+  - **依赖**：pom 仅新增 `flyway-core`（Boot 3.3.5 BOM 管理，10.10.0）。实测 `flyway-database-sqlite` / `flyway-sqlite` 在 Maven Central 均不存在，Flyway 10 的 SQLite 支持内建在 core，结论已写进 pom 注释。
+  - **配置**：`spring.sql.init.mode` 改 `never`；新增 `spring.flyway`（`locations=classpath:db/migration`、`baseline-on-migrate=true`、`baseline-version=1`、`validate-on-migrate=true`、`clean-disabled=true`）。
+  - **收敛手写迁移**：删除 `config/SchemaMigration.java`（`ALTER TABLE ADD COLUMN` 逻辑已被基线覆盖，保留会形成无审计记录的并行改表路径）。
+  - **三场景实测**：① 空库 → `Successfully applied 1 migration, now at version v1`，9 表（7 业务 + `sqlite_sequence` + `flyway_schema_history`）+ 12 索引 + 种子齐全；② 已有库副本（98304 B，与真实库一致）→ `Creating Schema History table ... with baseline` 后 `No migration necessary`，V1 未执行，各表行数 / `pragma table_info` 全字段 / 12 索引定义与启动前完全一致，仅新增 history 表（`type=BASELINE`）；③ 同一库重复启动 → 幂等、history 仍 1 条、无报错。
+  - **构建**：`mvn -B clean verify` BUILD SUCCESS，Tests run 66 / Failures 0 / Errors 0。
+  - **未做 / 注意**：本地真实库 `.data/sqlite/tech_community.db` 未动过（验证全在副本上），下次正常启动会新增 `flyway_schema_history` 并写 BASELINE，建议启动前备份 `.db` + `-wal` + `-shm`；已构建的旧镜像需重建才带新 jar；`baseline-version` 与 `V1` 是隐式耦合，改动会导致老库重复建表失败。
 
 - ✅ **管理页「控制全部图片」前端链路打通 + 原有破图修复（2026-11-13）**：在已跑通的本地磁盘存储之上补齐前端，并把历史破图问题一并清掉。
   - **前端 api 层**：新增 `frontend/src/api/upload.ts`，封装 `uploadImage` / `fetchUploadFiles` / `deleteUploadFile`（含 `UploadFileItem` / `UploadListQuery` 类型与 `ensureOk` 统一错误处理）；`api/profile.ts` 新增 `updateProfileAvatar`。
@@ -345,7 +354,7 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 - 🐛 修复【严重 · 数据丢失】后端重启会清空管理端数据：
   - **根因**：`init.sql` 用 `DROP TABLE IF EXISTS` + `CREATE TABLE`，而 `application.yml` 配了 `spring.sql.init.mode=always` + `schema-locations`，**每次启动都重跑一遍**，把管理端写入的文章 / 项目全删了再灌种子。实测：新建文章 → 重启后端 → 文章消失。
   - **修复**：`init.sql` 全量改幂等写法 —— 建表 `CREATE TABLE IF NOT EXISTS`、索引 `CREATE INDEX IF NOT EXISTS`、种子 `INSERT OR IGNORE`（配合唯一索引 `uk_project_title` / `uk_profile_name` / `uk_article_slug`）；**彻底移除 DROP TABLE**。
-  - **配套**：新增 `config/SchemaMigration.java`（`ApplicationRunner`）做增量加列 —— 因为 `IF NOT EXISTS` 不会给已存在的旧表补新列，启动期用 `SELECT name FROM pragma_table_info(?)` 检查并 `ALTER TABLE ... ADD COLUMN`。新增列时需同时更新 init.sql / DATABASE_DESIGN.md / 该类 MIGRATIONS。
+  - **配套**：新增 `config/SchemaMigration.java`（`ApplicationRunner`）做增量加列 —— 因为 `IF NOT EXISTS` 不会给已存在的旧表补新列，启动期用 `SELECT name FROM pragma_table_info(?)` 检查并 `ALTER TABLE ... ADD COLUMN`。新增列时需同时更新 init.sql / DATABASE_DESIGN.md / 该类 MIGRATIONS。（**2026-11-17 已被 Flyway 取代**：该类与 init.sql 均已删除，后续加列改为新增 `V2__*.sql`。）
   - **实测**：新建文章 + 项目 → 重启后端 → 两者完整保留（articles=4 / projects=4，含 id=10 的新记录），种子数据未被重复灌入。
 - 🐛 修复【500 错误】管理端创建时缺字段抛 SQL 异常：
   - **根因**：`article.category`、`project.category`、`project.description` 在 DB 是 `NOT NULL`，但对应 DTO 没有 `@NotBlank`，请求体不带这些字段时直接抛 `SQLiteException` → 500「服务器内部错误」。前端编辑器恰好总会带上 category，所以问题被掩盖。

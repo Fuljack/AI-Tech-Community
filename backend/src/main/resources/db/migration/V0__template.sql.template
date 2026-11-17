@@ -1,82 +1,74 @@
 -- ============================================================
--- 迁移脚本模板（复制用）
+-- 迁移脚本模板（复制用）· Flyway
 --
 -- 用法：
---   1. 复制本文件，重命名为 V<版本>__<说明>.sql，例如
---        V0.1.1__add_project_stars.sql
---        V0.2__create_visitor_log.sql
---      （V 大写、版本号与镜像 tag 对齐、双下划线、说明不含空格）
+--   1. 复制本文件，重命名为 V<整数版本>__<说明>.sql，例如
+--        V2__add_project_stars.sql
+--        V3__create_visitor_log.sql
+--      （V 大写、__ 双下划线、说明用英文小写+短横线、禁止空格和中文）
+--      文件名后缀必须是 .sql，否则 Flyway 不会识别（本模板用 .template 后缀就是为了不被执行）
 --   2. 只保留本次真正需要的语句，删掉用不到的示例段
---   3. 每条语句后写清「为什么改」，方便下次接手的人读懂
---   4. 执行前备份库文件（见同目录 README.md 第四节）
+--   3. 一条迁移只做一件事：加字段 / 加索引 / 数据修复 分成不同文件
+--   4. 每条语句后写清「为什么改」，方便下次接手的人读懂
 --
--- 硬性约束（与 ../init.sql 保持同一套规则）：
---   * 本脚本由人手工执行，项目未接 Flyway/Liquibase，后端启动不会自动跑
---   * 禁止 DROP TABLE / DROP COLUMN 清数据
---   * SQLite 无 BOOLEAN / JSON 类型：状态用 INTEGER 0/1，列表/对象用 TEXT 存 JSON 字符串
---   * SQLite 无「ON UPDATE CURRENT_TIMESTAMP」：更新时间由应用层写入
---   * SQLite 不支持 ALTER TABLE ... IF NOT EXISTS，也不支持条件 DDL
---     → 加字段前请先跑「检查语句」，确认字段不存在再执行变更
---   * 脚本写完后必须回头确认 ../init.sql 也带上了新结构（否则全新安装和老库升级会分叉）
+-- 硬性约束（Flyway 已启用 · Task-P1）：
+--   * 脚本由 Flyway 在**后端启动时自动执行**，写入 flyway_schema_history。
+--     不要再手工执行 SQL，也不要再往 init.sql 里加东西（init.sql 已删除）。
+--   * 脚本**只执行一次**，所以按「非幂等」写：
+--       - 不要写 CREATE TABLE IF NOT EXISTS / CREATE INDEX IF NOT EXISTS
+--       - 不要用 INSERT OR IGNORE，冲突就该报错暴露
+--       - 重复建表 / 重复插数应当是失败，而不是被静默跳过
+--   * 已发布的脚本**冻结**，禁止回头修改（validate-on-migrate 会比对校验和，改了启动就失败）。
+--     写错了不要改旧文件，新增一个 V<n+1> 修正。
+--   * 版本号只增不减，整数递增（基线是 V1）。
+--   * 禁止 DROP TABLE；SQLite 的 ALTER 能力有限，只做「加」不做「改」。
+--   * SQLite 无 BOOLEAN / JSON 类型：状态用 INTEGER 0/1，列表/对象用 TEXT 存 JSON 字符串。
+--   * SQLite 无「ON UPDATE CURRENT_TIMESTAMP」：更新时间由应用层写入或 DEFAULT (datetime('now','localtime'))。
+--   * 不要写 PRAGMA journal_mode —— Flyway 在事务内执行，SQLite 不允许事务内切换日志模式；
+--     foreign_keys / WAL 已由 JDBC URL 保证。
+--   * 执行前备份库文件（见同目录 README.md 第 6 节「回滚 / 出错处理」）。
 -- ============================================================
 
 -- ------------------------------------------------------------
 -- 【场景 A】给已有表加字段
+--     SQLite 的 ALTER TABLE 只支持 ADD COLUMN / RENAME，且不能加 UNIQUE 约束。
+--     DEFAULT 或允许 NULL 必须给，否则已有行在写入时会失败。
 -- ------------------------------------------------------------
-
--- A1. 检查：字段是否已存在（存在则跳过后续 ALTER；返回 0 才需要执行）
-SELECT COUNT(*) AS col_exists
-FROM pragma_table_info('project')
-WHERE name = 'stars';
-
--- A2. 变更：加字段。注意 DEFAULT / NULL 必须给出，
---     否则旧库已有行在应用写入时会失败
 -- ALTER TABLE project ADD COLUMN stars INTEGER NOT NULL DEFAULT 0;
 
--- A3. 变更：加字段的同时回填历史数据（示例：把 NULL 归零）
+-- 加字段后回填历史数据（如果默认值不能表达正确语义）
 -- UPDATE project SET stars = 0 WHERE stars IS NULL;
 
--- A4. 验证：确认字段已生效
--- SELECT name, type, "notnull", dflt_value
--- FROM pragma_table_info('project')
--- WHERE name = 'stars';
-
 
 -- ------------------------------------------------------------
--- 【场景 B】新建表（必须带 IF NOT EXISTS，保证可重复执行）
+-- 【场景 B】新建表 + 索引
+--     不带 IF NOT EXISTS：库一旦不是空的，这里就该失败，说明环境不一致。
 -- ------------------------------------------------------------
-
--- CREATE TABLE IF NOT EXISTS visitor_log (
+-- CREATE TABLE visitor_log (
 --   id          INTEGER PRIMARY KEY AUTOINCREMENT,
 --   path        TEXT    NOT NULL,                          -- 访问路径
 --   ip          TEXT,                                      -- 来源 IP（脱敏后存）
 --   user_agent  TEXT     DEFAULT '',                       -- UA
 --   visit_time  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
 -- );
--- CREATE INDEX IF NOT EXISTS idx_visitor_log_time ON visitor_log(visit_time);
+-- CREATE INDEX idx_visitor_log_time ON visitor_log(visit_time);
 
 
 -- ------------------------------------------------------------
--- 【场景 C】加索引（索引名统一 idx_<表>_<字段>，可重复执行）
+-- 【场景 C】加索引（索引名统一 idx_<表>_<字段>，唯一索引用 uk_<表>_<字段>）
 -- ------------------------------------------------------------
-
--- CREATE INDEX IF NOT EXISTS idx_project_create_time ON project(create_time);
-
-
--- ------------------------------------------------------------
--- 【场景 D】补种子数据（必须用 INSERT OR IGNORE + 唯一索引，避免重复插入）
--- ------------------------------------------------------------
-
--- INSERT OR IGNORE INTO sys_config (config_key, config_value)
--- VALUES ('site_notice', '');
+-- CREATE INDEX idx_project_create_time ON project(create_time);
 
 
 -- ------------------------------------------------------------
--- 【场景 E】数据修复（只改数据不改结构，务必先 SELECT 确认范围再 UPDATE）
+-- 【场景 D】补配置/字典类数据
+--     不用 INSERT OR IGNORE；主键冲突就该暴露，避免悄悄改了别人的配置。
 -- ------------------------------------------------------------
+-- INSERT INTO sys_config (config_key, config_value) VALUES ('site_notice', '');
 
--- E1. 先看会命中哪些行（把 WHERE 写成与下面 UPDATE 完全一致）
+
+-- ------------------------------------------------------------
+-- 【场景 E】数据修复（只改数据不改结构；务必先 SELECT 确认范围再 UPDATE）
+-- ------------------------------------------------------------
 -- SELECT id, name FROM project WHERE status IS NULL;
-
--- E2. 再执行修复
 -- UPDATE project SET status = 1 WHERE status IS NULL;

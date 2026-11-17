@@ -1033,7 +1033,7 @@ Editor
 
 **本次发现并已修复的 Bug**：
 1. `@media print` 写在 `<style scoped>` 内 → scoped 给选择器加属性限定，`body` / `@page` 等全局选择器失效，打印兜底形同虚设。已拆为独立的非 scoped `<style>` 块。
-2. **【严重 · 数据丢失】后端重启清空管理端数据**：`init.sql` 用 `DROP TABLE` + 每次启动执行 → 管理端写的文章 / 项目全被删。已改全幂等写法 + 新增 `SchemaMigration` 做增量加列。详见 [CURRENT_STATUS.md](file:///d:/项目/AI-Tech-Community/docs/CURRENT_STATUS.md)。
+2. **【严重 · 数据丢失】后端重启清空管理端数据**：`init.sql` 用 `DROP TABLE` + 每次启动执行 → 管理端写的文章 / 项目全被删。已改全幂等写法 + 新增 `SchemaMigration` 做增量加列。（2026-11-17 起改由 Flyway 版本化迁移接管，`init.sql` 与 `SchemaMigration` 均已删除。）详见 [CURRENT_STATUS.md](file:///d:/项目/AI-Tech-Community/docs/CURRENT_STATUS.md)。
 3. **【500】缺必填字段时抛 SQL 异常**：`article.category` / `project.category` / `project.description` 是 NOT NULL 但 DTO 没校验。已补 `@NotBlank`，现在返回 400 + 中文提示。
 
 #### ⚠️ 本任务遗留（暂缓实现 · 不阻塞验收）
