@@ -1,0 +1,19 @@
+# ============================================================
+# 生产 Profile（spring.profiles.active=prod，docker-compose 默认注入）
+# 目的：生产环境不对外暴露接口文档，减少攻击面（信息泄露 / 接口自动探测）
+#
+# 关闭方式说明：
+#   springdoc.api-docs.enabled=false  → 不注册 /v3/api-docs 端点（同时连带关闭
+#                                       swagger-config 与 OpenAPI 文档缓存生成）
+#   springdoc.swagger-ui.enabled=false → 不注册 /swagger-ui/index.html 与静态资源
+# 两道一起关：只关其中一个仍可能留下可访问入口。
+#
+# 双保险：frontend/nginx.conf 与 nginx-https.conf 对 /swagger-ui 与 /v3/api-docs
+# 直接 return 404，即使有人误以 dev profile 启动生产容器，外部也探不到文档。
+# 本地开发不激活 prod，默认仍可访问 http://localhost:8080/swagger-ui.html
+# ============================================================
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

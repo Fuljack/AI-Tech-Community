@@ -67,6 +67,9 @@ services:
         condition: service_healthy
     environment:
       TZ: Asia/Shanghai
+      # 生产 Profile（默认 prod，可用 .env 覆盖）：关闭 springdoc / swagger-ui，
+      # 生产环境不对外暴露接口文档；本地开发直接 run 时不激活该 profile。
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       # 容器内库路径（不设则回落本地开发用的 ../.data/sqlite）
       SQLITE_PATH: /app/data/tech_community.db
       REDIS_HOST: redis

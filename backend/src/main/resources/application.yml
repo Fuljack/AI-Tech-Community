@@ -64,13 +64,16 @@ spring:
     time-zone: Asia/Shanghai
     default-property-inclusion: non_null
 
-  # springdoc
-  springdoc:
-    api-docs:
-      path: /v3/api-docs
-    swagger-ui:
-      path: /swagger-ui.html
-      operations-sorter: method
+# springdoc（必须与 spring 同级）
+# 注意：此段此前被错误缩进在 spring: 之下，Spring Boot 会把它当作未知属性直接忽略，
+# 等于 api-docs / swagger-ui 路径配置全部没生效。提升为顶级键后才真正作用于 springdoc。
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+  # 生产环境由 application-prod.yml 覆盖为 enabled: false（Nginx 层另有 404 兜底）
 
 # CORS 白名单（Task-E019）
 # 生产为同源部署（Nginx 反代 /api），浏览器不会跨域，这里只服务本地开发/联调。
@@ -91,7 +94,7 @@ app:
 # MyBatis Plus
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
-  type-aliases-package: com.example.techcommunity.entity
+  type-aliases-package: com.fuljack.community.entity
   configuration:
     map-underscore-to-camel-case: true
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
@@ -113,7 +116,7 @@ jwt:
 logging:
   level:
     root: INFO
-    com.example.techcommunity: DEBUG
+    com.fuljack.community: DEBUG
     com.baomidou.mybatisplus: WARN
 
 # LLM（OpenAI 兼容接口 · Task-D015）
