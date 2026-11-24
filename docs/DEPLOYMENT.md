@@ -1,6 +1,18 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_53159dcae83111f1a20652540072b1e8
+    ReservedCode1: qFbQPrgrBLftWUnDaZq8OUb5J3TDjaImdI517IuveTEfoHARNKBFD45gV7ps5Y0+jRW0ssyrsIBdYIrSnDzRrv5QYGzV2jpv03j+i/s93Fst4ZrmDeyYKyI/NW4T0nXcAwizQbb4r0P4e/sjV1aopgr183ACcQgVvkqsjmXAqPJ4+oE8+UIBzOh7aj8=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_53159dcae83111f1a20652540072b1e8
+    ReservedCode2: qFbQPrgrBLftWUnDaZq8OUb5J3TDjaImdI517IuveTEfoHARNKBFD45gV7ps5Y0+jRW0ssyrsIBdYIrSnDzRrv5QYGzV2jpv03j+i/s93Fst4ZrmDeyYKyI/NW4T0nXcAwizQbb4r0P4e/sjV1aopgr183ACcQgVvkqsjmXAqPJ4+oE8+UIBzOh7aj8=
+---
+
 # 部署说明（Task-E018）
 
-> 目标：一条 `docker compose up -d --build` 拉起 **frontend(Nginx) + backend(Spring Boot) + redis** 三个容器，SQLite 单文件库随后端自动建表并持久化，LLM Key 只在运行时注入。
+> 目标：一条 `docker compose up -d --build` 拉起 **frontend(Nginx) + backend(Spring Boot) + redis + mysql** 四个容器，MySQL 8.0 空库由 Flyway 首次启动自动执行 `V1__baseline.sql` 建表并写种子，数据落在宿主机 `./.data/mysql`，LLM Key 只在运行时注入。
+> 持久层已于 2026-11-24 由 SQLite 迁到 MySQL（水平扩展第一步），backend 因此不再持有任何数据库文件，可横向复制多实例。
 
 ---
 
@@ -19,16 +31,18 @@
 └───────────────────────────┘  │
                                ▼
                     ┌──────────────────────────┐
-                    │ tc-backend (JRE 17)       │  :8080
-                    │  SQLite → /app/data/*.db  │◄── volume tc-sqlite
+                    │ tc-backend (JRE 17)       │  :8080（无状态，可多副本）
+                    │  MySQL  → mysql:3306      │
                     │  Redis  → redis:6379      │
                     └──────────────────────────┘
-                               │
-                               ▼
-                    ┌──────────────────────────┐
-                    │ tc-redis (redis:7-alpine) │  AOF 持久化
-                    │  volume: ./.data/redis    │  （仅绑 127.0.0.1:6379）
-                    └──────────────────────────┘
+                          │              │
+            ┌─────────────┘              └──────────────┐
+            ▼                                           ▼
+┌───────────────────────────┐            ┌──────────────────────────┐
+│ tc-mysql (mysql:8.0)       │            │ tc-redis (redis:7-alpine) │
+│  data: ./.data/mysql       │            │  volume: ./.data/redis    │
+│  （仅绑 127.0.0.1:3307）    │            │  AOF 持久化（仅绑 127.0.0.1:6379）│
+└───────────────────────────┘            └──────────────────────────┘
 ```
 
 端口分配：
@@ -38,6 +52,7 @@
 | frontend | 80 | `${WEB_PORT:-8082}` | 唯一对外入口 |
 | backend | 8080 | `127.0.0.1:8080` | 只绑回环，避免绕过 Nginx 直打 |
 | redis | 6379 | `127.0.0.1:6379` | 只绑回环；本地开发时后端也能直连 |
+| mysql | 3306 | `127.0.0.1:${MYSQL_HOST_PORT:-3307}` | 只绑回环；宿主机用 3307 是为了避开本机已装的 MySQL 服务（占 3306） |
 
 ---
 
@@ -45,7 +60,7 @@
 
 1. **Docker Desktop 已安装且引擎就绪**：`docker info` 能返回 `ServerVersion`。
    - Windows 上 Docker Desktop 依赖 **WSL2**。若 `wsl -l -v` 报「未安装用于 Linux 的 Windows 子系统」，需先执行 `wsl --update`（或 `wsl --install`）并重启一次，否则 `dockerDesktopLinuxEngine` 管道不存在，`docker compose build` 会直接报 `failed to connect to the docker API`。
-2. 首次构建需拉取 `maven:3.9-eclipse-temurin-17`、`eclipse-temurin:17-jre-jammy`、`node:22-alpine`、`nginx:1.27-alpine`、`redis:7-alpine`，约 1.5 GB，需可访问 Docker Hub。
+2. 首次构建需拉取 `maven:3.9-eclipse-temurin-17`、`eclipse-temurin:17-jre-jammy`、`node:22-alpine`、`nginx:1.27-alpine`、`redis:7-alpine`、`mysql:8.0`，约 2 GB，需可访问 Docker Hub。
 
 ---
 
@@ -56,14 +71,15 @@ cd D:\项目\AI-Tech-Community
 
 # 1) 准备密钥（.env 已在 .gitignore，永不入库）
 Copy-Item .env.example .env
-# 编辑 .env：至少填 JWT_SECRET；LLM_API_KEY 可留空（AI 会自动走兜底话术）
+# 编辑 .env：至少填 JWT_SECRET、MYSQL_PASSWORD、MYSQL_ROOT_PASSWORD；LLM_API_KEY 可留空（AI 会自动走兜底话术）
 
-# 2) 构建 + 启动（首次 5~10 分钟，Maven / npm 依赖层会被缓存）
+# 2) 构建 + 启动（首次 5~10 分钟，Maven / npm / mysql 镜像层会被缓存）
 docker compose up -d --build
 
 # 3) 看启动顺序与健康状态
-docker compose ps          # 三个服务应依次 healthy
-docker compose logs -f backend
+docker compose ps          # 四个服务应依次 healthy：mysql / redis → backend → frontend
+docker compose logs -f mysql      # 首次可见 "ready for connections"
+docker compose logs -f backend    # 可见 Flyway "Migrating schema `tech_community` to version 1"
 ```
 
 访问：
@@ -87,22 +103,33 @@ docker compose logs -f backend
 | `LLM_API_KEY` | 空 | 上游 Key。**只在运行时注入，不写进镜像层**；也可在 `/admin/settings` 页面录入（加密落库，优先级高于环境变量） |
 | `LLM_BASE_URL` | 百炼兼容模式 | OpenAI 兼容端点 |
 | `LLM_MODEL` | `qwen-plus` | 模型名 |
+| `MYSQL_DATABASE` | `tech_community` | 业务库名；compose 用它建库，Flyway 在该库内建表 |
+| `MYSQL_USER` | `tech_community` | 业务账号（非 root）；mysql 与 backend 两侧共用同一个变量 |
+| `MYSQL_PASSWORD` | 占位默认值 | 业务账号口令。**上线必填**，`openssl rand -base64 32` 生成 |
+| `MYSQL_ROOT_PASSWORD` | 占位默认值 | root 口令，仅容器初始化与备份用。**上线必填**，且不要与业务口令相同 |
+| `MYSQL_HOST_PORT` | `3307` | MySQL 映射到宿主机的端口；默认避开本机已装的 MySQL（3306） |
+| `DB_POOL_MAX_SIZE` | `20` | HikariCP 最大连接数。多实例部署时按 `实例数 × 连接数 < MySQL max_connections` 收敛 |
+| `DB_POOL_MIN_IDLE` | `5` | 最小空闲连接 |
 | `REDIS_PASSWORD` | 空 | Redis 认证口令。非空时 compose 以 `--requirepass` 启动 Redis，后端同名变量注入 Lettuce；**上线必填**，`openssl rand -base64 32` 生成 |
 | `CORS_ALLOWED_ORIGINS` | 空 | 跨域白名单（逗号分隔、精确来源）。同源部署下浏览器不触发跨域，**容器部署留空即不开放跨域**（compose 以空值透传，覆盖 `application.yml` 的本地默认值）；本地 `npm run dev` 直连 8080 时用 `application.yml` 默认的 5173 / 8082 四来源。**留空或含 `*` 一律不开放跨域**（不会回落通配） |
 | `HTTPS_PORT` | `443` | HTTPS 版前端（`--profile https`）在宿主机映射的 443 端口 |
 | `SPRING_PROFILES_ACTIVE` | `prod` | Spring 生效 profile。`prod` 关闭 springdoc（`/v3/api-docs`、`/swagger-ui` 不再输出任何内容）；本地要看接口文档用 `SPRING_PROFILES_ACTIVE=dev` |
 | `JAVA_OPTS` | `-XX:MaxRAMPercentage=70 …` | JVM 参数 |
 
-容器内另有两条由 compose 固定注入的关键变量（对应 `application.yml` 的占位符）：
-
-- `SQLITE_PATH=/app/data/tech_community.db`（覆盖本地开发默认的 `${user.dir}/../.data/sqlite/tech_community.db`）
+容器内另有几组由 compose 固定注入的关键变量（对应 `application.yml` 的占位符，**不在 `.env` 里**）：
+- `MYSQL_HOST=mysql`、`MYSQL_PORT=3306` —— 容器内走服务名，不能写 `127.0.0.1`
+- `MYSQL_DATABASE` / `MYSQL_USER` / `MYSQL_PASSWORD` —— 从 `.env` 透传，mysql 与 backend 两侧同值
 - `REDIS_HOST=redis`、`REDIS_PORT=6379`
+
+> 迁到 MySQL 后容器内**不再有** `SQLITE_PATH`，`/app/data` 目录与 `tc-sqlite` 卷都已移除；backend 镜像内不含任何数据库文件。
 
 ---
 
 ## 五、数据持久化
 
-- **SQLite**：named volume `ai-tech-community_tc-sqlite` 挂在 `/app/data`。容器删除重建不丢数据。
+- **MySQL**：bind mount `./.data/mysql` → 容器 `/var/lib/mysql`（InnoDB 数据文件 + binlog）。容器删除重建不丢数据。
+  - 字符集与排序规则由 compose 的 `--character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci` 固定，时区 `--default-time-zone=+08:00`
+  - 数据目录属主为容器内 mysql 用户（uid 999），**不要把宿主机文件直接拷进去**；迁移数据请走逻辑导入（见 §5.1）
 - **Redis**：bind mount `./.data/redis`，`appendonly yes`。
 - **图片（uploads）**：**不用云 OSS**，直接放服务器本地磁盘的项目根 `./uploads`，bind mount 进容器：
   - `tc-backend`：`./uploads:/app/uploads`（读写，配置项 `UPLOAD_DIR=/app/uploads`）
@@ -133,37 +160,38 @@ docker compose logs -f backend
   - 删除被引用的图片会被后端拦下（409「该图片仍被引用，无法删除」），先在对应表单里解除引用再删。
   - 前台无图或加载失败时统一显示占位块与「可在管理后台上传」提示，不会出现静默破图。
 
-  > ⚠️ **直接替换 SQLite 主库文件时的坑（本次已踩到）**：除了拷 `.db`，必须一并删掉旧的 `tech_community.db-wal` / `-shm`，
-  > 并把属主改回容器内运行用户，否则后端起不来、日志报 `org.sqlite.SQLiteException: [SQLITE_CANTOPEN] Unable to open the database file`：
-  >
-  > ```bash
-  > docker compose stop backend
-  > docker run --rm -v ai-tech-community_tc-sqlite:/data redis:7-alpine \
-  >   sh -c 'rm -f /data/tech_community.db-wal /data/tech_community.db-shm && chown 10001:10001 /data/tech_community.db && chmod 644 /data/tech_community.db'
-  > docker compose up -d backend
-  > ```
+  > ⚠️ **改了 `V1__baseline.sql` 却发现容器里没生效**：Flyway 只执行**新增**的迁移脚本（`V2__xxx.sql`、`V3__xxx.sql` …）。
+  > 直接改 V1 对已迁移过的库不起作用，且 `validate-on-migrate=true` 会因 checksum 不符启动失败：
+  > `Validate failed: Migration checksum mismatch for migration version 1`。正确做法是新增 V2 脚本；仅开发期可清库重来（`docker compose down -v` 后重新 `up -d`）。
 
+### 5.1 既有 SQLite 数据迁入 MySQL（一次性）
 
-把**本地开发库**搬进容器（保留已录入的文章 / profile / 后台账号）：
+历史 SQLite 库（`./.data/sqlite/tech_community.db`）里已录入的数据按**逻辑导入**搬进 MySQL，不搬数据文件：
 
 ```powershell
-# 注意：先停后端，避免 WAL 未合并
-Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue |
-  Select-Object -Expand OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force }
+# 1) 先让 Flyway 建好空表：空库首启时执行 V1__baseline.sql
+docker compose up -d mysql backend
+docker compose logs -f backend    # 看到 "Successfully applied 1 migration" 即可 Ctrl+C
 
-docker compose up -d redis
-docker compose create backend            # 建容器但不启动
-# 把本地库复制进卷
-docker cp ".data/sqlite/tech_community.db" tc-backend:/app/data/tech_community.db
-docker compose up -d backend
+# 2) 从 SQLite 逐表导出 CSV（时间列先用 strftime 规整成 yyyy-MM-dd HH:mm:ss）
+sqlite3 .data/sqlite/tech_community.db "SELECT id,title,subtitle,description,cover,category,tech_stack,gallery,links,highlight,sort,status,strftime('%Y-%m-%d %H:%M:%S',create_time),strftime('%Y-%m-%d %H:%M:%S',update_time) FROM project" > temp/project.csv
+
+# 3) 导入空表（显式列名、utf8mb4），随后把自增值抬到 MAX(id)+1
+Get-Content temp/project.csv | docker compose exec -T mysql mysql --local-infile=1 \
+  -uroot -p"$env:MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 tech_community
 ```
 
-数据库迁移由 **Flyway** 接管（2026-11-17 起）：空库首次启动执行 `db/migration/V1__baseline.sql` 建表 + 写入 profile / project / article / admin 种子数据；已有业务表的旧库按 `baseline-on-migrate` + `baseline-version=1` 打基线，**不会重跑 V1、不重启清数据**。执行记录见库内 `flyway_schema_history` 表，`spring.sql.init.mode` 已为 `never`（旧的 `db/init.sql` 已删除）。
+> 完整字段清单、逐表命令与验收清单见 [`backend/src/main/resources/db/migration/README.md`](../backend/src/main/resources/db/migration/README.md) §9。
+> 导完的库已有数据但没有 `flyway_schema_history`，靠 `baseline-on-migrate=true` + `baseline-version=1` 打基线，**V1 不会重跑**。
+> **不要**把 SQLite 的 `CREATE TABLE` 语句导进 MySQL，**不要**手删 `flyway_schema_history`。
+
+数据库版本管理由 **Flyway** 接管（2026-11-17 起，2026-11-24 起脚本改为 MySQL 方言）：空库首次启动执行 `db/migration/V1__baseline.sql` 建表 + 写入 profile / project / article / admin 种子数据；已有业务表的库按 `baseline-on-migrate` + `baseline-version=1` 打基线，**不会重跑 V1、不重启清数据**。执行记录见库内 `flyway_schema_history` 表，`spring.sql.init.mode` 为 `never`（旧的 `db/init.sql` 已删除）。
 
 彻底重置（**会删库**）：
 
 ```powershell
-docker compose down -v      # -v 同时删掉 tc-sqlite 卷与 Redis 数据
+docker compose down -v      # -v 同时删掉 ./.data/mysql 数据目录与 Redis 数据
+```
 ```
 
 ---
@@ -172,11 +200,12 @@ docker compose down -v      # -v 同时删掉 tc-sqlite 卷与 Redis 数据
 
 | 服务 | 健康检查 | 参数 |
 | --- | --- | --- |
+| mysql | `mysqladmin ping -h 127.0.0.1 -u root -p"$$MYSQL_ROOT_PASSWORD" --silent` | 10s 间隔 / 5s 超时 / 12 次，`start_period 40s`（首次初始化数据目录较慢） |
 | redis | `redis-cli ping` | 10s 间隔 / 5s 超时 / 10 次重试 |
 | backend | `curl -fsS http://127.0.0.1:8080/api/profile` | 15s / 5s / 5 次，`start_period 60s`（Spring 冷启动慢，避免被误判失败） |
 | frontend | `wget -q -O /dev/null http://127.0.0.1/healthz` | 15s / 3s / 5 次 |
 
-启动依赖链：`redis(healthy) → backend(healthy) → frontend`。这样前端不会在后端还冷启动时把 502 吐给用户。
+启动依赖链：`mysql(healthy) + redis(healthy) → backend(healthy) → frontend`。mysql 未 healthy 时 backend 不启动，避免 Flyway 连不上库直接崩、进重启循环；前端也不会在后端冷启动时把 502 吐给用户。
 
 > 后端探针选 `/api/profile` 而不是 actuator：项目未引入 `spring-boot-starter-actuator`，而 `/api/profile` 是公开只读接口，能真实反映「DB 已连通 + SQL 可执行」。
 
@@ -220,7 +249,12 @@ docker compose config                   # 校验 compose 与 .env 插值
 | `docker compose build` 报 `failed to connect to the docker API at npipe://.../dockerDesktopLinuxEngine` | Docker Desktop 引擎没起来（多为 WSL2 内核缺失） | `wsl --update` 后重启，再启动 Docker Desktop 并确认左下角 Engine running |
 | 访问 8082 返回 502 | backend 未 healthy 或已崩溃 | `docker compose logs --tail=100 backend`；确认 `/api/profile` 能通 |
 | AI 对话没有流式效果，整段一次性出现 | Nginx 缓冲未关 | 确认 `location = /api/ai/chat` 段未被后续 `location /api/` 覆盖（nginx 取最长前缀，`= /api/ai/chat` 精确匹配优先） |
-| 后端启动报 `SQLITE_BUSY` / 只读 | `/app/data` 权限或卷未挂 | 容器内以 `appuser(10001)` 运行，`Dockerfile` 已 `chown /app`；若改为 bind mount，需保证宿主目录可写 |
+| 后端启动报 `Communications link failure` / `Connection refused` | mysql 还没起来或没 healthy | `docker compose ps` 看 mysql 状态；`docker compose logs --tail=100 mysql`；确认 backend 的 `MYSQL_HOST=mysql`（不是 127.0.0.1） |
+| 后端启动报 `Access denied for user 'tech_community'@'...'` | `.env` 的 `MYSQL_PASSWORD` 与库里已初始化的口令不一致（口令只在**首次建数据目录**时生效） | 改回首次启动时的口令，或 `docker compose down -v` 清盘重建（**会丢数据**，先备份） |
+| 后端启动报 `Unknown database 'tech_community'` | `MYSQL_DATABASE` 与建库时不一致 | 改回 `.env` 中的库名；compose 的 `MYSQL_DATABASE` 只在首次初始化生效 |
+| 报 `No database found to handle jdbc:mysql://...` | 缺失 `flyway-mysql` 模块（MySQL 支持不在 `flyway-core` 内） | `pom.xml` 显式引入 `org.flywaydb:flyway-mysql`（版本走 BOM） |
+| 报 `Found non-empty schema(s) "tech_community" without schema history table` | 库里已有表但无 `flyway_schema_history`（手工导入过数据） | 确认 `spring.flyway.baseline-on-migrate=true` + `baseline-version=1`；V1 会被登记为 baseline 而不执行 |
+| 报 `Migration checksum mismatch for migration version 1` | 迁移过的库被改了 `V1__baseline.sql` | 新增 V2 脚本，或开发期 `down -v` 清库重来 |
 | 改完 `.env` 不生效 | compose 只在 `up` 时插值 | `docker compose up -d --force-recreate backend` |
 | 管理页存过 LLM key 后 AI 突然「未就绪」 | 更换了 `CONFIG_SECRET`，旧密文解不开 | 用原 `CONFIG_SECRET` 重启，或在管理页重新录入 key |
 | `--profile https` 启动后 frontend-https 反复重启 | 缺 `certs/fullchain.pem` / `privkey.pem`，nginx 启动即失败 | 按 §10.1 生成证书；确认挂载路径为 `/etc/nginx/certs` |
@@ -297,18 +331,35 @@ docker compose up -d --force-recreate redis backend
 
 ---
 
-## 十一、本机验证记录（2026-11-08）
+## 十一、本机验证记录
+
+### 11.1 2026-11-08 / 11-12（SQLite 时代，历史记录）
+
+> 以下为持久层迁移**之前**的实测记录，保留原样备查；其中「空库自动建表」指的是 SQLite 单文件库，现已不适用。
 
 | 项 | 结果 |
 | --- | --- |
 | `docker compose config` 语法与 `.env` 插值 | ✅ 通过（exit 0），三服务与健康检查、依赖条件解析正常 |
 | 后端产物构建 `mvn clean package -DskipTests` | ✅ BUILD SUCCESS（18.0s，`target/tech-community-backend.jar` 79.7 MB，与 Dockerfile 中拷贝路径一致） |
-| **容器等价启动**（显式注入 `SQLITE_PATH` / `REDIS_HOST` / `TZ` / `JAVA_OPTS`，等价 Dockerfile ENTRYPOINT） | ✅ 空库自动建表 + 种子写入；`GET /api/profile` 200、`GET /api/articles?page=1` 200；`/api/profile` 可作为 healthcheck 端点 |
+| **容器等价启动**（历史·SQLite；显式注入 `SQLITE_PATH` / `REDIS_HOST` / `TZ` / `JAVA_OPTS`，等价 Dockerfile ENTRYPOINT） | ✅ 空库自动建表 + 种子写入；`GET /api/profile` 200、`GET /api/articles?page=1` 200；`/api/profile` 可作为 healthcheck 端点 |
 | 前端产物 | ✅ `frontend/dist`（index.html + assets）已就绪，与 Nginx `root` 对应 |
-| 镜像构建 / 容器全链路 | ✅ 通过（2026-11-12 复跑）：`docker compose build` backend / frontend 均 Built；`up -d` 后 `tc-frontend` / `tc-backend` / `tc-redis` 三服务 healthy；经 Nginx 反代 `/api/profile`、`/api/projects`、`/api/articles`、`/api/stats/overview`、`/healthz` 全 200，SPA 回退与非命中路由 200；`/api/ai/chat` SSE 为 `chunked` + `X-Accel-Buffering: no` + 多帧分片 + `[DONE]`；Redis 探针键与 SQLite 库文件在 `restart` 后均保留 |
+| 镜像构建 / 容器全链路（历史·SQLite） | ✅ 通过（2026-11-12 复跑）：`docker compose build` backend / frontend 均 Built；`up -d` 后 `tc-frontend` / `tc-backend` / `tc-redis` 三服务 healthy；经 Nginx 反代 `/api/profile`、`/api/projects`、`/api/articles`、`/api/stats/overview`、`/healthz` 全 200，SPA 回退与非命中路由 200；`/api/ai/chat` SSE 为 `chunked` + `X-Accel-Buffering: no` + 多帧分片 + `[DONE]`；Redis 探针键与 SQLite 库文件在 `restart` 后均保留 |
 | `nginx -t` 校验 | ✅ 通过：`docker exec tc-frontend nginx -t` → `syntax is ok` / `test is successful`；HTTPS 实例 `tc-frontend-https` 同 |
 | HTTPS 端到端（`--profile https`） | ✅ 通过：`tc-frontend-https` healthy，宿主 `443→443` + `8083→80`；8083 对 `/` 返回 `301 → https://127.0.0.1/`、对 `/healthz` 直出 200；443 首页 200 且 `Strict-Transport-Security: max-age=31536000; includeSubDomains` 与 `nosniff` / `SAMEORIGIN` / `strict-origin-when-cross-origin` / `Permissions-Policy` 齐全；`/api/profile` 反代 200（1156 B）；TLSv1.2 与 TLSv1.3 握手均成功 |
 | CORS 白名单生效性 | ✅ 通过：`CORS_ALLOWED_ORIGINS` 为空时，带 `Origin: https://evil.example.com` 的预检返回 403 且响应无 `Access-Control-Allow-Origin` |
 | 静态资源缓存头 | ✅ 通过：首页 `Cache-Control: no-cache, no-store, must-revalidate`（单次）、`/assets/*` 为 `public, max-age=2592000, immutable`，HTTP / HTTPS 两侧一致 |
 
 > HTTPS 实例的 HTTP 入口使用独立变量 `HTTPS_WEB_PORT`（默认 `8083`），不复用 `WEB_PORT`，因此 `docker compose --profile https up -d` 可与默认前端（8082）并存，便于逐路径对照验收。
+
+
+### 11.2 2026-11-24 持久层迁 MySQL（本机只做静态与单元级验证）
+
+| 项 | 结果 |
+| --- | --- |
+| `docker compose config`（默认与 `--profile https`） | ✅ 通过（exit 0）：四个服务、mysql 健康检查、`depends_on: service_healthy`、数据卷与 `.env` 插值均正确解析 |
+| 后端构建与测试 `mvn -B clean verify` | ✅ BUILD SUCCESS：34 个测试全部通过；契约测试改用 H2 内存库（`MODE=MySQL`）跑 Flyway，`flyway_schema_history` 正常建立并执行 V1 |
+| `V1__baseline.sql` 在 MySQL 兼容模式下的可执行性 | ✅ 通过：7 张表 + 12 条 DDL/种子语句全部执行成功（H2 `RUNSCRIPT`，`MODE=MySQL`） |
+| 容器实测（`docker compose up` + MySQL 真实读写） | ⏸ 未做：本机 Docker 引擎不可用，且按任务约束不得启动本机 MySQL 84 服务。**首次上线前需在目标机执行 `docker compose up -d` 并核对 backend 日志中 Flyway 的 `Successfully applied 1 migration`** |
+
+> 迁移后首次运行前请确认：`.env` 已填 `MYSQL_PASSWORD` / `MYSQL_ROOT_PASSWORD`；若从旧 SQLite 库带数据过来，按 §5.1 逻辑导入后再启动 backend。
+*（内容由AI生成，仅供参考）*

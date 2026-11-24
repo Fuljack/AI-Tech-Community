@@ -2,12 +2,14 @@
 AIGC:
     Label: "1"
     ContentProducer: 001191440300708461136T1XGW3
-    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_2cd5a586df8611f189bc525400248c00
-    ReservedCode1: hOhkcs7jwR34WYbTP0fYM4YAFiFjNNlT2uHoe7AeOQp/+kAIM6EjgxjIJmwclwFovMRARIakzwuzCBfHfmW/M10hq+vXF41p2P8khDDRAAqK7WCFtaLOgjFRM4qkoGdevYs83oTj9W5AWHFc906BnGetOo5Nhm1CpqQrjKHlJl/B+88AfNTtUeaBF6k=
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_513743eae83111f1961f525400f8a581
+    ReservedCode1: Zz9AntpeWf2VxLaXFHnavNl2j9xRAXo5ZnS1V3w/WokAOjDj0XzEx1S8GfNMEfLwwwG3Eg2kSwn+2qDI7cO1Jii4+7Pe6fgXJ7V9miAvprTO+h7dZ4zlURYd4jiFP4463pSVsMweZEejyEEh/Zw4g6SA6XdCp9eyMS8ayxXRrb4q793HBNIp9NvRgJA=
     ContentPropagator: 001191440300708461136T1XGW3
-    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_2cd5a586df8611f189bc525400248c00
-    ReservedCode2: hOhkcs7jwR34WYbTP0fYM4YAFiFjNNlT2uHoe7AeOQp/+kAIM6EjgxjIJmwclwFovMRARIakzwuzCBfHfmW/M10hq+vXF41p2P8khDDRAAqK7WCFtaLOgjFRM4qkoGdevYs83oTj9W5AWHFc906BnGetOo5Nhm1CpqQrjKHlJl/B+88AfNTtUeaBF6k=
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_513743eae83111f1961f525400f8a581
+    ReservedCode2: Zz9AntpeWf2VxLaXFHnavNl2j9xRAXo5ZnS1V3w/WokAOjDj0XzEx1S8GfNMEfLwwwG3Eg2kSwn+2qDI7cO1Jii4+7Pe6fgXJ7V9miAvprTO+h7dZ4zlURYd4jiFP4463pSVsMweZEejyEEh/Zw4g6SA6XdCp9eyMS8ayxXRrb4q793HBNIp9NvRgJA=
 ---
+
+
 
 
 
@@ -19,11 +21,11 @@ AIGC:
 
 ## 当前版本
 
-v0.2.0
+v0.3.0
 
 ## 当前阶段
 
-P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物 + Task-E019 上线安全加固（CORS / HTTPS+HSTS / Redis 认证）已落地，待 Docker 引擎就绪补跑容器全链路验收。**2026-11-17 结构工程化改造（P0 四项）已完成**：springdoc 顶级键修正 + 生产 profile 隔离、GitHub Actions CI 上线、前端 Vitest 最小测试（24 用例）、后端包名迁移 `com.example.techcommunity` → `com.fuljack.community`。**P1 结构可讲性改造已完成（4 项全部落地，2026-11-18）**：数据库迁移由 Flyway 接管（`db/migration/V1__baseline.sql` + 老库 baseline 兼容）、OpenAPI 契约导出（`docs/openapi/openapi.json` + `frontend/src/types/generated.ts` + CI 漂移检测）、后端按业务域垂直切包（8 个业务域 + `common`/`infra`）、前端按业务域垂直切（`app` / `features` 6 域 / `shared` / `admin`）。前后端结构叙事现已一致。**P1 端到端验收已通过（2026-11-18，12 项全通过 / 0 失败 / 0 无法验证）**：后端 `mvn -B verify` 34 用例 0 失败；OpenAPI 契约与生成类型 md5 零漂移，`npm run gen:types` 重生成后字节不变；Flyway 全新建库迁移成功、老库 baseline 兼容分支不重跑 V1；真实 SQL 路径 4 个公开读接口与 5 个鉴权管理接口全部 `code=200`，留言写入读回正常；启动日志中 SQL 绑定异常 / 类型别名 / 语法错误命中均为 0；前端 `npm run test` 24 用例全绿、`npm run build` 通过，预览下 `/` `/projects` `/blog/*` `/admin/login` `/resume` `/search` 全 200。
+P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物 + Task-E019 上线安全加固（CORS / HTTPS+HSTS / Redis 认证）已落地，待 Docker 引擎就绪补跑容器全链路验收。**2026-11-17 结构工程化改造（P0 四项）已完成**：springdoc 顶级键修正 + 生产 profile 隔离、GitHub Actions CI 上线、前端 Vitest 最小测试（24 用例）、后端包名迁移 `com.example.techcommunity` → `com.fuljack.community`。**P1 结构可讲性改造已完成（4 项全部落地，2026-11-18）**：数据库迁移由 Flyway 接管（`db/migration/V1__baseline.sql` + 老库 baseline 兼容）、OpenAPI 契约导出（`docs/openapi/openapi.json` + `frontend/src/types/generated.ts` + CI 漂移检测）、后端按业务域垂直切包（8 个业务域 + `common`/`infra`）、前端按业务域垂直切（`app` / `features` 6 域 / `shared` / `admin`）。前后端结构叙事现已一致。**P1 端到端验收已通过（2026-11-18，12 项全通过 / 0 失败 / 0 无法验证）**：后端 `mvn -B verify` 34 用例 0 失败；OpenAPI 契约与生成类型 md5 零漂移，`npm run gen:types` 重生成后字节不变；Flyway 全新建库迁移成功、老库 baseline 兼容分支不重跑 V1；真实 SQL 路径 4 个公开读接口与 5 个鉴权管理接口全部 `code=200`，留言写入读回正常；启动日志中 SQL 绑定异常 / 类型别名 / 语法错误命中均为 0；前端 `npm run test` 24 用例全绿、`npm run build` 通过，预览下 `/` `/projects` `/blog/*` `/admin/login` `/resume` `/search` 全 200。 **2026-11-24 水平扩展第一步（Task-E021）已完成代码与文档改造**：持久层由 SQLite 迁回 **MySQL 8.0**（InnoDB / utf8mb4 / utf8mb4_0900_ai_ci），Flyway 以 `V1__baseline.sql` 承接版本化建表，`mysql` 服务纳入 compose（健康检查 + `./.data/mysql` 数据卷 + `depends_on: service_healthy`），backend 去文件化、连接信息全部走 `MYSQL_*` 环境变量，MyBatis-Plus 方言改 `DbType.MYSQL` —— 后端自此无状态，可横向复制多实例。验证：`mvn -B clean verify` 34 用例全绿、`docker compose config` 两种 profile 均 exit 0；容器内真实读写待 Docker 引擎可用后补跑。
 
 ## 已完成
 
@@ -32,9 +34,9 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 - [x] Task-A001 初始化前端工程（Vue3 + Vite + TS + Tailwind + Pinia + Router）
 - [x] Task-A002 初始化后端工程（Spring Boot 3 + MyBatis Plus + SQLite + Redis + JWT + springdoc）
 - [x] Task-F001 结构与工程化改造（2026-11-17）：springdoc 顶级键修正 + `application-prod.yml` 关闭文档端点 + compose 默认 `prod` profile + nginx 双段 404 兜底；新增 `.github/workflows/ci.yml`；前端 Vitest（`utils/sse.ts` 纯函数抽取 + 24 用例全绿）；包名迁移 `com.fuljack.community`（101 个 Java 文件 / 287 处引用，`mvn -B clean verify` 33 用例全绿）。容器侧复验（2026-11-17 17:47）：镜像重建后三服务 healthy、后端启动日志 `The following 1 profile is active: "prod"`、`docker compose exec frontend nginx -t` syntax ok、首页 200 / `/api/profile` 200、经 nginx 的 `/v3/api-docs` 与 `/swagger-ui/index.html` 均 404 `Not Found`、直连 8080 返回业务 404 JSON
-- [x] Task-A003 数据库初始化与种子数据：6 张表 + admin/profile/project/article 种子，`backend/src/main/resources/db/init.sql`
-- [x] 切换数据库：MySQL → **SQLite 3**（零运维单文件库 `.data/sqlite/tech_community.db`）
-- [x] Task-A004 后端启动期自动执行 init.sql：`spring.sql.init.mode=always` + `schema-locations=classpath:/db/init.sql`（Task-B006 引入）
+- [x] Task-A003 数据库初始化与种子数据：6 张表 + admin/profile/project/article 种子，`backend/src/main/resources/db/init.sql`（该文件已于 2026-11-17 转写为 Flyway `V1__baseline.sql` 并删除）
+- [x] 切换数据库：MySQL → **SQLite 3**（零运维单文件库 `.data/sqlite/tech_community.db`）—— **已于 2026-11-24 迁回 MySQL 8.0，见 Task-E021**
+- [x] Task-A004 后端启动期自动执行 init.sql：`spring.sql.init.mode=always` + `schema-locations=classpath:/db/init.sql`（Task-B006 引入）—— 2026-11-17 起由 Flyway 接管，2026-11-24 起 `mode=never`，`init.sql` 已删除
 - [x] 首页开发（Task-B004）
 - [x] 个人介绍页（Task-B005）
 - [x] 项目展示页（Task-B006）
@@ -58,8 +60,33 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 - [x] Task-D019 信息架构收敛（2026-11-07）：取消全站顶栏 `SiteNav`，`/about` 并入首页 Section 01 `#about`（AboutView 删除，路由改 `redirect`），首页恢复 6 段单页叙事；主题切换与「返回首页」降级为左右上角浮动入口（`print:hidden`）
 - [x] Task-E018 容器化产物（2026-11-08）：后端 `backend/Dockerfile`（Maven 多阶段构建 → JRE 17 运行，非 root `appuser`，`/app/data` 存 SQLite，healthcheck 打 `/api/profile`）、前端 `frontend/Dockerfile` + `frontend/nginx.conf`（SPA 回退 / `/assets` 30d immutable / `index.html` no-store / `/api` 反代 / **SSE 段关闭缓冲**）、`docker-compose.yml` 三服务（redis + backend + frontend）含健康检查与 `service_healthy` 启动顺序、`.env.example` 密钥模板、双向 `.dockerignore`；`application.yml` 新增 `SQLITE_PATH` / `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` 占位符（默认值不变，本地开发无感）
 - [x] Task-E019 上线安全加固（2026-11-11）：补齐三项上线硬缺口 —— ① **CORS 白名单化**（移除 `allowedOriginPatterns("*")`，改 `app.cors.allowed-origins` / `CORS_ALLOWED_ORIGINS` 精确来源，含通配符条目丢弃并 WARN，白名单为空即不注册 CORS 映射）；② **HTTPS + HSTS**（新增 `frontend/nginx-https.conf` + compose `https` profile：80 全量 301 → 443 TLSv1.2/1.3 + HSTS 1 年 + `nosniff`/`X-Frame-Options`/`Referrer-Policy`/`Permissions-Policy`）；③ **Redis 认证**（`REDIS_PASSWORD` 非空时 compose 以 `--requirepass` 启动、healthcheck 带 `--no-auth-warning` 适配）。默认 HTTP 部署行为零变化；`mvn package` / `npm run build` / `docker compose config`（默认与 `--profile https`）全部通过
+- [x] Task-E021 持久层迁 MySQL（2026-11-24，水平扩展第一步）：`mysql-connector-j` + `flyway-mysql` 依赖、`application.yml` 数据源/Flyway 段改写、`V1__baseline.sql` 重写为 MySQL 非幂等 DDL（7 表 + 12 索引 + 种子）、`DbType.MYSQL`、compose 新增 `mysql` 服务（`mysql:8.0` + 健康检查 + `./.data/mysql` + 启动顺序）、`backend/Dockerfile` 去 `SQLITE_PATH`、`OpenApiContractTest` 改 H2（`MODE=MySQL`）、新增 SQLite→MySQL 数据迁移路径说明（`db/migration/README.md` §9）
 
 ## 当前任务
+
+**Task-E021 · 持久层由 SQLite 迁回 MySQL 8.0（2026-11-24，代码与文档已完成，容器实测待引擎）**
+
+- **背景**：SQLite 单文件库把后端钉在「单实例 + 本地磁盘」上，无法横向扩容 —— 多副本会各写各的库、Flyway 版本表也会分叉。水平扩展第一步必须先把状态外移到独立数据库。这也让项目回到最初的技术选型口径（MySQL 8.0），SQLite 仅作为轻量本地库的历史阶段。
+- **技术约定（本轮定版）**：MySQL 8.0 / InnoDB / `utf8mb4` + `utf8mb4_0900_ai_ci`；原以 `TEXT` 存 JSON 的字段（`project.gallery` / `article.tags` / `profile.skills` 等）**保持 `TEXT` + 应用层序列化不变**，不换 `JSON` 类型；时间字段统一 `DATETIME` 且**继续由应用层维护**（不引入 `ON UPDATE CURRENT_TIMESTAMP`，与实体侧 `String` 时间字段一致）；`mysql-connector-j` 版本交给 Spring Boot BOM，Flyway 额外引入 `flyway-mysql` 模块；`V1__baseline.sql` 改写为 MySQL **非幂等** DDL 并保留原种子数据，沿用原文件名与 `baseline-version=1` 配置（MySQL 为全新空库）。
+- **改动清单**：
+  - `backend/pom.xml`：新增 `flyway-mysql`（BOM 管版本）与 `h2`（test scope，仅契约测试用），新增 `mysql-connector-j` 运行依赖。
+  - `backend/src/main/resources/application.yml`：`datasource` 换 `com.mysql.cj.jdbc.Driver` + `jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:tech_community}`（`useUnicode` / `characterEncoding=utf8` / `useSSL=false` / `allowPublicKeyRetrieval=true` / `serverTimezone=Asia/Shanghai` / `rewriteBatchedStatements=true`），账号走 `MYSQL_USER` / `MYSQL_PASSWORD`；Hikari 池参数环境变量化（`DB_POOL_MAX_SIZE` / `DB_POOL_MIN_IDLE`）；`spring.sql.init.mode=never`；`flyway` 段 `enabled=true` / `locations=classpath:db/migration` / `baseline-on-migrate=true` / `baseline-version=1` / `validate-on-migrate=true` / `clean-disabled=true`。
+  - `db/migration/V1__baseline.sql`：296 行 MySQL DDL，7 表 + 12 索引 + 原种子（`admin` 1 / `profile` 1 / `project` 3 / `article` 3，`sys_config` 不灌种子）；主键 `BIGINT NOT NULL AUTO_INCREMENT`、状态 `INT`、JSON 语义字段 `TEXT + DEFAULT ('[]') / DEFAULT ('{}')`、`slug` 收到 `VARCHAR(191)`（utf8mb4 下唯一键键长约束）、大文本用 `MEDIUMTEXT`、每表显式 `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`。
+  - `db/migration/V0__template.sql.template`：模板同步改为 MySQL 8.0 口径（含场景 A~E 示例），仍为 `.template` 后缀不参与迁移。
+  - `infra/config/MybatisPlusConfig.java`：分页方言 `DbType.SQLITE` → `DbType.MYSQL`。
+  - `backend/Dockerfile`：移除 `SQLITE_PATH` 与 `mkdir -p /app/data`，改为 `MYSQL_PORT` / `MYSQL_DATABASE` 默认值，注释声明业务数据全部在 MySQL 侧、容器内不落库文件。
+  - `docker-compose.yml`：新增 `mysql` 服务（`mysql:8.0`、`--character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci --default-time-zone=+08:00`、`./.data/mysql:/var/lib/mysql`、`mysqladmin ping` 健康检查 10s/5s/40s/12 次、仅绑 `127.0.0.1:${MYSQL_HOST_PORT:-3307}`）；backend 改 `depends_on: mysql(service_healthy) + redis(service_healthy)`，环境变量换 `MYSQL_HOST=mysql` / `MYSQL_PORT` / `MYSQL_DATABASE` / `MYSQL_USER` / `MYSQL_PASSWORD` / `DB_POOL_*`，移除 `SQLITE_PATH` 与 `tc-sqlite` 卷；服务注释改为「Spring Boot（无状态，可横向复制多实例）」。
+  - `.env.example`：新增 MySQL 段（`MYSQL_DATABASE` / `MYSQL_USER` / `MYSQL_PASSWORD` / `MYSQL_ROOT_PASSWORD` / `MYSQL_HOST_PORT` / `DB_POOL_MAX_SIZE` / `DB_POOL_MIN_IDLE`）。
+  - `db/init.sql` 删除，`db/migration/` 成为唯一建表入口。
+  - `contract/OpenApiContractTest.java`：不再落 `.db` 文件，改 `jdbc:h2:mem:openapi_contract;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1`，由 `@DynamicPropertySource` 覆盖 `spring.datasource.*`，进程退出即销毁 —— 契约测试依旧不依赖 MySQL / Redis / LLM。
+  - 代码注释口径：`SysConfig.java`（时间字段 Java 侧 `yyyy-MM-dd HH:mm:ss` 承载）、`RagServiceImpl.java`（`LIKE` 粗筛不再绑定 SQLite）两处改写。
+- **迁移路径（一次性，写入 `db/migration/README.md` §9）**：路径 A —— `sqlite3 .dump` 过滤掉 `CREATE TABLE` / `CREATE INDEX` / `flyway_schema_history`，或逐表 `sqlite3 -header -csv` 导出后 `LOAD DATA LOCAL INFILE`；路径 B —— 按 V1 种子格式手写 `INSERT`（显式写 `id` 保留原主键、时间用 `strftime('%Y-%m-%d %H:%M:%S', ...)` 规整）。导入后三条验收：逐表 `COUNT(*)` 比对、`ALTER TABLE <t> AUTO_INCREMENT = <max_id+1>`、打业务接口确认读写。已有数据的库启动时由 Flyway 打 `BASELINE` 跳过 V1。
+- **验证**：
+  - `mvn -B clean verify` → **BUILD SUCCESS**，`Tests run: 34, Failures: 0, Errors: 0`；Flyway 在 H2 MySQL 兼容模式下建出 `flyway_schema_history` 并成功执行 V1（证明脚本语法与顺序可在 MySQL 方言下跑通）。
+  - `docker compose config` 默认 profile 与 `--profile https` 均 **exit 0**（含 `mysql` 服务解析、`${MYSQL_*}` 插值、`depends_on.condition`）。
+- **未做（环境限制，如实记录）**：本机 Docker 引擎不可用，未做容器内 MySQL 真实读写实测；本机 `MySQL84` 服务**未启动、未连接**，所有「连库成功」类结论均未在真实 MySQL 实例上验证 —— 上述两条验证只覆盖 `docker compose config` 解析与 H2 兼容模式下的 DDL 可执行性。引擎就绪后需补：`docker compose up -d` → backend 日志 `Successfully applied 1 migration` → `/api/profile` 与 `/api/articles` 200。
+- **文档同步**：`README.md`、`backend/README.md`、`docs/DATABASE_DESIGN.md`（整体改 MySQL 方言 + 差异说明）、`docs/TECH_STACK.md`、`docs/DEPLOYMENT.md`（新增 §5.1 SQLite→MySQL 迁移路径 + 排障 6 条）、`docs/DOCKER_SETUP.md`（整体重写）、`docs/PROJECT_DESIGN.md`、`docs/DEVELOPMENT_PLAN.md`、`docs/API_DOCUMENT.md`（`backendStack` → `["Spring Boot","MySQL","Redis"]`）、`docs/openapi/README.md`、`db/migration/README.md`、`.env.example`、本文档。
+
 
 **Task-E019 · 上线安全加固（2026-11-11，已完成并验收）**
 
@@ -125,6 +152,7 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 
 1. **~~Task-E018 + E019 收尾~~（已完成，2026-11-12）**—— 引擎恢复后全链路已实测通过：`docker compose build` backend / frontend 均 Built、三服务 healthy、`nginx -t` successful、`/api/*` 反代与 SPA 回退全 200、SSE `chunked` + `X-Accel-Buffering: no` + 多帧分片、Redis 键与 SQLite 文件 restart 后保留；HTTPS 侧 `tc-frontend-https` healthy，8083→301、443 首页 200 + HSTS + 四项安全头、`/api/profile` 反代 200、TLSv1.2/1.3 握手成功、SSE 在 443 下仍真流式；CORS 空白名单预检 403 无 ACAO。`docs/DEPLOYMENT.md` §十一 的 ⛔ 两行已改 ✅ 并补 3 行新记录。
    - 遗留待办：`REDIS_PASSWORD` 非空状态下「整栈」启动未复测（此前仅用临时 6380 实例验证 `--requirepass` 分支）；`/api/test/redis` 测试端点的既有缺陷仍未修（见「已知遗留」）。
+2. **水平扩展第二步 · 后端无状态化收尾**（承接 Task-E021）—— ①上传文件从容器本地卷移到对象存储 / 共享卷，否则多副本各存各的图；②会话与限流状态全部落 Redis（禁止进程内缓存承载业务状态）；③`docker compose up --scale backend=N` + Nginx `upstream` 多副本负载，验证 SSE 在多副本下不断流（可与现有 `backend_upstream` 复用）；④`ai_chat_log` 由单表直写改为异步/归档，避免写放大。
 2. **Task-E020 · README + 面试稿**（约 2h）—— 项目亮点（P2 的 RAG + SSE + 三级限流 + 三种降级，P3 的容器化 + 上线安全基线）、架构图、接口清单、本地启动步骤、验收数据（性能对比 / 限流实测）；可复用 `docs/DEPLOYMENT.md` 的拓扑与端口表、§十 安全自检清单。
 3. **~~P1 结构可讲性改造~~（已完成，2026-11-18，4/4）**—— ✅ 后端按业务域垂直切（`auth` / `profile` / `project` / `article` / `message` / `stats` / `admin` / `ai` + `common` / `infra`，`llm` 与 `RagService` 收进 ai 域，2026-11-18）；✅ 导出 `docs/openapi/` 契约并用 openapi-typescript 生成 `types/generated.ts`（2026-11-17，含 CI 漂移检测）；✅ 引入 Flyway 把 `init.sql` 转为 `V1__baseline.sql`（2026-11-17）；✅ 前端目录语义化 —— `app` / `features` 6 域 / `shared` / `admin`（2026-11-18，见「最近更新」）。前后端结构叙事一致。
 
@@ -143,6 +171,7 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 ## 进行中 / 阻塞
 
 - ✅ **Docker 引擎已恢复（2026-11-12）**：`wsl --update` 后 `docker info` 正常，镜像构建、三服务启动、`nginx -t`、HTTPS 链路与 SSE 全部实测通过，阻塞已解除。
+- ⚠️ **容器内 MySQL 实测未执行（2026-11-24）**：Task-E021 的验收只覆盖 `mvn -B clean verify` 与 `docker compose config`；按本轮约定未启动 Docker 容器、未连接本机 `MySQL84`，故不存在「真实 MySQL 实例读写成功」的实测结论。引擎可用后需补跑 `docker compose up -d` 并核对 backend 日志 `Successfully applied 1 migration` 与业务接口 200。
 - ⚠️ **git push 未完成（环境阻塞，非代码问题）**：本地 commit 已完成，但配置的代理 `127.0.0.1:10808` 当前不可达，`git push origin main` 失败。按约定**不擅自修改全局 git / 系统代理配置**，待网络恢复后手动 `git push origin main` 即可。
 
 ## 已知遗留（暂缓实现）
@@ -158,6 +187,19 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 | R5 | **管理端无法删除留言** —— `DELETE /api/admin/messages/{id}` 未实现 | 垃圾留言只能「隐藏」不能物理删除 | FUNCTION_REQUIREMENTS.md（Task-C010 遗留表）/ API_DOCUMENT.md § 5.3 |
 
 ## 最近更新
+
+> **口径说明（2026-11-24）**：本节按时间倒序记录历史决策，涉及 SQLite / `init.sql` / `SQLITE_PATH` / `tc-sqlite` 卷的描述**按当时事实保留**；当前持久层已由 Task-E021 迁至 MySQL 8.0，最新口径以本文档「当前阶段」与「当前任务」为准。下面是本轮记录。
+
+- ✅ **Task-E021 持久层由 SQLite 迁回 MySQL 8.0（2026-11-24，水平扩展第一步）**：把「单文件库 + 单实例」这个横向扩展的硬阻塞先拆掉 —— 后端自此不持有任何数据文件，可以复制成多副本。
+  - **依赖与配置**：`pom.xml` 新增 `flyway-mysql`（Flyway 10 的 MySQL 支持不在 `flyway-core` 内，缺模块会报 `No database found to handle jdbc:mysql://...`）与 `h2`（test scope）；`application.yml` 数据源改 `jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:tech_community}`，账号走 `MYSQL_USER` / `MYSQL_PASSWORD`，Hikari 池参数环境变量化，`spring.sql.init.mode=never`，Flyway `baseline-on-migrate=true` + `baseline-version=1` + `clean-disabled=true`。
+  - **脚本**：`V1__baseline.sql` 重写为 296 行 MySQL **非幂等** DDL（7 表 + 12 索引 + 原种子），`ENGINE=InnoDB` / `utf8mb4_0900_ai_ci` / `BIGINT AUTO_INCREMENT` / `DATETIME`（不写 `ON UPDATE CURRENT_TIMESTAMP`）/ JSON 字段仍 `TEXT + DEFAULT ('[]')`；`db/init.sql` 删除，`db/migration/` 成为唯一建表入口；`V0__template.sql.template` 同步为 MySQL 口径。
+  - **compose**：新增 `mysql:8.0` 服务（`utf8mb4` 服务端字符集 + `--default-time-zone=+08:00`、`./.data/mysql` 数据卷、`mysqladmin ping` 健康检查 `start_period 40s`、端口仅绑 `127.0.0.1:3307`），backend 改 `depends_on: mysql(service_healthy)`，`SQLITE_PATH` 与 `tc-sqlite` 卷全部移除，连接信息走 `MYSQL_*` 环境变量；`.env.example` 补 MySQL 段。
+  - **方言与测试**：`MybatisPlusConfig` → `DbType.MYSQL`；`OpenApiContractTest` 从「落 `.db` 文件」改为 H2 内存库（`MODE=MySQL`）+ `@DynamicPropertySource` 覆盖数据源，契约测试仍不依赖 MySQL / Redis / LLM。
+  - **数据迁移路径**：`db/migration/README.md` 新增 §9「既有 SQLite 库的数据迁入 MySQL（一次性）」—— 路径 A `sqlite3 .dump` / CSV + `LOAD DATA LOCAL INFILE`，路径 B 按 V1 种子格式手写 `INSERT`（显式 `id`、时间 `strftime` 规整），导入后 `COUNT(*)` 比对 + `AUTO_INCREMENT` 抬到 `MAX(id)+1` + 接口读写复核；已有数据的库启动时由 Flyway 打 `BASELINE` 跳过 V1。
+  - **验证**：`mvn -B clean verify` BUILD SUCCESS、`Tests run: 34, Failures: 0, Errors: 0`（Flyway 在 H2 MySQL 兼容模式下建出 `flyway_schema_history` 并跑通 V1）；`docker compose config` 默认与 `--profile https` 均 exit 0。
+  - **未验证（如实标注）**：Docker 引擎不可用，未做容器内 MySQL 真实读写；本机 `MySQL84` 服务未启动、未连接，不存在任何真实 MySQL 实例上的实测结论。引擎恢复后需补 `docker compose up -d` → backend 日志 `Successfully applied 1 migration` → 业务接口 200。
+  - **文档同步**：`README.md`、`backend/README.md`、`docs/DATABASE_DESIGN.md`、`docs/TECH_STACK.md`、`docs/DEPLOYMENT.md`、`docs/DOCKER_SETUP.md`、`docs/PROJECT_DESIGN.md`、`docs/DEVELOPMENT_PLAN.md`、`docs/API_DOCUMENT.md`、`docs/openapi/README.md`、`db/migration/README.md`、`.env.example`、本文档。
+
 
 - ✅ **P1-⑧ 前端目录语义化（2026-11-18）**：前端从 `api/ components/ composables/ stores/ utils/ views/ router/` 技术层平铺改为语义四层，与后端 P1-⑤ 形成一致的结构叙事。
   - **结构**：`app/`（main、App、style.css、router、layouts/SiteLayout、views/NotFoundView）+ `shared/`（api 6 组纯请求封装、utils request/mock/seo、stores site/theme、components 7 个多域复用件、types）+ `features/{home, article, project, ai, resume, search}`（域内 views + 专属 components + api + composables + store + 单测）+ `admin/`（9 视图 + 3 组件 + admin/setting/upload 三组 api + store + AdminLayout）+ `types/`（index.ts + generated.ts 原位）。旧的 7 个顶层技术层目录全部消失，66 个文件迁移。
@@ -412,5 +454,6 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 - ✅ Task-A003 数据库初始化：`backend/src/main/resources/db/init.sql`，SQLite 方言 6 张表（profile / project / article / message / admin / ai_chat_log），含 admin（admin123 BCrypt 已校验）、profile 1 行、project 3 行（AI/MiniProgram/AI）、article 3 行（已发布）。SQLite 文件库 `.data/sqlite/tech_community.db` 随后端首次启动自动创建并执行 init.sql。
   - ⚠️ Task-C009 已把 init.sql 从「DROP + CREATE」改为全幂等写法（`CREATE TABLE IF NOT EXISTS` + `INSERT OR IGNORE`），原因见下方「修复【严重 · 数据丢失】」。
 - ✅ 切换 MySQL → SQLite：pom.xml 替换 `mysql-connector-j` → `sqlite-jdbc` + `mybatis-plus-jsqlparser`；application.yml 数据源改为 `jdbc:sqlite:${user.dir}/../.data/sqlite/tech_community.db?foreign_keys=on&journal_mode=WAL`；MybatisPlusConfig 分页方言改为 `DbType.SQLITE`；docker-compose.yml 移除 mysql 服务，仅保留 redis。
+*（内容由AI生成，仅供参考）*
 *（内容由AI生成，仅供参考）*
 *（内容由AI生成，仅供参考）*

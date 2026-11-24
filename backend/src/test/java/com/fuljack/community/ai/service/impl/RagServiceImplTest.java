@@ -451,7 +451,7 @@ class RagServiceImplTest {
         profile.setAbout("多年 Web 与 AI 工程实践。");
         profile.setFocus("[\"AI 应用\",\"前端工程化\"]");
         profile.setFrontendStack("[\"Vue3\",\"TypeScript\"]");
-        profile.setBackendStack("[\"Spring Boot\",\"SQLite\"]");
+        profile.setBackendStack("[\"Spring Boot\",\"MySQL\"]");
         profile.setAiStack("[\"DeepSeek\",\"RAG\"]");
         profile.setEducation("[{\"school\":\"某大学\",\"degree\":\"本科\",\"period\":\"2015-2019\",\"desc\":\"计算机\"}]");
         profile.setExperience("[{\"company\":\"某公司\",\"role\":\"后端工程师\",\"period\":\"2019-2023\",\"desc\":\"负责服务端\"}]");

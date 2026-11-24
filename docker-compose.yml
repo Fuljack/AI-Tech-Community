@@ -5,7 +5,7 @@
 # 看状态：    docker compose ps
 # 看日志：    docker compose logs -f backend
 # 全停：      docker compose down
-# 连数据一起清：docker compose down -v      ← 会删除 SQLite 库与 Redis 数据
+# 连数据一起清：docker compose down -v      ← 会删除 MySQL 数据卷、Redis 数据与上传图片所在卷
 #
 # 只想起本地开发用的 Redis：docker compose up -d redis
 #   （后端本地跑时连 localhost:6379，与本服务映射的 127.0.0.1:6379 一致）
@@ -16,6 +16,48 @@
 name: ai-tech-community
 
 services:
+  # ---------- MySQL：唯一持久化数据库 ----------
+  # 水平扩展第一步：持久层由 SQLite 单文件库迁至 MySQL 8.0（InnoDB / utf8mb4）。
+  # 有状态的东西只留在这里，backend 因此可以复制成多实例（再配合 Nginx upstream 轮询）。
+  mysql:
+    image: mysql:8.0
+    container_name: tc-mysql
+    restart: unless-stopped
+    # 服务端字符集/排序规则与迁移脚本（V1__baseline.sql 的建表子句）保持一致，
+    # 避免「建库默认 utf8mb4_general_ci、建表 utf8mb4_0900_ai_ci」这种混用。
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      # 时间戳统一按东八区解释，与 TZ 及应用层写入的字符串时间保持一致
+      - --default-time-zone=+08:00
+    environment:
+      TZ: Asia/Shanghai
+      # 口令走 .env（已被 .gitignore 忽略）；占位默认值只为让 `docker compose config`
+      # 在无 .env 时也能解析，生产必须在 .env 覆盖，否则等同于公开口令
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-tech-community-root-change-me}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-tech_community}
+      MYSQL_USER: ${MYSQL_USER:-tech_community}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-tech-community-change-me}
+    ports:
+      # 只绑回环，供宿主机用 mysql 客户端/迁移工具连库；
+      # 默认映射到 3307，避免与本机已装的 MySQL（3306）抢端口
+      - "127.0.0.1:${MYSQL_HOST_PORT:-3307}:3306"
+    volumes:
+      # 数据卷持久化：重建容器不丢数据，也便于 mysqldump 备份
+      - ./.data/mysql:/var/lib/mysql
+    healthcheck:
+      # 用 mysqladmin ping 判活：仅端口通不够，要等 InnoDB 初始化可接受连接
+      test:
+        - CMD-SHELL
+        - mysqladmin ping -h 127.0.0.1 -u root -p"$$MYSQL_ROOT_PASSWORD" --silent
+      interval: 10s
+      timeout: 5s
+      # 首次启动要初始化数据目录（建系统表 + 建库建用户），给足冷启动时间
+      start_period: 40s
+      retries: 12
+    networks:
+      - tc-net
+
   # ---------- Redis：限流计数 / AI 会话上下文 / PV·UV ----------
   redis:
     image: redis:7-alpine
@@ -53,7 +95,7 @@ services:
     networks:
       - tc-net
 
-  # ---------- 后端：Spring Boot + SQLite 单文件库 ----------
+  # ---------- 后端：Spring Boot（无状态，可横向复制多实例）----------
   backend:
     build:
       context: ./backend
@@ -63,6 +105,9 @@ services:
     container_name: tc-backend
     restart: unless-stopped
     depends_on:
+      mysql:
+        # 必须先等 MySQL 健康（库和用户建好、能接受连接），否则 Flyway 启动即失败
+        condition: service_healthy
       redis:
         condition: service_healthy
     environment:
@@ -70,8 +115,16 @@ services:
       # 生产 Profile（默认 prod，可用 .env 覆盖）：关闭 springdoc / swagger-ui，
       # 生产环境不对外暴露接口文档；本地开发直接 run 时不激活该 profile。
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
-      # 容器内库路径（不设则回落本地开发用的 ../.data/sqlite）
-      SQLITE_PATH: /app/data/tech_community.db
+      # MySQL 连接信息：一律环境变量注入（不写进镜像，也不写进仓库里的 application.yml）。
+      # 容器内走 compose 网络的服务名 mysql:3306；宿主机本地跑后端时改成 127.0.0.1:3307。
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-tech_community}
+      MYSQL_USER: ${MYSQL_USER:-tech_community}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-tech-community-change-me}
+      # Hikari 池大小：单实例上限。多实例的池总量应 ≤ MySQL max_connections
+      DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-20}
+      DB_POOL_MIN_IDLE: ${DB_POOL_MIN_IDLE:-5}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
@@ -91,8 +144,8 @@ services:
       UPLOAD_DIR: /app/uploads
       JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=70 -Duser.timezone=Asia/Shanghai}
     volumes:
-      # SQLite 库持久化：重建容器不丢数据（含管理员改过的 profile / 文章）
-      - tc-sqlite:/app/data
+      # 不再挂数据库卷：数据在 MySQL 容器（./.data/mysql），backend 保持无状态，
+      # 这样同一份镜像起 N 个 container 都能读写同一份数据。
       # 图片持久化：宿主机项目根 ./uploads ⇄ 容器 /app/uploads（读写）
       # 不用 named volume，是为了让运维能直接在服务器上拷文件进 uploads 目录
       - ./uploads:/app/uploads
@@ -166,9 +219,6 @@ services:
       - ./uploads:/usr/share/nginx/uploads:ro
     networks:
       - tc-net
-
-volumes:
-  tc-sqlite:
 
 networks:
   tc-net:

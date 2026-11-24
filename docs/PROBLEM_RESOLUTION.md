@@ -2,12 +2,14 @@
 AIGC:
     Label: "1"
     ContentProducer: 001191440300708461136T1XGW3
-    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_2bcd06f7df8611f189bc525400248c00
-    ReservedCode1: uRw+fDmP1Dqnmwyh+YopeU3iawt80Xhk2/EBjYa6z301H+O7QrSR+AFgRzqsBxH2rcUHzZcqbmFFsH3PgvF92h/UafGKCRfhCu5Y3gp0MPQjc2rUPFa8jybYmZVw3GYoBnL2zqorngZXH8pxm9nolgqSb3RHk5b01m9GvJSaei+FgEhZkdpAlN6CeWM=
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_56d8a3cfe83111f1961f525400f8a581
+    ReservedCode1: uW8yn6nT8Aoz6brVTeeuRf1sSR/8FO9OwIByljEFpWAoq8GLZUdHVBfHjRl679ZucTtPLJMmtK+nbl50vieMtIlVpIttKuaLXz3adMcDVkzOi839AvhUsfAPJNb96WQO5xR/6MP/QBA8W8JWcgIwo/tMhPRWQXd29BIOnAyghDkR6SFQ5h8H7isIWKg=
     ContentPropagator: 001191440300708461136T1XGW3
-    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_2bcd06f7df8611f189bc525400248c00
-    ReservedCode2: uRw+fDmP1Dqnmwyh+YopeU3iawt80Xhk2/EBjYa6z301H+O7QrSR+AFgRzqsBxH2rcUHzZcqbmFFsH3PgvF92h/UafGKCRfhCu5Y3gp0MPQjc2rUPFa8jybYmZVw3GYoBnL2zqorngZXH8pxm9nolgqSb3RHk5b01m9GvJSaei+FgEhZkdpAlN6CeWM=
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_56d8a3cfe83111f1961f525400f8a581
+    ReservedCode2: uW8yn6nT8Aoz6brVTeeuRf1sSR/8FO9OwIByljEFpWAoq8GLZUdHVBfHjRl679ZucTtPLJMmtK+nbl50vieMtIlVpIttKuaLXz3adMcDVkzOi839AvhUsfAPJNb96WQO5xR/6MP/QBA8W8JWcgIwo/tMhPRWQXd29BIOnAyghDkR6SFQ5h8H7isIWKg=
 ---
+
+
 
 
 
@@ -68,6 +70,8 @@ AIGC:
 
 - ✅ 已解决的、有复用价值的、影响项目结构的问题
 - ❌ 普通代码修改、简单新增功能、一次性调试过程
+
+> **口径声明（2026-11-24）**：本文件是**历史复盘**，条目按发生时的事实保留，不随技术栈演进回改。持久层已于 2026-11-24 由 SQLite 迁回 **MySQL 8.0**（Task-E021，见 [CURRENT_STATUS.md](./CURRENT_STATUS.md)），因此涉及 SQLite 的条目（字段类型映射、`SQLITE_CANTOPEN`、容器内 `.db` 相对路径、中文路径、`-wal`/`-shm` 运维等）**其结论已不适用于当前代码**，仅作为「为什么当初那样选 / 换库时要一并检查什么」的决策依据保留；换库迁移本身要复查的点，已收敛进 [db/migration/README.md](../backend/src/main/resources/db/migration/README.md) §9。
 
 ---
 
@@ -1886,4 +1890,5 @@ YAML 缩进决定层级。`springdoc` 作为 `spring:` 的子级时被解析成�
 
 "配置写了但没生效"最常见的形态不是报错，而是**结果恰好等于默认值**。给第三方 starter 加配置时先确认属性前缀是不是顶级（springdoc / mybatis-plus / jjwt 这类都不是 `spring.*` 的子命名空间），再用 `--debug` 启动看条件评估报告或 `/actuator/env` 确认属性真被绑定。对外暴露类端点（Swagger、actuator、h2-console）要做 **profile 隔离 + 网关层兜底** 双保险，只靠一层迟早漏。另外，从本次起把 `/v3/api-docs` 是否可达纳入上线自检清单。
 
+*（内容由AI生成，仅供参考）*
 *（内容由AI生成，仅供参考）*

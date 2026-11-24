@@ -36,7 +36,7 @@ import org.springframework.stereotype.Service;
  * {@link ArticleMapper}，不注入 message / admin / ai_chat_log 相关能力（§ 6.9）。
  * 不新增 FTS5、向量库或任何第三方检索依赖。</p>
  *
- * <p><b>为什么打分放在 Java 侧</b>：SQLite {@code LIKE} 只能做粗筛，命中密度与字段权重
+ * <p><b>为什么打分放在 Java 侧</b>：SQL 的 {@code LIKE} 只能做粗筛，命中密度与字段权重
  * 需要在内存里按「标题 ×3 / 副标题·摘要·标签 ×2 / 正文 ×1」累加，才能在 8 个关键词、
  * 数百条候选的量级上稳定排序；候选集由 SQL 的 {@code LIMIT} 兜底，避免全表加载。</p>
  */

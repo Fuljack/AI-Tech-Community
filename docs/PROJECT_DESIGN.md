@@ -1,3 +1,14 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_544c0dfae83111f1a20652540072b1e8
+    ReservedCode1: EHfezE8YN6ZtjWOBHKzAlrZIOiMaZfYjH0vndsC3ZEkvFW9F4cjh2FtFLTKmtkooksaviw5YMcfhrsCS4gOgXY2JZ8CIA6xF8yJmHtgX5U2XyKbkofHSCxtLQcARdrZoHJK9NwnLdXEpNkrOlJHrv3yQrx7nTNIqfxZusyHjkNdA8YkQ1lfmhGJEWl0=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_544c0dfae83111f1a20652540072b1e8
+    ReservedCode2: EHfezE8YN6ZtjWOBHKzAlrZIOiMaZfYjH0vndsC3ZEkvFW9F4cjh2FtFLTKmtkooksaviw5YMcfhrsCS4gOgXY2JZ8CIA6xF8yJmHtgX5U2XyKbkofHSCxtLQcARdrZoHJK9NwnLdXEpNkrOlJHrv3yQrx7nTNIqfxZusyHjkNdA8YkQ1lfmhGJEWl0=
+---
+
 # 项目设计文档（AI 增强型个人开发者主页）
 
 > 本文档对项目进行 **详细设计**，覆盖功能拆解、模块设计、接口设计、性能优化、工程化与开发节奏。
@@ -225,8 +236,9 @@ Markdown 源文件
 | 模块 | 技术 | 说明 |
 | --- | --- | --- |
 | 框架 | Spring Boot 3 | 主框架 |
-| ORM | MyBatis Plus | 简化 CRUD，`DbType.SQLITE` 方言 |
-| 数据库 | SQLite 3 | 单文件零运维主存储 |
+| ORM | MyBatis Plus 3.5.17 | 简化 CRUD，`DbType.MYSQL` 方言 |
+| 数据库 | MySQL 8.0（InnoDB / utf8mb4） | 主存储；容器内运行，可横向多实例共享 |
+| 数据库版本管理 | Flyway 10.10.0（+ `flyway-mysql`） | `db/migration/V*.sql` 版本化演进 |
 | 缓存 | Redis | 热点数据 / 浏览计数 / 限流 |
 | 认证 | JWT (jjwt) | 管理端登录态 |
 | AI | LLM API + 简易 RAG | AI 助手 |
@@ -404,7 +416,7 @@ AIChatView
 
 ### 6.3 简易 RAG：检索路由与上下文预算
 
-不引入向量数据库，沿用项目既有的「SQLite `LIKE` + 关键词打分」极简方案（与 Task-C013 搜索一致，不新增 FTS5 依赖）。
+不引入向量数据库，沿用项目既有的「SQL `LIKE` 粗筛 + 关键词打分」极简方案（与 Task-C013 搜索一致，不新增 MySQL `FULLTEXT` / ngram 依赖；后续若要提升召回，可在 MySQL 侧启用 ngram 全文索引替换 `LIKE`，接口与打分逻辑不变）。
 
 #### 6.3.1 路由规则
 
@@ -738,8 +750,9 @@ data: [DONE]
 ```yaml
 services:
   frontend:    # Nginx + 静态文件
-  backend:     # Spring Boot JAR（自带 SQLite 文件库）
-  redis:       # Redis 7（可选）
+  backend:     # Spring Boot JAR（无状态，可横向扩多实例；连接信息走 MYSQL_* 环境变量）
+  mysql:       # MySQL 8.0（InnoDB / utf8mb4，数据卷 ./.data/mysql）
+  redis:       # Redis 7（会话/缓存共享）
 ```
 
 ---
@@ -773,7 +786,7 @@ services:
 ### 5 分钟讲解主线
 
 1. **为什么做这个项目**：求职场景 + 整合所有经历
-2. **架构**：前后端分离 + SQLite + AI 服务
+2. **架构**：前后端分离 + MySQL（Flyway 版本化）+ Redis + AI 服务
 3. **亮点**：Markdown 内容体系 + RAG AI 助手
 4. **技术栈**：Vue3 / Spring Boot / LLM
 5. **可扩展**：评论、点赞、留言
@@ -798,3 +811,4 @@ services:
   - Prompt 限定「仅基于已知资料」
   - 资料没有时明确告知
   - 引用追溯（标出用了哪条资料）
+*（内容由AI生成，仅供参考）*

@@ -1,5 +1,5 @@
 -- ============================================================
--- 迁移脚本模板（复制用）· Flyway
+-- 迁移脚本模板（复制用）· Flyway · MySQL 8.0
 --
 -- 用法：
 --   1. 复制本文件，重命名为 V<整数版本>__<说明>.sql，例如
@@ -11,64 +11,79 @@
 --   3. 一条迁移只做一件事：加字段 / 加索引 / 数据修复 分成不同文件
 --   4. 每条语句后写清「为什么改」，方便下次接手的人读懂
 --
--- 硬性约束（Flyway 已启用 · Task-P1）：
+-- 硬性约束（Flyway 已启用 · Task-P1 / 持久层迁 MySQL 后更新）：
 --   * 脚本由 Flyway 在**后端启动时自动执行**，写入 flyway_schema_history。
 --     不要再手工执行 SQL，也不要再往 init.sql 里加东西（init.sql 已删除）。
 --   * 脚本**只执行一次**，所以按「非幂等」写：
 --       - 不要写 CREATE TABLE IF NOT EXISTS / CREATE INDEX IF NOT EXISTS
---       - 不要用 INSERT OR IGNORE，冲突就该报错暴露
+--       - 不要用 INSERT IGNORE / ON DUPLICATE KEY UPDATE 掩盖冲突，冲突就该报错暴露
 --       - 重复建表 / 重复插数应当是失败，而不是被静默跳过
 --   * 已发布的脚本**冻结**，禁止回头修改（validate-on-migrate 会比对校验和，改了启动就失败）。
 --     写错了不要改旧文件，新增一个 V<n+1> 修正。
 --   * 版本号只增不减，整数递增（基线是 V1）。
---   * 禁止 DROP TABLE；SQLite 的 ALTER 能力有限，只做「加」不做「改」。
---   * SQLite 无 BOOLEAN / JSON 类型：状态用 INTEGER 0/1，列表/对象用 TEXT 存 JSON 字符串。
---   * SQLite 无「ON UPDATE CURRENT_TIMESTAMP」：更新时间由应用层写入或 DEFAULT (datetime('now','localtime'))。
---   * 不要写 PRAGMA journal_mode —— Flyway 在事务内执行，SQLite 不允许事务内切换日志模式；
---     foreign_keys / WAL 已由 JDBC URL 保证。
---   * 执行前备份库文件（见同目录 README.md 第 6 节「回滚 / 出错处理」）。
+--   * 禁止 DROP TABLE / DROP COLUMN / TRUNCATE；只做「加」，破坏性变更必须单独评审。
+--   * MySQL 方言统一口径（与 V1__baseline.sql 一致）：
+--       - 存储引擎 InnoDB；字符集 utf8mb4；排序规则 utf8mb4_0900_ai_ci
+--       - 主键 BIGINT NOT NULL AUTO_INCREMENT（不要再用 SQLite 的 INTEGER PRIMARY KEY）
+--       - 布尔语义用 TINYINT/INT 的 0/1，不用 MySQL 的 BOOLEAN 别名以外的类型
+--       - 列表/对象等 JSON 语义仍用 TEXT 存 JSON 字符串（应用层序列化，不用 MySQL JSON 类型），
+--         默认值写成 DEFAULT ('[]') / DEFAULT ('{}') 这种表达式形式
+--       - 时间字段用 DATETIME：默认值 DEFAULT CURRENT_TIMESTAMP，
+--         但**不写 ON UPDATE CURRENT_TIMESTAMP**——更新时间仍由应用层维护
+--       - 单列索引键长上限 3072 字节，VARCHAR 做唯一键建议 ≤255（utf8mb4 下 255×4=1020 字节安全）
+--   * 不要在迁移脚本里写 SET GLOBAL / SET PERSIST、不要建库（库由 compose 的 MYSQL_DATABASE 建好）。
+--   * 执行前用 mysqldump 备份（见同目录 README.md 第 6 节「回滚 / 出错处理」）。
 -- ============================================================
 
 -- ------------------------------------------------------------
 -- 【场景 A】给已有表加字段
---     SQLite 的 ALTER TABLE 只支持 ADD COLUMN / RENAME，且不能加 UNIQUE 约束。
---     DEFAULT 或允许 NULL 必须给，否则已有行在写入时会失败。
+--     MySQL 的 ALTER TABLE 能力完整：可加列、改类型、加唯一约束，且一次 ALTER 可加多列
+--     （只加索引可复用同一次 ALTER，减少重建次数）。已有数据量大时注意锁表时间。
 -- ------------------------------------------------------------
--- ALTER TABLE project ADD COLUMN stars INTEGER NOT NULL DEFAULT 0;
+-- ALTER TABLE project
+--   ADD COLUMN stars INT NOT NULL DEFAULT 0 COMMENT '收藏数';
 
 -- 加字段后回填历史数据（如果默认值不能表达正确语义）
 -- UPDATE project SET stars = 0 WHERE stars IS NULL;
+
+-- 修改列类型/约束
+-- ALTER TABLE project MODIFY COLUMN subtitle VARCHAR(255) NOT NULL DEFAULT '' ;
 
 
 -- ------------------------------------------------------------
 -- 【场景 B】新建表 + 索引
 --     不带 IF NOT EXISTS：库一旦不是空的，这里就该失败，说明环境不一致。
+--     新表必须显式声明 ENGINE / CHARSET / COLLATE，不要依赖服务端默认值。
 -- ------------------------------------------------------------
 -- CREATE TABLE visitor_log (
---   id          INTEGER PRIMARY KEY AUTOINCREMENT,
---   path        TEXT    NOT NULL,                          -- 访问路径
---   ip          TEXT,                                      -- 来源 IP（脱敏后存）
---   user_agent  TEXT     DEFAULT '',                       -- UA
---   visit_time  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
--- );
--- CREATE INDEX idx_visitor_log_time ON visitor_log(visit_time);
+--   id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+--   path        VARCHAR(255) NOT NULL                COMMENT '访问路径',
+--   ip          VARCHAR(64)  DEFAULT NULL            COMMENT '来源 IP（脱敏后存）',
+--   user_agent  VARCHAR(512) NOT NULL DEFAULT ''     COMMENT 'UA',
+--   visit_time  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '访问时间（应用层维护）',
+--   PRIMARY KEY (id),
+--   KEY idx_visitor_log_time (visit_time)
+-- ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='访问日志';
 
 
 -- ------------------------------------------------------------
 -- 【场景 C】加索引（索引名统一 idx_<表>_<字段>，唯一索引用 uk_<表>_<字段>）
+--     MySQL 不支持 CREATE INDEX IF NOT EXISTS，重复建索引会直接报错（这是期望行为）。
 -- ------------------------------------------------------------
 -- CREATE INDEX idx_project_create_time ON project(create_time);
 
 
 -- ------------------------------------------------------------
 -- 【场景 D】补配置/字典类数据
---     不用 INSERT OR IGNORE；主键冲突就该暴露，避免悄悄改了别人的配置。
+--     不用 INSERT IGNORE / ON DUPLICATE KEY UPDATE；主键冲突就该暴露，
+--     避免悄悄改了别人的配置。
 -- ------------------------------------------------------------
 -- INSERT INTO sys_config (config_key, config_value) VALUES ('site_notice', '');
 
 
 -- ------------------------------------------------------------
 -- 【场景 E】数据修复（只改数据不改结构；务必先 SELECT 确认范围再 UPDATE）
+--     批量 UPDATE / DELETE 建议先在 SELECT 里验证 WHERE 条件命中行数。
 -- ------------------------------------------------------------
--- SELECT id, name FROM project WHERE status IS NULL;
+-- SELECT id, title FROM project WHERE status IS NULL;
 -- UPDATE project SET status = 1 WHERE status IS NULL;

@@ -25,6 +25,6 @@ public class SysConfig {
     /** 配置值（敏感项为 enc:v1: 前缀的密文） */
     private String configValue;
 
-    /** 最后更新时间（SQLite 文本时间） */
+    /** 最后更新时间（MySQL DATETIME，Java 侧以 yyyy-MM-dd HH:mm:ss 字符串承载） */
     private String updatedAt;
 }

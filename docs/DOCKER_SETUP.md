@@ -1,12 +1,24 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_53b7446de83111f1a20652540072b1e8
+    ReservedCode1: ZyUXvsvwKrJlfqRSi8DqMQwYRt2Z97v0HCN0TKgtQ2wwtucSQ0pyKH2Uuzy5+uGn+iT6xfoK4cME18insgz3oFvXnkNN3ad3EyJL4bHYymadeAd9JfZRCK+VBSCDu1aE8nzO5oCqueur+Jl9yNEtPXCeSHUI3S5hYG1RsYD2nklhhphDqXLsdGjmP84=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_53b7446de83111f1a20652540072b1e8
+    ReservedCode2: ZyUXvsvwKrJlfqRSi8DqMQwYRt2Z97v0HCN0TKgtQ2wwtucSQ0pyKH2Uuzy5+uGn+iT6xfoK4cME18insgz3oFvXnkNN3ad3EyJL4bHYymadeAd9JfZRCK+VBSCDu1aE8nzO5oCqueur+Jl9yNEtPXCeSHUI3S5hYG1RsYD2nklhhphDqXLsdGjmP84=
+---
+
 # Docker Desktop 安装与启动指南（手动操作）
 
 > **为什么不用 sandbox 自动装**：Trae 沙箱禁止 .exe 直接启动 + 禁止写 `C:\Users\...AppData\Local\Docker`，所以这几步必须由你跳出沙箱手动操作。装好后所有命令都在容器里，跟你本机的环境变量 / PATH / 注册表都无关。
 >
 > **预估时间**：下载 5-10 分钟 + 安装 3 分钟 + 重启 2 分钟 + 拉镜像 2 分钟 ≈ 15 分钟搞定。
 
-> **数据库变更**：本项目已从 MySQL 切换到 **SQLite** 单文件库（`backend/data/tech_community.db`）。SQLite 零运维，无需容器，因此下面的 `docker compose` 仅保留 Redis。
+> **数据库变更**：持久层已于 2026-11-24 由 SQLite 迁回 **MySQL 8.0**（容器内运行，InnoDB / utf8mb4）。因此本地开发也需要 MySQL —— 最省事的方式就是本文这套 Docker：`docker compose up -d mysql redis` 起好基础设施，后端本机跑，连 `127.0.0.1:3307`。
+> 数据文件落在 `./.data/mysql`（git 已忽略），**备份走 `mysqldump` 逻辑导出，不再拷单个文件**。
 
-> ⚠️ **本文仅覆盖 Docker Desktop 安装与 Redis 单服务阶段**。Task-E018 之后 `docker-compose.yml` 已扩为 `redis + backend + frontend` 三服务，Task-E019 又增加了 `https` profile（`frontend-https`）与 Redis 认证 —— **全栈部署、端口表、环境变量（含 `REDIS_PASSWORD` / `CORS_ALLOWED_ORIGINS` / `HTTPS_PORT`）、HTTPS 启用方式一律以 [DEPLOYMENT.md](./DEPLOYMENT.md) 为准**。本文中 `docker exec -it tc-redis redis-cli ping` 一类命令，若 `.env` 已设 `REDIS_PASSWORD`，需改为 `redis-cli --no-auth-warning -a <pwd> ping`。
+> ⚠️ **本文仅覆盖 Docker Desktop 安装与本地依赖（MySQL + Redis）阶段**。`docker-compose.yml` 现为 `mysql + redis + backend + frontend` 四服务（另有 `https` profile 的 `frontend-https`）—— **全栈部署、端口表、环境变量（含 `MYSQL_*` / `REDIS_PASSWORD` / `CORS_ALLOWED_ORIGINS` / `HTTPS_PORT`）、HTTPS 启用方式一律以 [DEPLOYMENT.md](./DEPLOYMENT.md) 为准**。本文中 `docker exec -it tc-redis redis-cli ping` 一类命令，若 `.env` 已设 `REDIS_PASSWORD`，需改为 `redis-cli --no-auth-warning -a <pwd> ping`。
 
 ---
 
@@ -57,8 +69,8 @@ docker run --rm hello-world
 ## 3. 启动项目基础设施（已经写好 docker-compose.yml）
 
 我已经在项目根目录写好了：
-- `docker-compose.yml`：**仅 Redis** 一个服务（MySQL 已切到 SQLite，零容器）
-- `backend/src/main/resources/db/migration/V1__baseline.sql`：后端首次启动由 Flyway 自动建库并执行（旧库走 baseline，不重跑）
+- `docker-compose.yml`：`mysql`（8.0，映射 `127.0.0.1:3307`）+ `redis` 两个基础服务；全栈时再加 `backend` / `frontend`
+- `backend/src/main/resources/db/migration/V1__baseline.sql`：MySQL 8.0 建表 + 种子数据，由 Flyway 在空库首次启动时自动执行（已有数据的库走 baseline，不重跑）
 
 ### 启动
 ```powershell
@@ -66,14 +78,14 @@ cd D:\项目\AI-Tech-Community
 docker compose up -d
 ```
 
-首次会拉 redis 镜像（约 40 MB），需要 1-2 分钟。
+首次会拉 `mysql:8.0`（约 600 MB）与 `redis:7-alpine`（约 40 MB），需要 2-5 分钟。首次启动 mysql 会初始化数据目录（20~40 秒），健康检查的 `start_period` 给了 40 秒。
 
 ### 验证
 
 ```powershell
 # 容器状态
 docker compose ps
-# 应该看到 tc-redis 容器 Status = Up (healthy)
+# 应该看到 tc-mysql 与 tc-redis 两个容器 Status = Up (healthy)
 
 # 端口监听
 Get-NetTCPConnection -LocalPort 6379 -State Listen | Format-Table -AutoSize
@@ -83,23 +95,39 @@ Get-NetTCPConnection -LocalPort 6379 -State Listen | Format-Table -AutoSize
 docker exec -it tc-redis redis-cli ping
 # 应该输出 PONG
 
-# SQLite 文件库（不需要容器）
-Get-Item D:\项目\AI-Tech-Community\backend\data\tech_community.db
-# 后端首次启动后会自动生成
+# MySQL 容器连通（root 口令来自 .env）
+docker exec tc-mysql mysqladmin ping -uroot -p"$env:MYSQL_ROOT_PASSWORD" --silent
+# 应输出 mysqld is alive
+
+# 数据目录（宿主机侧）
+Get-ChildItem D:\项目\AI-Tech-Community\.data\mysql | Select-Object -First 5
+# 由 mysql 容器首次启动时初始化生成
 ```
 
 ---
 
-## 4. 启动后端 Spring Boot（自动建 SQLite 库）
+## 4. 启动后端 Spring Boot（连 MySQL，Flyway 自动建表）
+
+本机跑后端时，连接信息靠环境变量注入，**不要写死进 `application.yml`**：
 
 ```powershell
 cd D:\项目\AI-Tech-Community\backend
+
+# 与 docker-compose 的映射端口 / 库名 / 账号保持一致（宿主侧是 3307，容器内才是 3306）
+$env:MYSQL_HOST     = "127.0.0.1"
+$env:MYSQL_PORT     = "3307"                       # 容器映射出来的端口，注意不是 3306
+$env:MYSQL_DATABASE = "tech_community"
+$env:MYSQL_USER     = "tech_community"
+$env:MYSQL_PASSWORD = "<.env 里填的 MYSQL_PASSWORD>"
+
 mvn spring-boot:run
 ```
 
 看到 `Started TechCommunityApplication in X seconds` 就 OK。
 
-> **首次启动会自动**：在 `backend/data/` 目录创建 `tech_community.db` 文件，并由 Flyway 执行 `db/migration/V1__baseline.sql` 建表灌种子，无需手工建库。
+> **首次启动会自动**：Flyway 在 `tech_community` 库内建 `flyway_schema_history`，再执行 `db/migration/V1__baseline.sql` 建 7 张表并灌入 profile / project / article / admin 种子数据，无需手工建库建表。
+> 日志里应出现 `Migrating schema "tech_community" to version "1 - baseline"` 与 `Successfully applied 1 migration`。
+> 连不上库时先查三件事：mysql 容器是否 healthy、`MYSQL_PORT` 是否用了宿主映射端口、`MYSQL_PASSWORD` 是否与首次初始化时一致。
 
 ### 验证 3 个测试接口
 
@@ -108,7 +136,7 @@ mvn spring-boot:run
 curl http://localhost:8080/api/test/hello
 # {"code":200,"message":"ok","data":"hello, tech-community",...}
 
-# 数据库连通（应返回 connected=true, catalog=main）
+# 数据库连通（应返回 connected=true，catalog 为库名 tech_community）
 curl http://localhost:8080/api/test/db
 # {"code":200,...,"data":{"connected":true,"catalog":"main",...}}
 
@@ -139,16 +167,21 @@ docker compose down -v
 # 重启
 docker compose restart
 
-# 重置 SQLite（删除库文件即可）
-Remove-Item D:\项目\AI-Tech-Community\backend\data\tech_community.db
-# 下次启动后端会自动重建 + 灌种子
+# 彻底重置 MySQL（**会删库**，先 mysqldump 备份）
+docker compose down -v
+docker compose up -d mysql
+# backend 下次启动会自动重新走 V1 建表 + 灌种子
 ```
 
 ### 数据持久化
-- SQLite 库文件 → `D:\项目\AI-Tech-Community\backend\data\tech_community.db`（git 已忽略）
+- MySQL 数据 → `D:\项目\AI-Tech-Community\.data\mysql`（git 已忽略，bind mount 到容器 `/var/lib/mysql`）
 - Redis 数据 → `D:\项目\AI-Tech-Community\.data\redis`
 
-**SQLite 直接拷贝文件就完成备份 / 迁移**。
+**MySQL 备份用逻辑导出**（`./.data/mysql` 里的 InnoDB 文件不要离线拷到别的机器）：
+
+```powershell
+docker compose exec mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --default-character-set=utf8mb4 tech_community' > backup.sql
+```
 
 ---
 
@@ -158,12 +191,12 @@ Remove-Item D:\项目\AI-Tech-Community\backend\data\tech_community.db
 1. 停服务：`docker compose down`
 2. 设置 → 应用 → Docker Desktop → 卸载
 3. 删除数据：`Remove-Item -Recurse D:\项目\AI-Tech-Community\.data`
-4. 删除 SQLite 库：`Remove-Item -Recurse D:\项目\AI-Tech-Community\backend\data`
+4. 删除数据库数据目录：`Remove-Item -Recurse D:\项目\AI-Tech-Community\.data`（**会丢数据**，先 `mysqldump`）
 
-### 想清掉之前装的原生 MySQL（避免端口冲突）
-```powershell
-# 停原生服务
-Stop-Service MySQL84 -ErrorAction SilentlyContinue
-sc.exe delete MySQL84
-Remove-Item -Recurse 'C:\Program Files\MySQL' -Force
-```
+### 关于本机原有的原生 MySQL（如 MySQL84）
+
+容器 MySQL 默认映射到 **宿主 3307**（`.env` 的 `MYSQL_HOST_PORT`），因此**不会**和本机 3306 上的原生 MySQL 抢端口，**不需要卸载**。
+
+- 若确实想清掉原生服务，属于系统级操作，请自行确认后再执行（本文不再默认建议卸载）
+- 若想让后端连本机原生 MySQL（不用 Docker），把 `MYSQL_PORT` 改成 `3306`、`MYSQL_USER` / `MYSQL_PASSWORD` 改成本机实例的账号口令，并自备库：`CREATE DATABASE tech_community CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;`
+*（内容由AI生成，仅供参考）*

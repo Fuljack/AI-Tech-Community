@@ -3,7 +3,6 @@ package com.fuljack.community.contract;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fuljack.community.infra.config.SwaggerConfig;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,9 +31,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>三条硬约束（对应验收条件）：</p>
  * <ol>
- *   <li><b>不依赖外部服务</b>：SQLite 落在 {@code target/} 下的临时库，每次运行前删除重建；
- *       Redis 是惰性连接（本用例不触发），LLM 显式关闭（{@code llm.enabled=false}），
- *       因此无需 Redis / LLM 可用即可生成契约。</li>
+ *   <li><b>不依赖外部服务</b>：数据库用 H2 内存库（MySQL 兼容模式）跑生产同一份迁移脚本，
+ *       用完即弃；Redis 是惰性连接（本用例不触发），LLM 显式关闭（{@code llm.enabled=false}），
+ *       因此无需 MySQL / Redis / LLM 可用即可生成契约。</li>
  *   <li><b>不启动生产 profile</b>：不设置任何 profile，走默认（dev 语义）配置，
  *       {@code springdoc.api-docs.enabled} 在此显式置 true，避免被 prod 覆盖影响。</li>
  *   <li><b>确定性</b>：{@code springdoc.writer-with-order-by-keys=true} 让 JSON 对象的键
@@ -52,8 +51,23 @@ class OpenApiContractTest {
     /** 契约文件相对仓库根目录的位置。 */
     private static final String CONTRACT_PATH_IN_REPO = "docs/openapi/openapi.json";
 
-    /** 契约生成的临时 SQLite 库（位于 backend/target 下，不入库）。 */
-    private static final Path SQLITE_FILE = Paths.get("target", "openapi-contract.db").toAbsolutePath();
+    /**
+     * 契约生成的临时库。
+     *
+     * <p>迁库（SQLite → MySQL）前这里是一个落在 {@code target/} 下的 SQLite 文件，
+     * 现在改为 <b>H2 内存库 + MySQL 兼容模式</b>：</p>
+     * <ul>
+     *   <li>不能连真实 MySQL：CI 上没有数据库服务，本地 MySQL84 是他人实例（禁止启动/连接）；</li>
+     *   <li>不能再用 SQLite：生产脚本已是 MySQL 方言（ENGINE / COLLATE / 表达式默认值），SQLite 执行不了；</li>
+     *   <li>内存库天然「每次从空库开始」，省掉了旧版手工删 {@code .db/-wal/-shm} 残留的步骤。</li>
+     * </ul>
+     *
+     * <p>{@code MODE=MySQL} 让 H2 接受 MySQL 的 DDL 子句，因此 {@code mvn verify} 执行的
+     * 就是生产同一份 {@code db/migration/V1__baseline.sql}，
+     * 「迁移脚本本身是否可执行」这件事始终被验证，而不是另维护一份测试专用 schema。</p>
+     */
+    private static final String H2_URL =
+            "jdbc:h2:mem:openapi_contract;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE";
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
@@ -62,12 +76,12 @@ class OpenApiContractTest {
 
     @DynamicPropertySource
     static void isolateEnvironment(DynamicPropertyRegistry registry) {
-        // 每次生成都从空库开始：Flyway 会重新跑一遍迁移，避免历史 schema 干扰
-        removeQuietly(SQLITE_FILE);
-        removeQuietly(Paths.get(SQLITE_FILE + "-wal"));
-        removeQuietly(Paths.get(SQLITE_FILE + "-shm"));
-
-        registry.add("SQLITE_PATH", SQLITE_FILE::toString);
+        // 数据源整体接管为 H2 内存库：application.yml 里的 MySQL 连接信息被这里覆盖，
+        // 因此本用例既不依赖 MySQL 实例，也不会误连生产库。
+        registry.add("spring.datasource.url", () -> H2_URL);
+        registry.add("spring.datasource.driver-class-name", () -> "org.h2.Driver");
+        registry.add("spring.datasource.username", () -> "sa");
+        registry.add("spring.datasource.password", () -> "");
         registry.add("app.upload.dir",
                 () -> Paths.get("target", "openapi-contract-uploads").toAbsolutePath().toString());
         // 契约生成只做 Bean 扫描与序列化，不需要真实 AI 能力
@@ -153,14 +167,6 @@ class OpenApiContractTest {
             // 不是 Base64，保留原文交给断言报错
         }
         return text;
-    }
-
-    private static void removeQuietly(Path path) {
-        try {
-            Files.deleteIfExists(path);
-        } catch (IOException e) {
-            throw new IllegalStateException("清理临时库文件失败：" + path, e);
-        }
     }
 
     private static String snippet(String body) {

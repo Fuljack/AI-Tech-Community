@@ -2,12 +2,14 @@
 AIGC:
     Label: "1"
     ContentProducer: 001191440300708461136T1XGW3
-    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_390d51a1d8ca11f19280525400393706
-    ReservedCode1: Pm0DmddhuRZ/ZjpqoZa2wC6h+J3QFnyZ168z3M17ophhjJUXOQZMljk4dBRKeJnZUejMY3fwYYGDmQ7HAmqefHQss+TH28ShoOvyCuOfvlBjD7ac0sf8sNz2ZaZoJmKpPRe1aa+6yn+Sjf60r4PhSpScFmpaKul9u3g3dApmsOIC3eiRiB9lUDw2Hdk=
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_56367888e83111f1961f525400f8a581
+    ReservedCode1: 1HstcdPQxV3RwFef1J8l2ek/EpCltsZDTsbMluMwUIlknLkm8vkqeyMtW+8GqvZ67AG4ZsUZWM8QCBTvOhE545uGUfLix82YBVnan8WqRbkYm1s3ekbr3xPF9ibG74uNvX0kepga6QQbS5w4YcllxkejlQEqSEdpxU4EMCTBXq0+TXzawAojFequlGM=
     ContentPropagator: 001191440300708461136T1XGW3
-    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_390d51a1d8ca11f19280525400393706
-    ReservedCode2: Pm0DmddhuRZ/ZjpqoZa2wC6h+J3QFnyZ168z3M17ophhjJUXOQZMljk4dBRKeJnZUejMY3fwYYGDmQ7HAmqefHQss+TH28ShoOvyCuOfvlBjD7ac0sf8sNz2ZaZoJmKpPRe1aa+6yn+Sjf60r4PhSpScFmpaKul9u3g3dApmsOIC3eiRiB9lUDw2Hdk=
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_56367888e83111f1961f525400f8a581
+    ReservedCode2: 1HstcdPQxV3RwFef1J8l2ek/EpCltsZDTsbMluMwUIlknLkm8vkqeyMtW+8GqvZ67AG4ZsUZWM8QCBTvOhE545uGUfLix82YBVnan8WqRbkYm1s3ekbr3xPF9ibG74uNvX0kepga6QQbS5w4YcllxkejlQEqSEdpxU4EMCTBXq0+TXzawAojFequlGM=
 ---
+
+
 
 # 功能需求文档（AI 增强型个人开发者主页）
 
@@ -743,10 +745,10 @@ Editor
 [ ] 用 Spring Initializr 生成：
       Spring Boot 3.2+
       Java 17
-      Deps: Web / MyBatis Plus / SQLite / Redis / Lombok
+      Deps: Web / MyBatis Plus / MySQL 8.0 / Redis / Lombok
             JJWT / springdoc-openapi / Validation
 [ ] mvn spring-boot:run 验证启动
-[ ] 调整 application.yml：端口 8080 / SQLite / Redis 配置
+[ ] 调整 application.yml：端口 8080 / MySQL 数据源 / Redis 配置
 [x] 建立包结构
     com.fuljack.community
       ├── common（Result / BusinessException / GlobalExceptionHandler）
@@ -766,16 +768,16 @@ Editor
 
 ### ✅ Task-A003 · 数据库初始化与种子数据
 
-**目标**：`docs/DATABASE_DESIGN.md` 的表与种子数据落地（**SQLite**）。
+**目标**：`docs/DATABASE_DESIGN.md` 的表与种子数据落地（**MySQL 8.0 / InnoDB / utf8mb4**）。
 
 **步骤**：
 
 ```
-[ ] 引入 sqlite-jdbc 依赖（替换 mysql-connector-j）
-[ ] application.yml 切换数据源：jdbc:sqlite:${user.dir}/data/tech_community.db
-[ ] MybatisPlusConfig 分页方言改为 DbType.SQLITE
-[ ] 重写 db/init.sql 为 SQLite 方言（INTEGER PRIMARY KEY AUTOINCREMENT / TEXT 存 JSON / datetime('now','localtime')）
-[ ] 启动后端一次会自动建表 + 灌种子（或手工执行 init.sql）
+[ ] 引入 `mysql-connector-j` 依赖（Boot BOM 管版本）
+[ ] application.yml 切换数据源：`jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:tech_community}`
+[ ] MybatisPlusConfig 分页方言改为 `DbType.MYSQL`
+[ ] 建表脚本落 `db/migration/V1__baseline.sql`（`BIGINT AUTO_INCREMENT` / `TEXT` 存 JSON / `DATETIME` 由应用层维护），由 Flyway 在启动时执行
+[ ] 启动后端一次会自动建表 + 灌种子（MySQL 为空库时 Flyway 执行 V1）
 [ ] 插入种子数据
     [ ] admin（username=admin, password=admin123 BCrypt）
     [ ] profile（一行）
@@ -885,7 +887,7 @@ Editor
 - 后端 [ArticleController.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/fuljack/community/article/controller/ArticleController.java) / [ArticleServiceImpl.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/fuljack/community/article/service/impl/ArticleServiceImpl.java)（浏览量 Redis 计数 + tags 反序列化）
 - 前端 [ArticlesView.vue](file:///d:/项目/AI-Tech-Community/frontend/src/features/article/views/ArticlesView.vue) / [ArticleDetailView.vue](file:///d:/项目/AI-Tech-Community/frontend/src/features/article/views/ArticleDetailView.vue)（TOC + 阅读进度条）
 - 组件 [ArticleTOC.vue](file:///d:/项目/AI-Tech-Community/frontend/src/features/article/components/ArticleTOC.vue) / [MarkdownViewer.vue](file:///d:/项目/AI-Tech-Community/frontend/src/shared/components/MarkdownViewer.vue)（headings 收集 + normalize）
-- 数据 [init.sql](file:///d:/项目/AI-Tech-Community/backend/src/main/resources/db/init.sql) 3 条种子文章
+- 数据 [V1__baseline.sql](file:///d:/项目/AI-Tech-Community/backend/src/main/resources/db/migration/V1__baseline.sql) 3 条种子文章
 
 **依赖**：Task-A001 / Task-A002 / Task-A003
 
@@ -1027,7 +1029,7 @@ Editor
 **关键文件**：
 - 后端 [ProfileServiceImpl.java](file:///d:/项目/AI-Tech-Community/backend/src/main/java/com/fuljack/community/profile/service/impl/ProfileServiceImpl.java)（parseEducation / parseExperience）
 - 前端 [ResumeView.vue](file:///d:/项目/AI-Tech-Community/frontend/src/features/resume/views/ResumeView.vue)
-- 数据 [init.sql](file:///d:/项目/AI-Tech-Community/backend/src/main/resources/db/init.sql) profile 表 education / experience 种子
+- 数据 [V1__baseline.sql](file:///d:/项目/AI-Tech-Community/backend/src/main/resources/db/migration/V1__baseline.sql) profile 表 education / experience 种子
 
 **本次发现并已修复的 Bug**：
 1. `@media print` 写在 `<style scoped>` 内 → scoped 给选择器加属性限定，`body` / `@page` 等全局选择器失效，打印兜底形同虚设。已拆为独立的非 scoped `<style>` 块。
@@ -1212,7 +1214,7 @@ Editor
     nginx.conf：/api/ 反向代理 backend:8080
 [ ] 后端 Dockerfile：eclipse-temurin:17-jre + jar
 [ ] docker-compose.yml
-    services: redis / backend / frontend （SQLite 文件库随 backend 启动自动初始化）
+    services: mysql / redis / backend / frontend （MySQL 空库由 Flyway 首次启动建表，backend 无状态可横向扩容）
 [ ] 启动方式：docker compose up -d
 [ ] README 写部署步骤
 ```
@@ -1318,4 +1320,5 @@ D016（AI 摘要 / 自动标签）❌ 已取消，不在依赖链上。
 - [API_DOCUMENT.md](./API_DOCUMENT.md)：接口文档
 - [DEVELOPMENT_PLAN.md](./DEVELOPMENT_PLAN.md)：按天排的开发计划
 - [PROBLEM_RESOLUTION.md](./PROBLEM_RESOLUTION.md)：问题复盘（待新建）
+*（内容由AI生成，仅供参考）*
 *（内容由AI生成，仅供参考）*

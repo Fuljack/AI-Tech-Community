@@ -2,8 +2,11 @@
 # 后端镜像（Task-E018）
 # 两阶段：maven 构建 fat jar → JRE 17 运行
 # 说明：
-#   - SQLite 是单文件库，不接外部数据库；库文件落在 /app/data，由 compose 挂 named volume
-#   - 主密钥 / LLM key 一律运行时注入，不写进镜像层
+#   - 持久层已由 SQLite 单文件库迁至 MySQL 8.0（水平扩展第一步）；
+#     容器内**不存放任何数据库文件**，连接信息全部由 compose 通过环境变量注入
+#     （MYSQL_HOST / MYSQL_PORT / MYSQL_DATABASE / MYSQL_USER / MYSQL_PASSWORD），
+#     因此镜像本身无状态，可横向复制多个实例。
+#   - 主密钥 / LLM key / 数据库口令一律运行时注入，不写进镜像层
 # ============================================================
 
 # ---------- 阶段 1：构建 ----------
@@ -23,7 +26,8 @@ FROM eclipse-temurin:17-jre-jammy
 
 ENV TZ=Asia/Shanghai \
     LANG=C.UTF-8 \
-    SQLITE_PATH=/app/data/tech_community.db \
+    MYSQL_PORT=3306 \
+    MYSQL_DATABASE=tech_community \
     REDIS_HOST=redis \
     REDIS_PORT=6379 \
     JAVA_OPTS="-XX:MaxRAMPercentage=70 -Duser.timezone=Asia/Shanghai -Dfile.encoding=UTF-8"
@@ -34,13 +38,12 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone \
  && useradd -r -u 10001 -m appuser \
- && mkdir -p /app/data \
  && chown -R appuser:appuser /app
 
 WORKDIR /app
 COPY --from=build --chown=appuser:appuser /build/app.jar /app/app.jar
 
-# 非 root 运行；SQLite 需要目录写权限，故整目录 chown 给 appuser
+# 非 root 运行（/app 已 chown 给 appuser，日志与临时文件可写；业务数据在 MySQL 侧）
 USER appuser
 EXPOSE 8080
 

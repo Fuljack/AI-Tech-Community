@@ -2,12 +2,14 @@
 AIGC:
     Label: "1"
     ContentProducer: 001191440300708461136T1XGW3
-    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_2d812ad3df8611f189bc525400248c00
-    ReservedCode1: unw9mAuibm+07qYp0nvL8jfai0mDbpU0SZ0+g3PnJtYfFqjpWsBJyVl6xMMDoOwZ0B4QML2Pl+5M944pEP0AN3SOX4KjsBKXmi+sAf8aefaIaOx7Hw8wkDxXWDXO33ac6GNSur4yc1qgWqoiEVzK4sA0rY/IoO8/bMwTAKDHhx/cgXwU3WtDW4afc0s=
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_54fdbd0ce83111f1a20652540072b1e8
+    ReservedCode1: QD+nEIWpYOvTp9XAD7pGdL3PfxfLMPyg7Z1rKSOGdRao7Q5872aCU8tahnpS3AlM285N6x+HJA0Zl+cxd5t/nQIyNY665V4TjzjsFBKaZcrjc8pG8KtGmlM1rS2slXxJB5iUGQPE1GljSsZzP0vwiwYZHLJmUc3Cf7neiPOC/8f04sxXfx47X0hA3YM=
     ContentPropagator: 001191440300708461136T1XGW3
-    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_2d812ad3df8611f189bc525400248c00
-    ReservedCode2: unw9mAuibm+07qYp0nvL8jfai0mDbpU0SZ0+g3PnJtYfFqjpWsBJyVl6xMMDoOwZ0B4QML2Pl+5M944pEP0AN3SOX4KjsBKXmi+sAf8aefaIaOx7Hw8wkDxXWDXO33ac6GNSur4yc1qgWqoiEVzK4sA0rY/IoO8/bMwTAKDHhx/cgXwU3WtDW4afc0s=
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_54fdbd0ce83111f1a20652540072b1e8
+    ReservedCode2: QD+nEIWpYOvTp9XAD7pGdL3PfxfLMPyg7Z1rKSOGdRao7Q5872aCU8tahnpS3AlM285N6x+HJA0Zl+cxd5t/nQIyNY665V4TjzjsFBKaZcrjc8pG8KtGmlM1rS2slXxJB5iUGQPE1GljSsZzP0vwiwYZHLJmUc3Cf7neiPOC/8f04sxXfx47X0hA3YM=
 ---
+
+
 
 
 
@@ -76,9 +78,9 @@ AIGC:
 
 **目标**：Spring Boot 跑起来 + Profile / Project 模块
 
-- [x] 初始化 `backend/`：Spring Boot 3 + MyBatis Plus + SQLite + Redis
+- [x] 初始化 `backend/`：Spring Boot 3 + MyBatis Plus + SQLite + Redis（持久层已于 2026-11-24 迁至 MySQL 8.0，见 Task-E021）
 - [x] 项目结构：`controller / service / mapper / entity / dto / config / utils / common`
-- [x] 配置 SQLite / Redis / MyBatis Plus 分页插件（`DbType.SQLITE`）
+- [x] 配置 SQLite / Redis / MyBatis Plus 分页插件（`DbType.SQLITE`，2026-11-24 已改为 `DbType.MYSQL`）
 - [x] `profile` / `project` 表 + 实体 + Mapper + Service + Controller
 - [x] `Result` 统一响应 + 全局异常拦截器
 
@@ -197,12 +199,14 @@ AIGC:
 - [x] 前端 `npm run build` 产出 `dist/`
 - [x] 后端 `mvn clean package` 产出 JAR
 - [x] 编写 `Dockerfile`（前端 / 后端各一份）
-- [x] `docker-compose.yml`：Redis / backend / frontend(Nginx)（SQLite 文件库随 backend 自动初始化）
+- [x] `docker-compose.yml`：MySQL / Redis / backend / frontend(Nginx)（MySQL 空库由 Flyway 首次启动自动建表）
 - [x] Nginx 配置：`/api/` 反向代理（含 `/api/ai/chat` SSE 关闭缓冲）
+- [x] 持久层由 SQLite 迁回 MySQL 8.0（Task-E021，2026-11-24，水平扩展第一步）：Flyway 版本化迁移、`mysql` 服务入 compose（健康检查 + 数据卷 + `depends_on: service_healthy`）、backend 连接信息走 `MYSQL_*` 环境变量、MyBatis-Plus 方言改 `DbType.MYSQL`、契约测试改用 H2（`MODE=MySQL`）
+- [ ] 容器内 MySQL 真实读写验证 —— 待在目标机执行 `docker compose up -d` 并核对 backend 日志 `Successfully applied 1 migration`（本机 Docker 引擎不可用，未做容器实测）
 - [ ] 启动并测试全链路 —— 产物与配置已就绪，阻塞于本机 Docker 引擎（WSL 无发行版，`dockerDesktopLinuxEngine` 管道缺失）；`wsl --update` + 重启后执行 `docker compose up -d --build`
 - [ ] 撰写 README + 面试讲解稿
 
-> Task-E018 详细部署说明见 [DEPLOYMENT.md](./DEPLOYMENT.md)。
+> Task-E018 部署说明见 [DEPLOYMENT.md](./DEPLOYMENT.md)；Task-E021（迁 MySQL）的脚本约定见 [backend/src/main/resources/db/migration/README.md](../backend/src/main/resources/db/migration/README.md)。
 
 ---
 
@@ -347,5 +351,6 @@ content/
 
 > 这些内容既可作为初始数据库 seed 数据，也是 AI 助手的 RAG 知识源。
 > **内容准备好了，项目就完成一半了。**
+*（内容由AI生成，仅供参考）*
 *（内容由AI生成，仅供参考）*
 *（内容由AI生成，仅供参考）*

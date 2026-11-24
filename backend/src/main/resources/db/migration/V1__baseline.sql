@@ -1,26 +1,51 @@
 -- ============================================================
 -- V1 · 基线（baseline）—— AI 增强型个人开发者主页
--- 数据库：SQLite 3
+-- 数据库：MySQL 8.0（InnoDB · utf8mb4 · utf8mb4_0900_ai_ci）
 -- ============================================================
--- 本文件来源：原 src/main/resources/db/init.sql（Task-B006 建表 + 种子，Task-C009 幂等化）
---            在 Task-P1 引入 Flyway 时整段转写为「一次性基线」。
+-- 本文件来源：SQLite 版 V1__baseline.sql（Task-P1 · 由原 db/init.sql 转写）。
+-- 随「水平扩展第一步：持久层 SQLite → MySQL」整段改写为 MySQL 方言。
 --
--- ⚠️ 这是一份**非幂等**脚本，与旧 init.sql 的关键差异：
---   * 全部去掉 IF NOT EXISTS —— 库一旦不是空的，执行必须失败而不是静默跳过，
+-- 为什么沿用 V1 + baseline 配置：
+--   MySQL 侧是全新空库，V1 就是它的真正基线，版本号沿用可让
+--   docs/ 与迁移目录的版本叙事保持一致（V1 = 初始结构，V2+ = 增量演进）。
+--   存量 SQLite 库不执行本脚本，而是「先导数据、再打基线」，
+--   见 db/migration/README.md 的「存量数据迁移路径」章节。
+--
+-- ⚠️ 这是一份**非幂等**脚本：
+--   * 不使用 CREATE TABLE IF NOT EXISTS —— 库一旦不是空的，执行必须失败而不是静默跳过，
 --     否则「表结构实际与预期不一致」会被悄悄放过。
---   * 种子数据用普通 INSERT（不再是 INSERT OR IGNORE）—— 重复执行会主键/唯一键冲突，
+--   * 种子数据用普通 INSERT（不是 INSERT IGNORE）—— 重复执行会主键/唯一键冲突，
 --     这样重复执行的问题会在启动期立刻暴露。
---   * 不再写 PRAGMA journal_mode / foreign_keys —— SQLite 不允许在事务内切换 journal_mode，
---     而 Flyway 每个迁移脚本都在事务内执行。这两项由 JDBC URL 保证：
---     jdbc:sqlite:...?foreign_keys=on&journal_mode=WAL（见 application.yml）。
+--
+-- MySQL 方言改写要点（逐条都可回溯到技术约定）：
+--   1) 引擎与字符集：每表显式 ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+--      COLLATE=utf8mb4_0900_ai_ci，不依赖 server 默认值（8.0 默认虽是 utf8mb4，
+--      但排序规则在不同安装/镜像间可能被改，显式声明才能保证唯一键大小写语义一致）。
+--   2) 主键：SQLite 的 INTEGER PRIMARY KEY AUTOINCREMENT → BIGINT NOT NULL AUTO_INCREMENT，
+--      并显式声明 PRIMARY KEY (id)；BIGINT 对齐 Java Long。
+--   3) 时间：SQLite 的 TEXT 文本时间 → DATETIME（秒精度，与 Java 侧
+--      DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss") 完全对齐）。
+--      时间**仍由应用层写值**；这里保留 DEFAULT CURRENT_TIMESTAMP 只作 INSERT 缺省兜底，
+--      刻意**不写 ON UPDATE CURRENT_TIMESTAMP**——更新时间由业务代码显式赋值，
+--      否则任何一条 UPDATE（哪怕是改浏览量）都会篡改 update_time。
+--   4) 布尔/状态：原 INTEGER 0/1 语义不变，改用 INT（不用 TINYINT(1)，避免驱动把它映射成 Boolean）。
+--   5) 存 JSON 的字段：仍是 TEXT（MySQL 的 JSON 类型会重排键、去空格、去重复键，
+--      与「应用层用 Jackson 序列化、原样读回」的约定冲突），序列化仍在应用层。
+--      TEXT 列在 MySQL 旧版本不能有常量默认值，8.0.13+ 支持**表达式默认值**，
+--      故写作 DEFAULT ('[]') / DEFAULT ('{}')（括号不能省）。
+--   6) 索引：原 CREATE INDEX 拆成表内 UNIQUE KEY / KEY。
+--      索引名沿用原命名（MySQL 索引名只需表内唯一，不存在 SQLite 的全局唯一限制）。
+--   7) 文本列长度：SQLite 无长度约束，MySQL 必须给上限。取值按「业务上限 + 余量」设定：
+--      slug 收到 191 —— 唯一索引在 utf8mb4 下单字符占 4 字节，191*4=764B，
+--      远低于 InnoDB 3072B 的索引键上限（256 会踩线，1024 会直接报错）。
+--      正文字段用 MEDIUMTEXT（16MB）：Markdown 长文不会被 TEXT 的 64KB 悄悄截断。
 --
 -- 适用范围（Flyway 语义）：
---   * 全新空库：Flyway 检测到 schema 为空 → 直接执行本脚本 → 建 7 表 + 12 索引 + 种子数据，
---     然后在 flyway_schema_history 写入 (version=1, success=1, type=SQL)。
---   * 已有数据的旧库（有业务表、无 flyway_schema_history）：
+--   * 全新空库（正常部署）：Flyway 检测到 schema 为空 → 直接执行本脚本 →
+--     建 7 表 + 12 索引 + 种子数据，随后在 flyway_schema_history 写入 (version=1, success=1, type=SQL)。
+--   * 已导入存量 SQLite 数据、尚无 flyway_schema_history 的库：
 --     由 spring.flyway.baseline-on-migrate=true + baseline-version=1 打基线，
---     只往 flyway_schema_history 写 (version=1, type=BASELINE)，**不执行本脚本**，
---     因此不会重复建表、不会覆盖任何已有数据。
+--     只写 (version=1, type=BASELINE)，**不执行本脚本**，不会重复建表、不会覆盖数据。
 --
 -- 约定：本脚本一旦发布（进入任何环境）即冻结，禁止回头修改；
 --      后续变更一律新增 V2__xxx.sql、V3__xxx.sql。
@@ -30,120 +55,127 @@
 -- 1. profile 个人信息表（仅一行）
 -- ============================================================
 CREATE TABLE profile (
-  id              INTEGER PRIMARY KEY AUTOINCREMENT,
-  name            TEXT    NOT NULL,                       -- 姓名
-  title           TEXT    NOT NULL,                       -- 头衔
-  avatar          TEXT,                                   -- 头像URL
-  intro           TEXT    NOT NULL,                       -- 一句话简介
-  about           TEXT    NOT NULL,                       -- 关于我(Markdown)
-  location        TEXT,                                   -- 所在地
-  email           TEXT,                                   -- 邮箱
-  github          TEXT,                                   -- GitHub
-  focus           TEXT    NOT NULL DEFAULT '[]',          -- 关注方向 (JSON 数组)
-  frontend_stack  TEXT    NOT NULL DEFAULT '[]',          -- 前端技能 (JSON 数组)
-  backend_stack   TEXT    NOT NULL DEFAULT '[]',          -- 后端技能 (JSON 数组)
-  ai_stack        TEXT    NOT NULL DEFAULT '[]',          -- AI技能 (JSON 数组)
-  education       TEXT    NOT NULL DEFAULT '[]',          -- 教育背景 (JSON 数组, Task-C009)
-  experience      TEXT    NOT NULL DEFAULT '[]',          -- 工作经历 (JSON 数组, Task-C009)
-  update_time     TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
-);
-CREATE UNIQUE INDEX uk_profile_name ON profile(name);
+  id              BIGINT   NOT NULL AUTO_INCREMENT           COMMENT '主键',
+  name            VARCHAR(64)  NOT NULL                      COMMENT '姓名',
+  title           VARCHAR(128) NOT NULL                      COMMENT '头衔',
+  avatar          VARCHAR(1024)          DEFAULT NULL        COMMENT '头像URL',
+  intro           VARCHAR(1024) NOT NULL                     COMMENT '一句话简介',
+  about           MEDIUMTEXT    NOT NULL                     COMMENT '关于我（Markdown）',
+  location        VARCHAR(128)           DEFAULT NULL        COMMENT '所在地',
+  email           VARCHAR(255)           DEFAULT NULL        COMMENT '邮箱',
+  github          VARCHAR(512)           DEFAULT NULL        COMMENT 'GitHub 主页',
+  focus           TEXT     NOT NULL DEFAULT ('[]')           COMMENT '关注方向（JSON 数组）',
+  frontend_stack  TEXT     NOT NULL DEFAULT ('[]')           COMMENT '前端技术栈（JSON 数组）',
+  backend_stack   TEXT     NOT NULL DEFAULT ('[]')           COMMENT '后端技术栈（JSON 数组）',
+  ai_stack        TEXT     NOT NULL DEFAULT ('[]')           COMMENT 'AI 技术栈（JSON 数组）',
+  education       TEXT     NOT NULL DEFAULT ('[]')           COMMENT '教育经历（JSON 数组）',
+  experience      TEXT     NOT NULL DEFAULT ('[]')           COMMENT '工作经历（JSON 数组）',
+  update_time     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '更新时间（应用层维护）',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_profile_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='个人信息表（单行）';
 
 -- ============================================================
 -- 2. project 项目展示表
 -- ============================================================
 CREATE TABLE project (
-  id          INTEGER PRIMARY KEY AUTOINCREMENT,
-  title       TEXT    NOT NULL,                                  -- 项目名
-  subtitle    TEXT,                                              -- 副标题
-  description TEXT    NOT NULL,                                  -- 简介(Markdown)
-  cover       TEXT,                                              -- 封面图
-  category    TEXT    NOT NULL,                                  -- 分类
-  tech_stack  TEXT    NOT NULL DEFAULT '{}',                     -- 技术栈 (JSON 对象)
-  gallery     TEXT    DEFAULT '[]',                              -- 截图 (JSON 数组)
-  links       TEXT    DEFAULT '{}',                              -- 外部链接 (JSON 对象)
-  highlight   INTEGER NOT NULL DEFAULT 0,                        -- 首页推荐 0否 1是
-  sort        INTEGER NOT NULL DEFAULT 0,                        -- 排序
-  status      INTEGER NOT NULL DEFAULT 1,                        -- 状态 0隐藏 1显示
-  create_time TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
-  update_time TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
-);
-CREATE UNIQUE INDEX uk_project_title   ON project(title);
-CREATE        INDEX idx_project_category_status ON project(category, status);
-CREATE        INDEX idx_project_status_sort     ON project(status, sort);
+  id          BIGINT   NOT NULL AUTO_INCREMENT               COMMENT '主键',
+  title       VARCHAR(255) NOT NULL                          COMMENT '项目名称',
+  subtitle    VARCHAR(512)          DEFAULT NULL             COMMENT '副标题',
+  description MEDIUMTEXT        NOT NULL                     COMMENT '项目介绍（Markdown）',
+  cover       VARCHAR(1024)         DEFAULT NULL             COMMENT '封面URL',
+  category    VARCHAR(64) NOT NULL                           COMMENT '分类',
+  tech_stack  TEXT     NOT NULL DEFAULT ('{}')               COMMENT '技术栈（JSON 对象）',
+  gallery     TEXT              DEFAULT ('[]')               COMMENT '图集（JSON 数组）',
+  links       TEXT              DEFAULT ('{}')               COMMENT '相关链接（JSON 对象）',
+  highlight   INT      NOT NULL DEFAULT 0                    COMMENT '是否精选 0否 1是',
+  sort        INT      NOT NULL DEFAULT 0                    COMMENT '排序值（越大越前）',
+  status      INT      NOT NULL DEFAULT 1                    COMMENT '状态 0下架 1上架',
+  create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP    COMMENT '创建时间（应用层维护）',
+  update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP    COMMENT '更新时间（应用层维护）',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_project_title (title),
+  KEY idx_project_category_status (category, status),
+  KEY idx_project_status_sort (status, sort)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='项目展示表';
 
 -- ============================================================
 -- 3. article 博客文章表
 -- ============================================================
 CREATE TABLE article (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  title         TEXT    NOT NULL,                                -- 标题
-  slug          TEXT    NOT NULL,                                -- URL别名(唯一)
-  summary       TEXT,                                            -- 摘要
-  content       TEXT    NOT NULL,                                -- Markdown正文
-  cover         TEXT,                                            -- 封面图
-  category      TEXT    NOT NULL,                                -- 分类
-  tags          TEXT    DEFAULT '',                              -- 标签,逗号分隔
-  view_count    INTEGER NOT NULL DEFAULT 0,                      -- 浏览数
-  reading_time  INTEGER NOT NULL DEFAULT 0,                      -- 阅读时长(分钟)
-  status        INTEGER NOT NULL DEFAULT 0,                      -- 状态 0草稿 1已发布 2删除
-  ai_summary    TEXT,                                            -- AI摘要
-  top           INTEGER NOT NULL DEFAULT 0,                      -- 置顶
-  sort          INTEGER NOT NULL DEFAULT 0,                      -- 排序
-  create_time   TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
-  update_time   TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
-);
-CREATE UNIQUE INDEX uk_article_slug                ON article(slug);
-CREATE        INDEX idx_article_category_status    ON article(category, status);
-CREATE        INDEX idx_article_status_create_time ON article(status, create_time);
+  id           BIGINT   NOT NULL AUTO_INCREMENT              COMMENT '主键',
+  title        VARCHAR(255) NOT NULL                         COMMENT '标题',
+  slug         VARCHAR(191) NOT NULL                         COMMENT 'URL 短标识（唯一）',
+  summary      VARCHAR(1024)        DEFAULT NULL             COMMENT '摘要',
+  content      MEDIUMTEXT        NOT NULL                    COMMENT '正文（Markdown）',
+  cover        VARCHAR(1024)        DEFAULT NULL             COMMENT '封面URL',
+  category     VARCHAR(64) NOT NULL                          COMMENT '分类',
+  tags         VARCHAR(512) NOT NULL DEFAULT ''              COMMENT '标签（逗号分隔）',
+  view_count   INT      NOT NULL DEFAULT 0                   COMMENT '浏览量',
+  reading_time INT      NOT NULL DEFAULT 0                   COMMENT '预计阅读分钟数',
+  status       INT      NOT NULL DEFAULT 0                   COMMENT '状态 0草稿 1发布',
+  ai_summary   TEXT              DEFAULT NULL                COMMENT 'AI 摘要',
+  top          INT      NOT NULL DEFAULT 0                   COMMENT '是否置顶 0否 1是',
+  sort         INT      NOT NULL DEFAULT 0                   COMMENT '排序值',
+  create_time  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP   COMMENT '创建时间（应用层维护）',
+  update_time  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP   COMMENT '更新时间（应用层维护）',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_article_slug (slug),
+  KEY idx_article_category_status (category, status),
+  KEY idx_article_status_create_time (status, create_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='博客文章表';
 
 -- ============================================================
 -- 4. message 留言表
 -- ============================================================
 CREATE TABLE message (
-  id          INTEGER PRIMARY KEY AUTOINCREMENT,
-  nickname    TEXT    NOT NULL,                                  -- 昵称
-  email       TEXT,                                              -- 邮箱(不公开)
-  content     TEXT    NOT NULL,                                  -- 留言内容
-  target_type TEXT    NOT NULL,                                  -- 对象类型 home / article
-  target_id   INTEGER,                                           -- 对象ID
-  ip          TEXT,                                              -- 访客IP
-  status      INTEGER NOT NULL DEFAULT 1,                        -- 状态 0隐藏 1显示
-  create_time TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
-);
-CREATE INDEX idx_message_target             ON message(target_type, target_id);
-CREATE INDEX idx_message_status_create_time ON message(status, create_time);
+  id          BIGINT   NOT NULL AUTO_INCREMENT               COMMENT '主键',
+  nickname    VARCHAR(64) NOT NULL                           COMMENT '昵称',
+  email       VARCHAR(255)         DEFAULT NULL              COMMENT '邮箱（不公开）',
+  content     TEXT     NOT NULL                              COMMENT '留言内容',
+  target_type VARCHAR(32) NOT NULL                           COMMENT '对象类型 home / article',
+  target_id   BIGINT               DEFAULT NULL              COMMENT '对象ID',
+  ip          VARCHAR(64)          DEFAULT NULL              COMMENT '访客IP',
+  status      INT      NOT NULL DEFAULT 1                    COMMENT '状态 0隐藏 1显示',
+  create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP    COMMENT '创建时间（应用层维护）',
+  PRIMARY KEY (id),
+  KEY idx_message_target (target_type, target_id),
+  KEY idx_message_status_create_time (status, create_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='访客留言表';
 
 -- ============================================================
 -- 5. admin 管理端账号表
 -- ============================================================
 CREATE TABLE admin (
-  id              INTEGER PRIMARY KEY AUTOINCREMENT,
-  username        TEXT    NOT NULL,                              -- 账号(唯一)
-  password        TEXT    NOT NULL,                              -- 密码(BCrypt)
-  nickname        TEXT,                                          -- 昵称
-  last_login_time TEXT,                                          -- 上次登录时间
-  last_login_ip   TEXT,                                          -- 上次登录IP
-  status          INTEGER NOT NULL DEFAULT 1,                    -- 状态 0禁用 1正常
-  create_time     TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
-  update_time     TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
-);
-CREATE UNIQUE INDEX uk_admin_username ON admin(username);
+  id              BIGINT   NOT NULL AUTO_INCREMENT           COMMENT '主键',
+  username        VARCHAR(64)  NOT NULL                      COMMENT '账号（唯一）',
+  password        VARCHAR(128) NOT NULL                      COMMENT '密码（BCrypt 哈希）',
+  nickname        VARCHAR(64)           DEFAULT NULL         COMMENT '昵称',
+  last_login_time DATETIME              DEFAULT NULL         COMMENT '上次登录时间（应用层维护）',
+  last_login_ip   VARCHAR(64)           DEFAULT NULL         COMMENT '上次登录IP',
+  status          INT      NOT NULL DEFAULT 1                COMMENT '状态 0禁用 1正常',
+  create_time     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间（应用层维护）',
+  update_time     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '更新时间（应用层维护）',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_admin_username (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='管理端账号表';
 
 -- ============================================================
 -- 6. ai_chat_log AI 对话日志表
+--    无对应实体/Mapper（RAG 禁止检索本表），保留表结构以兼容历史数据与后续埋点。
 -- ============================================================
 CREATE TABLE ai_chat_log (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  session_id    TEXT    NOT NULL,                                -- 会话ID
-  question      TEXT    NOT NULL,                                -- 用户问题
-  answer        TEXT    NOT NULL,                                -- AI回答
-  context_used  TEXT,                                            -- 引用资料 (JSON 数组)
-  ip            TEXT,                                            -- 访客IP
-  create_time   TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
-);
-CREATE INDEX idx_ai_session     ON ai_chat_log(session_id);
-CREATE INDEX idx_ai_create_time ON ai_chat_log(create_time);
+  id           BIGINT   NOT NULL AUTO_INCREMENT              COMMENT '主键',
+  session_id   VARCHAR(128) NOT NULL                         COMMENT '会话ID',
+  question     TEXT     NOT NULL                             COMMENT '用户问题',
+  answer       MEDIUMTEXT NOT NULL                           COMMENT 'AI回答',
+  context_used TEXT              DEFAULT NULL                COMMENT '引用资料（JSON 数组）',
+  ip           VARCHAR(64)          DEFAULT NULL             COMMENT '访客IP',
+  create_time  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP   COMMENT '创建时间（应用层维护）',
+  PRIMARY KEY (id),
+  KEY idx_ai_session (session_id),
+  KEY idx_ai_create_time (create_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='AI 对话日志表';
 
 -- ============================================================
 -- 7. sys_config 运行期配置表（Task-D018 · 管理端注入 LLM Key）
@@ -151,10 +183,11 @@ CREATE INDEX idx_ai_create_time ON ai_chat_log(create_time);
 --    不灌种子数据：未配置时 LLMClient 走兜底话术，配置由管理端 /admin/settings 写入。
 -- ============================================================
 CREATE TABLE sys_config (
-  config_key   TEXT PRIMARY KEY,                                 -- 配置键，如 llm.api_key
-  config_value TEXT,                                             -- 配置值(敏感项为密文)
-  updated_at   TEXT    NOT NULL DEFAULT (datetime('now','localtime'))  -- 更新时间
-);
+  config_key   VARCHAR(128) NOT NULL                         COMMENT '配置键，如 llm.api_key',
+  config_value TEXT             DEFAULT NULL                 COMMENT '配置值（敏感项为密文）',
+  updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP   COMMENT '更新时间（应用层维护）',
+  PRIMARY KEY (config_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='运行期配置表';
 
 -- ============================================================
 -- 8. 种子数据（仅随基线执行一次；后续一律由管理端维护，脚本不再插入）
@@ -175,13 +208,13 @@ VALUES
   'Software Engineer · 全栈 / AI 应用',
   '',
   '热爱用 Vue3 + Spring Boot 构建完整的全栈作品，专注 AI 应用落地。',
-  '# 关于我\n\n## 我是谁\n\n一名 **全栈 / AI 应用开发者**，热爱把零散的想法变成可演示的产品。\n\n## 我在做什么\n\n- 把 Vue3 + TypeScript 用到极致，做体验流畅的前端\n- 用 Spring Boot + SQLite/Redis 搭可靠的后端\n- 用 LLM + RAG 给作品集加上 AI 差异化\n\n## 我的工作流\n\n1. 拿到需求先拆任务\n2. 前端 / 后端 **同步推进**\n3. 用 Docker Compose 一键拉起\n4. 录制 GIF 写进 README，方便面试讲解\n\n## 联系方式\n\n- Email: <me@example.com>\n- GitHub: <https://github.com/yourname>\n',
+  '# 关于我\n\n## 我是谁\n\n一名 **全栈 / AI 应用开发者**，热爱把零散的想法变成可演示的产品。\n\n## 我在做什么\n\n- 把 Vue3 + TypeScript 用到极致，做体验流畅的前端\n- 用 Spring Boot + MySQL/Redis 搭可靠的后端\n- 用 LLM + RAG 给作品集加上 AI 差异化\n\n## 我的工作流\n\n1. 拿到需求先拆任务\n2. 前端 / 后端 **同步推进**\n3. 用 Docker Compose 一键拉起\n4. 录制 GIF 写进 README，方便面试讲解\n\n## 联系方式\n\n- Email: <me@example.com>\n- GitHub: <https://github.com/yourname>\n',
   '上海',
   'me@example.com',
   'https://github.com/yourname',
   '["Vue3","AI 应用","全栈开发","RAG"]',
   '["Vue3","TypeScript","Vite","Tailwind","Pinia","Vue Router"]',
-  '["Spring Boot","MyBatis Plus","SQLite","Redis","JWT"]',
+  '["Spring Boot","MyBatis Plus","MySQL","Redis","JWT"]',
   '["LLM","Prompt Engineering","RAG","LangChain","向量检索"]',
   '[{"school":"某某大学","degree":"软件工程","period":"2018.09 - 2022.06","desc":"主修数据结构与计算机网络，校级 ACM 竞赛二等奖"}]',
   '[{"company":"某某科技有限公司","role":"前端开发工程师","period":"2022.07 - 至今","desc":"负责中后台管理系统前端架构，推动 Vue3 + TypeScript 技术栈落地"}]'

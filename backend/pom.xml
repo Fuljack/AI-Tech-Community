@@ -60,18 +60,14 @@
             <version>${mybatis-plus.version}</version>
         </dependency>
 
-        <!-- SQLite 驱动 -->
+        <!-- MySQL 驱动（持久层由 SQLite 迁至 MySQL 8.0）
+             版本由 spring-boot-starter-parent 3.3.5 的 BOM 管理（mysql-connector-j 8.3.0），此处不写 version。
+             原 org.xerial:sqlite-jdbc 与 org.hibernate.orm:hibernate-community-dialects
+             （只为 SQLite 方言引入）已一并移除：后端不再读写任何本地 .db 文件。 -->
         <dependency>
-            <groupId>org.xerial</groupId>
-            <artifactId>sqlite-jdbc</artifactId>
-            <version>3.45.3.0</version>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
             <scope>runtime</scope>
-        </dependency>
-
-        <!-- SQLite JDBC 方言（Hibernate 风格方言，MyBatis Plus 用它解析分页 / 函数） -->
-        <dependency>
-            <groupId>org.hibernate.orm</groupId>
-            <artifactId>hibernate-community-dialects</artifactId>
         </dependency>
 
         <!-- MyBatis Plus JSQLParser（解析 SQL，3.5.7+ 必须显式引入） -->
@@ -121,24 +117,40 @@
             <version>${springdoc.version}</version>
         </dependency>
 
-        <!-- Flyway 数据库迁移（Task-P1：唯一建表/改表入口，替代 spring.sql.init）
+        <!-- Flyway 数据库迁移（唯一建表/改表入口，替代 spring.sql.init）
              版本由 spring-boot-starter-parent 3.3.5 的 BOM 管理（flyway.version=10.10.0），此处不写 version。
 
-             关于「SQLite 需要独立 artifact」：
-             Flyway 10 只把 MySQL / Oracle / PostgreSQL / SQLServer 等拆成 flyway-database-* 模块，
-             SQLite 仍内建在 flyway-core（SQLiteDatabaseType + SQLiteParser 均在 core jar 内）。
-             已核对 Maven Central 上 org.flywaydb 的完整 artifact 清单：不存在 flyway-database-sqlite，
-             写它会导致构建失败（'dependencies.dependency.version' is missing）。
-             因此这里只引 flyway-core，无需额外 SQLite 模块。 -->
+             关于「MySQL 需要独立 artifact」：
+             Flyway 10 把各数据库的解析/元数据实现拆成 flyway-database-* 模块，
+             MySQL 自 Flyway 10 起**不在** flyway-core 内，
+             必须显式引入 org.flywaydb:flyway-mysql，否则启动直接报
+             「Unsupported Database: MySQL 8.0」。
+             原注释里「SQLite 内建在 core、不存在 flyway-database-sqlite」的结论只对 SQLite 成立，已随迁库作废。 -->
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
         </dependency>
 
         <!-- 测试 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- H2（仅 test 作用域）：单元/契约测试的替身数据库。
+             迁库后测试不能再落地 SQLite 文件，也不允许在 CI / 本机拉起真实 MySQL
+             （CI 无数据库服务，本机 MySQL84 属他人服务，禁止启动与连接）。
+             测试用 H2 的 MODE=MySQL 跑与生产完全相同的 db/migration 脚本，
+             保证「迁移脚本本身」始终被执行验证，而不是另写一份测试专用 schema。
+             版本同样由 Spring Boot BOM 管理（2.2.224）。 -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

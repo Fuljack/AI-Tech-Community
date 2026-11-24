@@ -1,9 +1,20 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_509aa5d0e83111f1a20652540072b1e8
+    ReservedCode1: gYy/gcIcLpeVC9LXNmY00+4yo/PYIXjMe4q1q0b36v03ga+0JgSY6xK7XxLeL1Wp3cHWlvYMSjmERf2K7i7cmR2tyiB9z+blPjPM1YaJiBgLEdYRYG3Hyb77DTSzoakLlNaCUg4qTL+SvZrgeuCtG++0t7KbkSx8rhPepmLYYcJoeWpvaJzYPlkodio=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_509aa5d0e83111f1a20652540072b1e8
+    ReservedCode2: gYy/gcIcLpeVC9LXNmY00+4yo/PYIXjMe4q1q0b36v03ga+0JgSY6xK7XxLeL1Wp3cHWlvYMSjmERf2K7i7cmR2tyiB9z+blPjPM1YaJiBgLEdYRYG3Hyb77DTSzoakLlNaCUg4qTL+SvZrgeuCtG++0t7KbkSx8rhPepmLYYcJoeWpvaJzYPlkodio=
+---
+
 # AI-Tech-Community · 个人开发者主页
 
 [![Release v0.2.0](https://img.shields.io/badge/release-v0.2.0-2ea44f?logo=github)](https://github.com/Fuljack/AI-Tech-Community/releases/tag/v0.2.0)
 [![更新公告](https://img.shields.io/badge/%E6%9B%B4%E6%96%B0%E5%85%AC%E5%91%8A-Releases-blue)](https://github.com/Fuljack/AI-Tech-Community/releases/tag/v0.2.0)
 
-> AI 增强型个人开发者主页（Vue3 + Spring Boot + **SQLite** + Redis + LLM）
+> AI 增强型个人开发者主页（Vue3 + Spring Boot + **MySQL 8.0** + Redis + LLM）
 >
 > [更新公告 · v0.2.0](https://github.com/Fuljack/AI-Tech-Community/releases/tag/v0.2.0) — P1 结构可讲性改造：Flyway 迁移 / OpenAPI 契约工程化 / 前后端业务域垂直切
 
@@ -20,9 +31,9 @@
 | 层 | 选型 |
 | --- | --- |
 | 前端 | Vue 3 + TypeScript + Vite + Pinia + Vue Router + Tailwind |
-| 后端 | Spring Boot 3 + MyBatis Plus + **SQLite 3** + Redis 7 + JWT |
+| 后端 | Spring Boot 3 + MyBatis Plus + **MySQL 8.0**（Flyway 迁移）+ Redis 7 + JWT |
 | AI | DeepSeek / GPT（OpenAI 兼容协议）+ SSE 流式 |
-| 基础设施 | Docker + docker-compose（仅 Redis） |
+| 基础设施 | Docker + docker-compose（MySQL + Redis + Nginx） |
 
 ---
 
@@ -47,10 +58,10 @@ AI-Tech-Community/
 │       │   ├── dto / vo / config / utils / common / interceptor
 │       └── resources/
 │           ├── application.yml
-│           └── db/init.sql   # 数据库初始化（Docker 自动挂载）
+│           └── db/migration/  # Flyway 迁移脚本（V1__baseline.sql 基线 + V0 模板）
 ├── frontend/                 # Vue3 前端
 │   └── src/{views,components,api,stores,router,utils,types}
-├── docker-compose.yml        # redis 一键起（SQLite 是单文件库，不需要容器）
+├── docker-compose.yml        # mysql + redis + backend + frontend 编排
 └── .data/                    # 容器数据持久化目录（git 忽略）
 ```
 
@@ -63,22 +74,25 @@ AI-Tech-Community/
 完整步骤：[docs/DOCKER_SETUP.md § 1](./docs/DOCKER_SETUP.md#1-安装-docker-desktop跳出沙箱右键管理员-powershell)
 - 下载安装包 → 静默安装 → 重启电脑 → 启动 Docker Desktop
 - 不需要在本机装 MySQL / Java（除了 Maven，详见下方）
-- **数据库**：SQLite 单文件库 `.data/sqlite/tech_community.db`，**不需要安装**
+- **数据库**：MySQL 8.0 跑在容器里（`tc-mysql`），数据落在 `./.data/mysql`，**不需要本机安装**
 
 ### 2. 启动基础设施
 
 ```powershell
 cd D:\项目\AI-Tech-Community
-docker compose up -d redis   # 本地开发只需 Redis；全栈容器化见下方「一键部署」
+docker compose up -d mysql redis   # 本地开发要 MySQL + Redis；全栈容器化见下方「一键部署」
 ```
 
-### 3. 启动后端（自动建 SQLite 库 + 灌种子）
+### 3. 启动后端（Flyway 自动建表 + 灌种子）
 
 需要本机有 **JDK 17 + Maven 3.9+**（项目里 .m2/ 已缓存过 Maven Wrapper 依赖）：
 ```powershell
 cd D:\项目\AI-Tech-Community\backend
+# 连接信息走环境变量，缺省值是 127.0.0.1:3306 / tech_community（见 application.yml）
+$env:MYSQL_PASSWORD="<.env 里的 MYSQL_PASSWORD>"
 mvn spring-boot:run
 ```
+启动日志出现 `Migrating schema "tech_community" to version "1 - baseline"` 表示建表与种子数据已就绪。
 
 ### 4. 自检
 
@@ -104,13 +118,13 @@ npm run dev
 
 ## 一键部署（容器化全栈）
 
-不想在本机装 JDK / Node，用三个容器跑完整站点：`frontend(Nginx) + backend(JRE 17) + redis`。
+不想在本机装 JDK / Node，用四个容器跑完整站点：`frontend(Nginx) + backend(JRE 17) + mysql(8.0) + redis`。
 
 ```powershell
 cd D:\项目\AI-Tech-Community
-Copy-Item .env.example .env        # 填 JWT_SECRET；LLM_API_KEY 可留空（AI 走兜底话术）
+Copy-Item .env.example .env        # 至少填 JWT_SECRET / MYSQL_PASSWORD / MYSQL_ROOT_PASSWORD；LLM_API_KEY 可留空（AI 走兜底话术）
 docker compose up -d --build       # 首次 5~10 分钟，依赖层会被缓存
-docker compose ps                  # 三个服务依次 healthy
+docker compose ps                  # 四个服务依次 healthy（mysql/redis 先，backend 后，frontend 最后）
 ```
 
 访问 **http://localhost:8082**（端口由 `.env` 的 `WEB_PORT` 决定）。
@@ -120,9 +134,9 @@ docker compose ps                  # 三个服务依次 healthy
 | 项 | 本地开发 | 容器部署 |
 | --- | --- | --- |
 | 访问入口 | 前端 `:5173` 直连后端 `:8080`（Vite 代理） | 只开 `:8082`，`/api/` 由 Nginx 反代；后端 8080 只绑 `127.0.0.1` |
-| SQLite 位置 | `./.data/sqlite/tech_community.db` | volume `tc-sqlite` → `/app/data`，容器重建不丢 |
+| 数据库 | 容器内 MySQL，`127.0.0.1:3307` 映射到宿主机 | 同一套 MySQL 服务，数据卷 `./.data/mysql` → `/var/lib/mysql`，容器重建不丢 |
 | 密钥 | 环境变量 / 管理页 | 同样只在运行时注入，**不写进镜像层** |
-| 启动顺序 | 手动 | `redis healthy → backend healthy → frontend`，前端不会吐 502 |
+| 启动顺序 | 手动 | `mysql healthy + redis healthy → backend healthy → frontend`，前端不会吐 502 |
 
 完整参数、数据迁移、排障见 **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)**。
 
@@ -135,15 +149,16 @@ docker compose ps                  # 三个服务依次 healthy
 docker compose ps
 docker compose logs -f backend
 docker compose stop
-docker compose down       # 停全部，保留 SQLite 卷与 Redis 数据
-docker compose down -v    # ⚠️ 连 tc-sqlite 卷一起删，容器内的 SQLite 数据会丢
+docker compose down       # 停全部，保留 MySQL / Redis 数据
+docker compose down -v    # ⚠️ 连 MySQL 数据卷与 Redis 数据一起删，库内数据会丢
 
 # 进入 redis
 docker exec -it tc-redis redis-cli
 
-# 重置本地 SQLite（删库重启自动重建 + 重新灌种子）
-# 注意：init.sql 已是幂等写法，正常重启不会动你的数据；只有想完全清空时才用这条
-Remove-Item D:\项目\AI-Tech-Community\.data\sqlite\tech_community.db
+# 重置数据库（清空 MySQL 数据卷 → 重启 backend 由 Flyway 重新建表 + 灌种子）
+# 注意：正常重启不会动你的数据；只有想完全清空时才用下面这条
+docker compose down -v
+docker compose up -d mysql redis backend
 ```
 
 ---
@@ -157,7 +172,8 @@ Remove-Item D:\项目\AI-Tech-Community\.data\sqlite\tech_community.db
 - ✅ Task-A001 前端工程初始化
 - ✅ Task-A002 后端工程初始化
 - ✅ Task-A003 数据库初始化（init.sql + 种子数据）
-- ✅ 数据库切换 MySQL → SQLite（零运维单文件库）
+- ✅ 数据库切换 MySQL → SQLite（零运维单文件库，历史）→ **2026-11-24 迁回 MySQL 8.0**（水平扩展第一步，见下方进度）
+- ✅ 数据库切回 MySQL 8.0（水平扩展第一步：持久层迁 MySQL，Flyway 基线改写 + compose 新增 mysql 服务）
 - ✅ Task-B004 首页
 - ✅ Task-B005 个人介绍页
 - ✅ Task-B006 项目展示页
@@ -176,3 +192,4 @@ Remove-Item D:\项目\AI-Tech-Community\.data\sqlite\tech_community.db
 ## License
 
 MIT
+*（内容由AI生成，仅供参考）*

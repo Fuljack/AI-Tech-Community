@@ -1,3 +1,14 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_5276e5aae83111f1a20652540072b1e8
+    ReservedCode1: jPb2ezdNkpAa0+1R6ygyxqwoeu9gBOuFYxUUT/1FmV09UZe8LaXCcUF5PUPUfLa+18E+d7IeK7LwMXztTDkJxr/q9rX7XmwwAzmCFmSRL4mIO77F1MhPUGEmotpvjyfUjHyH87soZoNYHLdSTkljXcnRWGIblHd+wD5UMTNMO1RNqyuxdzv1duFT8Ds=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_5276e5aae83111f1a20652540072b1e8
+    ReservedCode2: jPb2ezdNkpAa0+1R6ygyxqwoeu9gBOuFYxUUT/1FmV09UZe8LaXCcUF5PUPUfLa+18E+d7IeK7LwMXztTDkJxr/q9rX7XmwwAzmCFmSRL4mIO77F1MhPUGEmotpvjyfUjHyH87soZoNYHLdSTkljXcnRWGIblHd+wD5UMTNMO1RNqyuxdzv1duFT8Ds=
+---
+
 # 技术栈详解（AI 增强型个人开发者主页）
 
 > 本文档对项目使用的每一项技术做 **选型说明 + 关键能力 + 在项目中的角色**，方便面试时讲解。
@@ -22,8 +33,8 @@
 └────────┬───────────────────────────┬────────────────────┘
          │                           │
 ┌────────▼────────┐         ┌────────▼────────┐
-│  SQLite 3 文件   │         │     Redis 7     │
-│  (单文件零运维)   │         │  (缓存 / 限流)   │
+│    MySQL 8.0    │         │     Redis 7     │
+│ (InnoDB/utf8mb4)│         │  (缓存 / 限流)   │
 └─────────────────┘         └─────────────────┘
                          │
                   ┌──────▼───────┐
@@ -178,23 +189,34 @@
   - 分页插件 `PaginationInnerInterceptor`
   - 逻辑删除、字段自动填充
   - LambdaQueryWrapper 链式查询
-- **面试可讲点**：MyBatis Plus 与 MyBatis 区别、`#{}` vs `${}`、插件原理
+- **项目角色**：唯一数据访问层，实体 `@TableName` 直连 MySQL 表
+- **方言绑定**：`infra/config/MybatisPlusConfig.java` 注册 `PaginationInnerInterceptor(DbType.MYSQL)`
+  —— 换库时这一行必须同步改（2026-11-24 已随迁库由 `DbType.SQLITE` 改为 `DbType.MYSQL`），否则分页 SQL 会按旧方言生成
+- **面试可讲点**：MyBatis Plus 与 MyBatis 区别、`#{}` vs `${}`、插件原理、分页方言如何影响 `LIMIT` 生成
 
-### 3.3 SQLite 3（数据库 · 本地文件库）
+### 3.3 MySQL 8.0（数据库 · 独立服务）
 
-- **选用版本**：3.45+
+- **选用版本**：MySQL 8.0（`mysql:8.0` 镜像，容器服务名 `mysql`）
 - **关键能力**：
-  - 零运维：单文件 `tech_community.db`，无需安装数据库服务
-  - 事务 / 索引 / 视图 / CTE 完整支持
-  - WAL 日志模式：读写并发友好
-  - 通过 `sqlite-jdbc` 驱动 + MyBatis Plus SQLite 方言接入
-- **项目角色**：个人信息 / 项目 / 文章 / 留言 / 浏览量主存储
+  - 引擎 / 字符集：`InnoDB` + `utf8mb4` / `utf8mb4_0900_ai_ci`，每表显式声明
+  - 强事务、行级锁、MVCC：支撑 backend 多实例并发写
+  - 驱动：`mysql-connector-j`（版本由 Spring Boot BOM 管理，不写死版本号）
+  - 连接参数全部走环境变量：`MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_DATABASE` / `MYSQL_USER` / `MYSQL_PASSWORD`
+  - 连接池：HikariCP，`DB_POOL_MAX_SIZE` / `DB_POOL_MIN_IDLE` 可调
+- **项目角色**：个人信息 / 项目 / 文章 / 留言 / AI 日志 / 运行期配置的主存储；数据落在容器数据卷 `./.data/mysql`
+- **为什么从 SQLite 迁过来（水平扩展第一步）**：
+  - SQLite 是**单文件 + 单进程写锁**，后端一旦横向复制多实例就写冲突，无法水平扩展
+  - 数据库独立成服务后 backend 变成无状态进程，可以多副本 + 反代负载均衡
+  - MySQL 具备行级锁、MVCC、连接池与备份生态，后续加只读副本、监控都有落点
+- **迁移 / 版本管理**：Flyway 10.10.0（需显式引入 `flyway-mysql`，MySQL 支持不在 `flyway-core` 内）
+  - 基线脚本 `db/migration/V1__baseline.sql`（MySQL 非幂等 DDL），启动时自动执行一次
+  - 已有数据的库靠 `baseline-on-migrate=true` + `baseline-version=1` 打基线，不重跑 V1
 - **面试可讲点**：
-  - 为什么个人作品集选 SQLite 而不是 MySQL
-  - SQLite 文件级锁与 WAL 模式如何提升并发
-  - TEXT 存 JSON vs MySQL 原生 JSON 字段
-  - 与 MyBatis Plus 集成的 `DbType.SQLITE` 分页方言
-  - 数据备份 / 迁移：`cp` 一个文件就够了
+  - 为什么做持久层迁移：单文件库无法支撑多实例写入
+  - `TEXT` 存 JSON vs 原生 `JSON` 类型的取舍（原生 JSON 会重排键、去空格）
+  - 时间字段为何用 `DATETIME` 且不写 `ON UPDATE CURRENT_TIMESTAMP`（更新时间由业务代码控制）
+  - utf8mb4 下唯一索引长度为什么收在 191（`191*4 < 3072B` 索引键上限）
+  - 备份方式：`mysqldump --single-transaction` 逻辑备份 vs 冷备数据卷
 
 ### 3.4 Redis 7（缓存）
 
@@ -336,3 +358,4 @@
 - **简历 PDF 导出**：`html2pdf.js` 或 `jsPDF` + `html2canvas`
 - **动画强化**：Motion One / GSAP
 - **Vue I18n**：中英双语
+*（内容由AI生成，仅供参考）*

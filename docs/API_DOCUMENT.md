@@ -1,3 +1,14 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_55967d87e83111f1a20652540072b1e8
+    ReservedCode1: 5UG59BVbdK9aEiGKqYmMe6iEPBSCQbf5Y86LV14XZkUNetEjtLx+ER7hSajt66XZ0uG3EEQavzeHAeWNsySMxQwGoei1uOZD598o4okKuiLfe/h3M7aXFgz+j+/G3FIWsOns+adBXPKglH2d5bwRkBuCz21dSy7aq7jFrLUEpG9tP3Fw+7C85Ku4loM=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_55967d87e83111f1a20652540072b1e8
+    ReservedCode2: 5UG59BVbdK9aEiGKqYmMe6iEPBSCQbf5Y86LV14XZkUNetEjtLx+ER7hSajt66XZ0uG3EEQavzeHAeWNsySMxQwGoei1uOZD598o4okKuiLfe/h3M7aXFgz+j+/G3FIWsOns+adBXPKglH2d5bwRkBuCz21dSy7aq7jFrLUEpG9tP3Fw+7C85Ku4loM=
+---
+
 # 接口文档（AI 增强型个人开发者主页）
 
 > **Base URL**：`http://localhost:8080`
@@ -57,7 +68,7 @@
     "github": "https://github.com/xxx",
     "focus": ["Vue3", "AI 应用", "全栈开发"],
     "frontendStack": ["Vue3", "TypeScript", "Tailwind", "Vite"],
-    "backendStack": ["Spring Boot", "SQLite", "Redis"],
+    "backendStack": ["Spring Boot", "MySQL", "Redis"],
     "aiStack": ["LLM", "Prompt", "RAG", "LangChain"],
     "education": [
       {
@@ -506,7 +517,7 @@ curl -N -X POST http://localhost:8080/api/ai/chat \
 
 ## 五、Message 模块（留言）
 
-> **Task-C010 已实现**（2026-10-30）。`message` 表沿用 init.sql 既有建表，无需改 DDL。
+> **Task-C010 已实现**（2026-10-30）。`message` 表沿用 `db/migration/V1__baseline.sql` 既有建表，无需改 DDL。
 
 ### 5.1 提交留言（公开）
 
@@ -986,3 +997,4 @@ curl -N -X POST http://localhost:8080/api/ai/chat \
 >
 > **已移除（取消实现）**：`POST /api/admin/ai/summary`、`POST /api/admin/ai/tags` —— 随 `Task-D016` 取消，接口不再存在，调用会返回 404；`article.ai_summary` / `article.tags` 字段保留但改由作者在后台编辑器手填。
 > 完整的「已实现 / 未实现」对照以 [CURRENT_STATUS.md](file:///d:/项目/AI-Tech-Community/docs/CURRENT_STATUS.md) 为准。
+*（内容由AI生成，仅供参考）*

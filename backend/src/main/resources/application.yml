@@ -17,18 +17,33 @@ spring:
       max-file-size: 6MB
       max-request-size: 8MB
 
-  # 数据源（SQLite · 本地文件库）
+  # 数据源（MySQL 8.0 · InnoDB · utf8mb4）
+  # 迁移背景：持久层原为 SQLite 单文件库（/app/data/tech_community.db + named volume）。
+  # 单文件库无法被多个后端实例共享写入，是水平扩展的硬阻塞，故迁至独立 MySQL 实例。
+  # 连接信息全部走环境变量注入（本地默认值可直接连本机 MySQL），
+  # 容器内由 docker-compose 注入 MYSQL_HOST=mysql 等，见 docs/DOCKER_SETUP.md。
   datasource:
-    driver-class-name: org.sqlite.JDBC
-    # 默认走绝对路径，避免与启动时的 cwd 不一致；
-    # 容器内（Task-E018）由 SQLITE_PATH 覆盖为 /app/data/tech_community.db，挂 named volume 持久化
-    url: jdbc:sqlite:${SQLITE_PATH:${user.dir}/../.data/sqlite/tech_community.db}?foreign_keys=on&journal_mode=WAL
-    username:
-    password:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # 参数说明（逐个都有明确用途，改动前先确认）：
+    #   useUnicode/characterEncoding=utf8 → 客户端字符集 utf8mb4，避免中文/Emoji 乱码；
+    #   useSSL=false&allowPublicKeyRetrieval=true → 内网/本机连接不做 TLS（生产外网部署应改为 true）；
+    #   serverTimezone=Asia/Shanghai → 与 JVM -Duser.timezone、Jackson time-zone 保持一致，
+    #       否则 DATETIME 会被驱动按 UTC 解释，出现 8 小时时差；
+    #   rewriteBatchedStatements=true → 批量 INSERT 合并为多值语句，迁移导入种子/批量写入时明显更快。
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:tech_community}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
+    username: ${MYSQL_USER:tech_community}
+    password: ${MYSQL_PASSWORD:}
     hikari:
-      # SQLite 单写多读场景下限制连接数
-      maximum-pool-size: 1
-      minimum-idle: 1
+      # 连接池上限必须「除以预期的后端实例数」来看：
+      # 2 个实例 × 20 = 40 连接，远低于 MySQL 默认 max_connections=151。
+      # 扩容实例时优先调小单实例池，而不是把总数顶到数据库连接上限。
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:20}
+      minimum-idle: ${DB_POOL_MIN_IDLE:5}
+      # 拿不到连接 3s 就快速失败：多实例场景下悬挂等待只会把线程池一起拖死
+      connection-timeout: 3000
+      idle-timeout: 600000
+      # 30min 强制回收，配合 MySQL wait_timeout（默认 8h）避免拿到被服务端断开的死连接
+      max-lifetime: 1800000
       connection-test-query: SELECT 1
 
   # SQL 初始化：已停用（Task-P1 · 由 Flyway 接管数据库迁移）
@@ -45,14 +60,16 @@ spring:
   flyway:
     enabled: true
     # 迁移脚本位置：src/main/resources/db/migration/V<版本>__<说明>.sql
+    # 脚本已改写为 MySQL 8.0 方言（非幂等 DDL），见 db/migration/README.md
     locations: classpath:db/migration
-    # 旧库兼容：线上/本地已存在业务表但没有 flyway_schema_history 的库，
-    # 先打基线到 version 1 再迁移，即「V1 视为已执行」——
-    # 不会重复执行 V1（不会 duplicate table），也不会动任何已有数据。
-    # 空库不受影响：Flyway 检测到 schema 为空会直接跑 V1 建表 + 灌种子。
+    # 基线策略沿用迁库前的配置，两种场景都对：
+    #   1) MySQL 全新空库（正常部署）→ 检测到 schema 为空，直接执行 V1 建 7 张表 + 12 个索引 + 种子数据；
+    #   2) 已把既有 SQLite 数据导入 MySQL、但没有 flyway_schema_history 的库 →
+    #      先打基线到 version 1（type=BASELINE，V1 视为已执行），不会重复建表；
+    #      这种场景对应「存量数据迁移路径」，详见 db/migration/README.md 的迁移章节。
     baseline-on-migrate: true
     baseline-version: 1
-    baseline-description: 既有库基线：结构已由历史 init.sql 建好，仅登记版本
+    baseline-description: 既有结构基线：数据已迁移到位，仅登记版本
     # 已执行脚本一旦被改动，启动即报错（发现基线被偷偷改过的唯一手段）
     validate-on-migrate: true
     # 明确禁止 flyway clean（会清空业务库），双保险

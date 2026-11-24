@@ -48,7 +48,7 @@ const fallbackAbout = `# 关于我
 ## 我在做什么
 
 - 用 Vue3 + TypeScript 构建体验流畅的前端
-- 用 Spring Boot + SQLite / Redis 搭可靠的后端
+- 用 Spring Boot + MySQL / Redis 搭可靠的后端
 - 用 LLM + RAG 给作品集加上 AI 差异化
 
 ## 我的工作流
