@@ -548,6 +548,7 @@ docker compose up -d --force-recreate redis redis-replica-1 redis-replica-2 redi
 | 故障转移演练 | ✅ `sentinel failover mymaster` 返回 OK，30 秒内完成：主从 `172.18.0.9` 切到 `172.18.0.6`；两从自动 `replicaof` 到新主，`master_link_status:up` |
 | 后端自动跟随 | ✅ 切换后经 nginx 打 `/api/test/redis` 连续 3 次均 200（`{"code":200,"message":"ok","data":{"connected":true,"set":"test:ping","get":"pong"}}`），**后端未重启**；新主上可见 2 条 Lettuce（6.3.2.RELEASE）连接 |
 | 数据卷选型（踩坑复现） | ⚠️ 首次用 `./.data/redis` bind mount 时两从持续 `unhealthy`，日志 `Failed trying to load the MASTER synchronization DB from disk` + 无限重连；改命名卷后重建，两从保持 `healthy`、`master_link_status:up` |
+| `REDIS_PASSWORD` 非空分支 | ⏸ 未实测：本轮 `.env` 中 `REDIS_PASSWORD` 为空，`requirepass` / `masterauth` / `sentinel auth-pass` 四处口令同步仅做了 `docker compose config` 层面的插值校验。首次带口令上线前须复跑本表前五行 |
 | 8 小时稳定性 | ⏸ 未做（本机只做短时验证） |
 | 压测 / 主从延迟观测 | ⏸ 未做 |
 

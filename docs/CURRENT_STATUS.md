@@ -98,6 +98,7 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 - **已知遗留（如实记录）**：
   - 采用**异步复制**、未启用 `min-replicas-to-write` / `WAIT`：故障转移可能丢掉最后几百毫秒的写入。丢的是会话上下文与限流计数这类可重建数据，业务可接受；换成同步复制会拖慢每一次写，不划算。
   - 故障转移期间（判定下线 5s + 提升 + 客户端刷新拓扑）存在**秒级不可写窗口**，期间写入请求会报错。属于哨兵模式的固有语义，未做客户端重试兜底。
+  - **`REDIS_PASSWORD` 非空分支未实测**：本轮 `.env` 里 `REDIS_PASSWORD` 为空，四处口令同步只过了 compose 插值校验，未做容器内真实认证验证。带口令上线前须复跑 DEPLOYMENT §11.3。
   - 8 小时长稳、主从延迟压测、跨主机部署均**未做**，本轮只做单机短时验证。
   - **编排切 Swarm / K8s 未做**：第三步原规划里“compose → Swarm/K8s”属可选分支，本轮只完成 Redis HA 部分，生产编排仍是单机 compose。
 - **文档同步**：`docs/DEPLOYMENT.md`（拓扑图改八组服务、端口表、§五数据持久化改命名卷、§六健康检查与启动顺序、新增 §6.2 Redis Sentinel 主从高可用、§九排障补 6 条、§10.2 Redis 认证重写为四处口令同步表、§11.3 实测记录）、`docs/DOCKER_SETUP.md`（容器名 `tc-redis-master`、宿主机端口 6380、新增 Redis 主从哨兵运维小节、数据持久化改命名卷）、`docs/TECH_STACK.md`（3.4 扩为「Redis 7 + Sentinel 主从」、架构图与安全基线）、`README.md`（技术栈、容器清单、启动顺序、横向扩容表补 Redis HA 行、常用命令）、`docs/PROBLEM_RESOLUTION.md`（本轮新增两条经验）、本文档。
@@ -189,10 +190,14 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 ## 下一步
 
 1. **~~Task-E018 + E019 收尾~~（已完成，2026-11-12）**—— 引擎恢复后全链路已实测通过：`docker compose build` backend / frontend 均 Built、三服务 healthy、`nginx -t` successful、`/api/*` 反代与 SPA 回退全 200、SSE `chunked` + `X-Accel-Buffering: no` + 多帧分片、Redis 键与 SQLite 文件 restart 后保留；HTTPS 侧 `tc-frontend-https` healthy，8083→301、443 首页 200 + HSTS + 四项安全头、`/api/profile` 反代 200、TLSv1.2/1.3 握手成功、SSE 在 443 下仍真流式；CORS 空白名单预检 403 无 ACAO。`docs/DEPLOYMENT.md` §十一 的 ⛔ 两行已改 ✅ 并补 3 行新记录。
-   - 遗留待办：`REDIS_PASSWORD` 非空状态下「整栈」启动未复测（此前仅用临时 6380 实例验证 `--requirepass` 分支）；`/api/test/redis` 测试端点的既有缺陷仍未修（见「已知遗留」）。
+   - 遗留待办：`REDIS_PASSWORD` 非空状态下「整栈」启动**仍未复测**（2026-11-26 复核：`.env` 中 `REDIS_PASSWORD` 为空，Redis 主从哨兵的口令链路只做了 compose 插值校验）；`/api/test/redis` 测试端点的既有缺陷仍未修（见「已知遗留」）。
 2. **水平扩展第二步 · 后端无状态化收尾**（承接 Task-E021）—— ① 图片上传从容器本地卷移到共享卷：`./uploads` bind mount（2026-11-13 已落地，本就不在容器卷里，多副本天然共享）；② 会话与限流状态全落 Redis：**已完成**（`ai:chat:ctx:*` + L1/L2/L3 三级限流键）；③ `docker compose up -d --scale backend=N` + Nginx 副本发现：**已完成（Task-E022，2026-11-26，含 3 副本运行期实测：30 次请求按 9/11/10 分散、SSE 帧完整、跨副本限流 42902、uploads 共享卷互读）**；④ `ai_chat_log` 异步/归档：**本轮不做** —— 全仓 grep `chat_log`/`ChatLog`/`ai_chat_log` 在 ai 域零命中，当前代码没有该表写入点，写放大尚未出现，等真有热点再异步化。
-2. **Task-E020 · README + 面试稿**（约 2h）—— 项目亮点（P2 的 RAG + SSE + 三级限流 + 三种降级，P3 的容器化 + 上线安全基线）、架构图、接口清单、本地启动步骤、验收数据（性能对比 / 限流实测）；可复用 `docs/DEPLOYMENT.md` 的拓扑与端口表、§十 安全自检清单。
-3. **~~P1 结构可讲性改造~~（已完成，2026-11-18，4/4）**—— ✅ 后端按业务域垂直切（`auth` / `profile` / `project` / `article` / `message` / `stats` / `admin` / `ai` + `common` / `infra`，`llm` 与 `RagService` 收进 ai 域，2026-11-18）；✅ 导出 `docs/openapi/` 契约并用 openapi-typescript 生成 `types/generated.ts`（2026-11-17，含 CI 漂移检测）；✅ 引入 Flyway 把 `init.sql` 转为 `V1__baseline.sql`（2026-11-17）；✅ 前端目录语义化 —— `app` / `features` 6 域 / `shared` / `admin`（2026-11-18，见「最近更新」）。前后端结构叙事一致。
+3. **水平扩展第四步 · 编排切 Docker Swarm / K8s**（承接 Task-E023，代码零改动、只动部署）—— 前三步（MySQL 持久化 → 后端多副本 → Redis 主从哨兵）已把链路中的单点逐个消除，但当前仍跑在单机 compose 上，**主机级故障仍是全站不可用**。
+   - Swarm：`docker stack deploy` 复用现有 `docker-compose.yml`（去掉 `build`、镜像改 tag 引用、`deploy.replicas`/`restart_policy` 接管副本与自愈），改动最小；
+   - K8s：需补 Deployment / Service / ConfigMap / Secret / StatefulSet（MySQL、Redis 主从各占一个 StatefulSet + headless Service），工作量大、面试讲点也最足；
+   - 两条路线都要先解决「bind mount `./uploads` 无法跨节点」—— 要么换共享存储（NFS / CephFS），要么把上传落到对象存储（与既有「不用云 OSS、用服务器本地磁盘」的偏好冲突，需先拍板）。
+4. **Task-E020 · README + 面试稿**（约 2h）—— 项目亮点（P2 的 RAG + SSE + 三级限流 + 三种降级，P3 的容器化 + 上线安全基线）、架构图、接口清单、本地启动步骤、验收数据（性能对比 / 限流实测）；可复用 `docs/DEPLOYMENT.md` 的拓扑与端口表、§十 安全自检清单。
+5. **~~P1 结构可讲性改造~~（已完成，2026-11-18，4/4）**—— ✅ 后端按业务域垂直切（`auth` / `profile` / `project` / `article` / `message` / `stats` / `admin` / `ai` + `common` / `infra`，`llm` 与 `RagService` 收进 ai 域，2026-11-18）；✅ 导出 `docs/openapi/` 契约并用 openapi-typescript 生成 `types/generated.ts`（2026-11-17，含 CI 漂移检测）；✅ 引入 Flyway 把 `init.sql` 转为 `V1__baseline.sql`（2026-11-17）；✅ 前端目录语义化 —— `app` / `features` 6 域 / `shared` / `admin`（2026-11-18，见「最近更新」）。前后端结构叙事一致。
 
 **真实上游验证（已完成，2026-11-05，阿里云百炼 qwen-plus）**：
 
@@ -209,7 +214,9 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 ## 进行中 / 阻塞
 
 - ✅ **Docker 引擎已恢复（2026-11-12）**：`wsl --update` 后 `docker info` 正常，镜像构建、三服务启动、`nginx -t`、HTTPS 链路与 SSE 全部实测通过，阻塞已解除。
-- ⚠️ **容器内 MySQL 实测未执行（2026-11-24）**：Task-E021 的验收只覆盖 `mvn -B clean verify` 与 `docker compose config`；按本轮约定未启动 Docker 容器、未连接本机 `MySQL84`，故不存在「真实 MySQL 实例读写成功」的实测结论。引擎可用后需补跑 `docker compose up -d` 并核对 backend 日志 `Successfully applied 1 migration` 与业务接口 200。
+- ✅ **容器内 MySQL 实测已补跑（2026-11-26）**：八组服务 `docker compose up -d` 后 `tc-mysql` healthy，Flyway 在容器内真实 MySQL 8.0 上完成 V1 迁移，backend 读写正常，E021 的容器侧缺口已闭合。
+- ✅ **git push 已恢复（2026-11-26）**：代理恢复后 `origin/main` 已同步，无待推提交。
+- ⚠️ **`REDIS_PASSWORD` 非空分支未实测（2026-11-26）**：本轮 `.env` 中 `REDIS_PASSWORD` 为空，Redis 主从哨兵的口令链路（`requirepass` + `masterauth` + `sentinel auth-pass` 四处同步）只做了 compose 插值校验，未做容器内真实认证验证。带口令上线前须补跑 [DEPLOYMENT.md](./DEPLOYMENT.md) §11.3 前五行。
 - ⚠️ **git push 未完成（环境阻塞，非代码问题）**：本地 commit 已完成，但配置的代理 `127.0.0.1:10808` 当前不可达，`git push origin main` 失败。按约定**不擅自修改全局 git / 系统代理配置**，待网络恢复后手动 `git push origin main` 即可。
 
 ## 已知遗留（暂缓实现）
@@ -228,6 +235,14 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 
 > **口径说明（2026-11-24）**：本节按时间倒序记录历史决策，涉及 SQLite / `init.sql` / `SQLITE_PATH` / `tc-sqlite` 卷的描述**按当时事实保留**；当前持久层已由 Task-E021 迁至 MySQL 8.0，最新口径以本文档「当前阶段」与「当前任务」为准。下面是本轮记录。
 
+- ✅ **Task-E023 Redis 升级为 Sentinel 主从（2026-11-26，配置、容器实测与文档同步全部完成）**：水平扩展第三步 —— 前两步消除了「后端进程」与「会话状态存储位置」的单点，但 Redis 本身仍是**一个进程**，它一挂，登录态、限流计数、下载/对话上下文全丢，后端副本再多也没用。本轮把它从单节点改为 **1 主 + 2 从 + 2 哨兵（quorum=2）**，链路中最后一处单点故障就此消除。
+  - **为什么选 Sentinel 而不是 Cluster**：本项目的 Redis 数据量很小（会话 / 会话上下文 / 三级限流键 / PV 计数），瓶颈不在容量与吞吐，而在**可用性**；Cluster 要按 key 分 16384 个槽、不支持跨槽多 key 事务、客户端要处理 MOVED/ASK 重定向，运维与排障成本远高于收益。Sentinel 只做「监控 + 自动提升主」，客户端连的还是单个主地址，业务代码零侵入。
+  - **Java 代码一行没改**：项目里 10 处 Redis 使用点全部是注入 `StringRedisTemplate`，没有自定义 `RedisConnectionFactory` 或 `RedisConfig`；只要 `application.yml` 给出 `spring.data.redis.sentinel.master/nodes`，Spring Boot 自动配置就把 Lettuce 切成哨兵模式，并订阅 `+switch-master` 自行刷新拓扑。这是「不动业务代码就拿到 HA」的前提，也是 Actuator/自动配置设计的好处。
+  - **两种模式一个变量切换**：`REDIS_SENTINEL_NODES` 留空 → 直连 `REDIS_HOST:REDIS_PORT` 单机走（IDE 里直接跑后端就是这种）；非空 → 哨兵模式。刻意**不给默认值**，避免本地开发被迫启动五容器；也不维护两份 compose。
+  - **四个坑（已写进 [PROBLEM_RESOLUTION.md](./PROBLEM_RESOLUTION.md) 与 DEPLOYMENT §6.2）**：① 主节点沿用旧的 `./.data/redis` bind mount 时，从节点全量同步稳定失败（`Failed trying to load the MASTER synchronization DB from disk`）—— Docker Desktop(Windows) 的 bind mount 跨了 WSL2 与 Windows 两侧，主节点刚写出的 RDB 立刻读回语义不成立，改三个命名卷后消失；② 哨兵配置里写服务名报 `FATAL CONFIG FILE ERROR`，需显式 `sentinel resolve-hostnames yes`；③ 口令必须在四个位置同步（主 `requirepass`、从 `requirepass + masterauth`、哨兵 `sentinel auth-pass`），漏一处就出现「主能连、从同步不了」或「哨兵能监控、切不过去」；④ 哨兵**不发布宿主机端口**，运维要 `docker exec` 进去敲 `sentinel get-master-addr-by-name`。
+  - **实测（十容器全 healthy）**：`docker compose config` 两种 profile exit 0；主 `connected_slaves:2`、两从 `state=online` `lag=0`、三节点 `master_repl_offset` 一致；两哨兵 `get-master-addr-by-name` 返回同一地址且互认同伴；`sentinel failover mymaster` 返回 OK 后 **30 秒内**主从 `172.18.0.9` 切到 `172.18.0.6`，两从自动 `replicaof` 新主并 `master_link_status:up`；切换后经 Nginx 打 `/api/test/redis` 连续 3 次 200，**后端全程零重启**，新主上可见 2 条 Lettuce 6.3.2 连接。
+  - **仍不保证零丢失**：主从是异步复制，主在提升前最后几百毫秒的写入会丢；要收这个缺口得开 `min-replicas-to-write 1` + `min-replicas-max-lag 10` 或对写操作显式 `WAIT`，代价是主从抖动时直接写失败。当前定位是「会话/限流这类可重建数据」，故不做，已在 DEPLOYMENT §6.2「已知遗留」标注。
+  - **文档同步范围（11 份）**：DEPLOYMENT（拓扑图改八组服务、端口表拆分、§五三个命名卷、§六健康检查链、新增 §6.2、§九排障 +6 行、§10.2 口令表、§11.3 实测记录）、CURRENT_STATUS（本节）、PROBLEM_RESOLUTION（两条经验）、PROJECT_DESIGN、DATABASE_DESIGN（新增 §6.1 部署形态）、DEVELOPMENT_PLAN、FUNCTION_REQUIREMENTS、API_DOCUMENT（可用性说明）、TECH_STACK、DOCKER_SETUP、README。
 - ✅ **Task-E022 后端多副本运行（2026-11-26，配置、文档与运行期实测均已完成）**：水平扩展第二步的容器侧改造 —— 后端在 Task-E021 之后已无状态（DB 走 MySQL、会话与三级限流全在 Redis、图片走宿主机 `./uploads`），本轮让 `--scale` 真正可用、且流量真正分摊。
   - **三处必改，缺一不可**：① `docker-compose.yml` 去掉 backend 的 `container_name: tc-backend` —— 带固定容器名时 compose 直接拒绝扩容（`can't scale a service with container_name`）；② `ports: 127.0.0.1:8080` → `expose: "8080"` —— 多副本抢同一宿主机端口必然 `port is already allocated`，只剩 1 个副本能起；③ `frontend/nginx.conf` / `frontend/nginx-https.conf` 删掉 `upstream backend_upstream { server backend:8080; keepalive 16; }`，改为 `resolver 127.0.0.11 valid=10s ipv6=off` + `set $backend_pool backend:8080` + 两处 `proxy_pass http://$backend_pool`。
   - **为什么第三处最关键**：`proxy_pass` 里写字面量域名时，nginx 只在启动那一刻解析一次、只记住一个副本 IP，扩容后 3 个副本里只有 1 个吃流量，另 2 个 healthy 但空转 —— 这是「扩容了但没生效」最典型的隐形故障。改成变量后每次请求按 Docker 内置 DNS（`127.0.0.11`）重新解析，`valid=10s` 控制缓存。
