@@ -173,6 +173,19 @@ docker compose up -d mysql
 # backend 下次启动会自动重新走 V1 建表 + 灌种子
 ```
 
+### 后端多副本（可选，2026-11-26 起支持）
+
+```powershell
+# 先单实例起一遍让 Flyway 独占完成迁移，再扩容（多副本同时首启会争抢 DDL）
+docker compose up -d
+docker compose up -d --scale backend=3
+docker compose ps                    # 容器名为 ai-tech-community-backend-1/-2/-3
+docker compose up -d --scale backend=1   # 回退单实例，无需改任何配置
+```
+
+> backend 不发布宿主机端口（`expose: 8080`），Nginx 按 Docker 内置 DNS 动态发现副本，`/api` 流量自动分摊。
+> 容量约束：副本数 × `DB_POOL_MAX_SIZE` < MySQL `max_connections`（默认 151）。细节见 `DEPLOYMENT.md` §6.1。
+
 ### 数据持久化
 - MySQL 数据 → `D:\项目\AI-Tech-Community\.data\mysql`（git 已忽略，bind mount 到容器 `/var/lib/mysql`）
 - Redis 数据 → `D:\项目\AI-Tech-Community\.data\redis`

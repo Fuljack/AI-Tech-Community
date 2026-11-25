@@ -133,10 +133,11 @@ docker compose ps                  # 四个服务依次 healthy（mysql/redis �
 
 | 项 | 本地开发 | 容器部署 |
 | --- | --- | --- |
-| 访问入口 | 前端 `:5173` 直连后端 `:8080`（Vite 代理） | 只开 `:8082`，`/api/` 由 Nginx 反代；后端 8080 只绑 `127.0.0.1` |
+| 访问入口 | 前端 `:5173` 直连后端 `:8080`（Vite 代理） | 只开 `:8082`，`/api/` 由 Nginx 反代；后端 8080 **不发布宿主机端口**（`expose`），仅 `tc-net` 内可达 |
 | 数据库 | 容器内 MySQL，`127.0.0.1:3307` 映射到宿主机 | 同一套 MySQL 服务，数据卷 `./.data/mysql` → `/var/lib/mysql`，容器重建不丢 |
 | 密钥 | 环境变量 / 管理页 | 同样只在运行时注入，**不写进镜像层** |
 | 启动顺序 | 手动 | `mysql healthy + redis healthy → backend healthy → frontend`，前端不会吐 502 |
+| 横向扩容 | 单进程 | `docker compose up -d --scale backend=N`；后端无状态（会话/限流在 Redis、图片走共享 `./uploads`），Nginx 按 Docker DNS 动态发现副本 |
 
 完整参数、数据迁移、排障见 **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)**。
 

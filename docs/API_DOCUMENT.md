@@ -790,7 +790,7 @@ curl -N -X POST http://localhost:8080/api/ai/chat \
 ## 七、Upload 模块（图片本地磁盘存储 · 已实现）
 
 > 设计原则：**不使用任何云 OSS**。图片存在服务器本地磁盘的项目根 `./uploads` 目录，
-> 通过 docker compose bind mount 进容器（`tc-backend` 读写 `/app/uploads`、
+> 通过 docker compose bind mount 进容器（`backend` 的**每个副本**读写 `/app/uploads`（N 个副本共用同一份宿主机目录，数据结构天然一致）、
 > `tc-frontend` 只读 `/usr/share/nginx/uploads`），容器重建不丢图。
 > 数据库只存 `/uploads/yyyy/MM/{uuid}.{ext}` 这个**相对路径**，不存绝对路径、不存带域名的完整 URL。
 > 图片读取不经过后端：生产由 Nginx `location /uploads/` 静态直出，本地 dev 由 Vite 代理到后端 8080。

@@ -38,6 +38,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone \
  && useradd -r -u 10001 -m appuser \
+ && mkdir -p /app \
  && chown -R appuser:appuser /app
 
 WORKDIR /app

@@ -102,7 +102,11 @@ services:
       dockerfile: Dockerfile
     # tag 变量化：可用 .env 的 BACKEND_TAG 指定版本，未设时回落 0.1
     image: tc-backend:${BACKEND_TAG:-0.1}
-    container_name: tc-backend
+    # 刻意不写 container_name（Task-E022）：compose 不允许对带固定容器名的服务做
+    # --scale，会直接报 "can't scale a service with container_name"。
+    # 去掉后容器名由 compose 生成为 ai-tech-community-backend-1/-2/-3；
+    # 日志统一用 docker compose logs -f backend，输出带容器名前缀，
+    # 正好用来确认请求到底分摊到了哪几个副本。
     restart: unless-stopped
     depends_on:
       mysql:
@@ -122,7 +126,9 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-tech_community}
       MYSQL_USER: ${MYSQL_USER:-tech_community}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-tech-community-change-me}
-      # Hikari 池大小：单实例上限。多实例的池总量应 ≤ MySQL max_connections
+      # Hikari 池大小：单实例上限。多副本时池总量必须 < MySQL max_connections：
+      #   副本数 × DB_POOL_MAX_SIZE < 151（mysql:8.0 默认）→ 默认 20 时最多 7 副本；
+      #   要上 10 个副本就把这里调到 10（10 × 10 = 100），别靠 MySQL 顶参数硬扛。
       DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-20}
       DB_POOL_MIN_IDLE: ${DB_POOL_MIN_IDLE:-5}
       REDIS_HOST: redis
@@ -149,9 +155,14 @@ services:
       # 图片持久化：宿主机项目根 ./uploads ⇄ 容器 /app/uploads（读写）
       # 不用 named volume，是为了让运维能直接在服务器上拷文件进 uploads 目录
       - ./uploads:/app/uploads
-    ports:
-      # 只绑回环：外部访问统一走 frontend，避免绕过 Nginx 直打后端
-      - "127.0.0.1:8080:8080"
+    # 刻意不发布宿主机端口（Task-E022）：--scale backend=N 时 N 个副本都想绑
+    # 127.0.0.1:8080，第 2 个直接 "port is already allocated" 起不来。
+    # 副本只在 tc-net 内可达，外部统一经 frontend（Nginx）反代 /api，不绕 Nginx 直打后端。
+    # 需要在宿主机侧探活 / 调接口时（多副本下 -1 是副本序号，不是端口）：
+    #   docker compose exec backend curl -s http://127.0.0.1:8080/api/profile
+    #   docker compose exec --index 2 backend curl -s http://127.0.0.1:8080/api/profile
+    expose:
+      - "8080"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/profile"]
       interval: 15s

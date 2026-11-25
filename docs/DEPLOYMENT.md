@@ -31,8 +31,9 @@ AIGC:
 └───────────────────────────┘  │
                                ▼
                     ┌──────────────────────────┐
-                    │ tc-backend (JRE 17)       │  :8080（无状态，可多副本）
-                    │  MySQL  → mysql:3306      │
+                    │ backend 副本 ×N (JRE 17)  │  :8080（无状态，可 --scale 多副本）
+                    │  backend-1/-2/-3 …        │  Nginx 按 DNS 轮询分摊 /api 流量
+                    │  MySQL  → mysql:3306      │  会话 / 限流状态全在 Redis，副本可随意增减
                     │  Redis  → redis:6379      │
                     └──────────────────────────┘
                           │              │
@@ -50,7 +51,7 @@ AIGC:
 | 服务 | 容器端口 | 宿主机端口 | 说明 |
 | --- | --- | --- | --- |
 | frontend | 80 | `${WEB_PORT:-8082}` | 唯一对外入口 |
-| backend | 8080 | `127.0.0.1:8080` | 只绑回环，避免绕过 Nginx 直打 |
+| backend | 8080 | **不发布**（`expose: 8080`） | 多副本下没有固定宿主机端口——N 个副本都想绑 8080 必然冲突；只在 `tc-net` 内可达，外部统一经 Nginx 反代 |
 | redis | 6379 | `127.0.0.1:6379` | 只绑回环；本地开发时后端也能直连 |
 | mysql | 3306 | `127.0.0.1:${MYSQL_HOST_PORT:-3307}` | 只绑回环；宿主机用 3307 是为了避开本机已装的 MySQL 服务（占 3306） |
 
@@ -132,7 +133,7 @@ docker compose logs -f backend    # 可见 Flyway "Migrating schema `tech_commun
   - 数据目录属主为容器内 mysql 用户（uid 999），**不要把宿主机文件直接拷进去**；迁移数据请走逻辑导入（见 §5.1）
 - **Redis**：bind mount `./.data/redis`，`appendonly yes`。
 - **图片（uploads）**：**不用云 OSS**，直接放服务器本地磁盘的项目根 `./uploads`，bind mount 进容器：
-  - `tc-backend`：`./uploads:/app/uploads`（读写，配置项 `UPLOAD_DIR=/app/uploads`）
+  - backend 的**每个副本**：`./uploads:/app/uploads`（读写，配置项 `UPLOAD_DIR=/app/uploads`）——N 个副本共用同一份宿主机目录，数据结构天然一致，无需副本间同步
   - `tc-frontend` / `tc-frontend-https`：`./uploads:/usr/share/nginx/uploads:ro`（只读，Nginx `location /uploads/` 直出）
 
   | 项目 | 说明 |
@@ -209,6 +210,75 @@ docker compose down -v      # -v 同时删掉 ./.data/mysql 数据目录与 Redi
 
 > 后端探针选 `/api/profile` 而不是 actuator：项目未引入 `spring-boot-starter-actuator`，而 `/api/profile` 是公开只读接口，能真实反映「DB 已连通 + SQL 可执行」。
 
+### 6.1 后端多副本运行（水平扩展第二步 · Task-E022）
+
+后端在 Task-E021 之后已经无状态：数据库连接走 MySQL、会话与三级限流状态全在 Redis、上传文件走宿主机 `./uploads` 共享目录。因此可以直接把 `backend` 复制成 N 个副本。
+
+```powershell
+cd D:\项目\AI-Tech-Community
+
+# 1) 先单实例起一遍：让 Flyway 独占完成表结构迁移（多副本同时首启会争抢 DDL）
+docker compose up -d --build
+docker compose logs -f backend        # 看到 Flyway 迁移完成、健康检查 healthy 再继续
+
+# 2) 拉起多副本（Nginx 自动把 /api 流量分摊到各副本）
+docker compose up -d --scale backend=3
+
+# 3) 确认副本都在跑（容器名为 ai-tech-community-backend-1/-2/-3）
+docker compose ps
+
+# 4) 回退单实例（随时可退，无需改任何配置）
+docker compose up -d --scale backend=1
+```
+
+为让 `--scale` 真正生效，本轮做了三处改动，缺一不可：
+
+| 改动 | 位置 | 不改会怎样 |
+| --- | --- | --- |
+| 去掉 `container_name: tc-backend` | `docker-compose.yml` | compose 直接拒绝扩容：`can't scale a service with container_name` |
+| `ports: 127.0.0.1:8080` → `expose: 8080` | `docker-compose.yml` | 第 2 个副本绑同一宿主机端口失败：`port is already allocated`，只剩 1 个副本在跑 |
+| `upstream backend_upstream` → `resolver 127.0.0.11` + `set $backend_pool` + 变量 `proxy_pass` | `frontend/nginx.conf`、`frontend/nginx-https.conf` | 最隐蔽的一种：能扩容、全部 healthy，但 nginx 只在启动时解析一次服务名、只拿到一个 IP，**3 个副本里只有 1 个吃流量**，另外 2 个空转 |
+
+关于第三点的取舍：改用变量 `proxy_pass` 后，nginx 每次请求按 DNS 结果重新选副本（`valid=10s`），代价是**无法复用 `upstream` 块的 `keepalive` 连接池与 `proxy_next_upstream` 重试**：
+- 普通 `/api/*` 请求每个都新开一条到副本的连接。本机/同交换机场景 RTT 亚毫秒级，实测成本可忽略；若将来 QPS 上到需要连接复用的量级，再换 DNS 动态 `upstream` 方案。
+- 某个副本刚挂掉时，DNS 缓存期内（≤10 秒）会有一小批请求收到 502，10 秒后 nginx 自动不再解析到该 IP。需要零 502 就要引入主动健康检查（`max_fails` / 第三方模块），本轮不做。
+
+容量与约束：
+
+| 项 | 说明 |
+| --- | --- |
+| DB 连接 | 副本数 × `DB_POOL_MAX_SIZE` < MySQL `max_connections`（默认 151，留 10 给运维）。默认池 20 → 最多 7 副本；10 副本请把池降到 10 |
+| 会话 / 限流 | 全在 Redis（`ai:chat:ctx:*`、`ai:chat:lock:*`、`ai:chat:quota:*`、`ai:chat:budget:*`），副本之间天然共享，L3 全站日预算跨副本计数准确 |
+| 上传图片 | 所有副本挂同一个宿主机目录 `./uploads`，谁上传的图另一副本都能读到；`/uploads/*` 由 frontend 直出，不经过后端 |
+| SSE | 一次请求由 nginx 固定转发到某一个副本（不轮询中途切换），该副本内完成整个流式；心跳与 `[DONE]` 帧序不受副本数影响 |
+| JVM 内存 | 每个副本各自一套 JVM（`-XX:MaxRAMPercentage=70`），N 个副本 = N 份堆，注意宿主机内存预算 |
+
+验收清单（多副本专项）：
+
+```powershell
+# ① 副本数对不对
+docker compose ps | Select-String backend
+
+# ② 各副本自身健康（--index 指定副本序号）
+1..3 | ForEach-Object { docker compose exec --index $_ backend curl -s -o NUL -w "副本$_ HTTP %{http_code}`n" http://127.0.0.1:8080/api/profile }
+
+# ③ 经 Nginx 连续打 30 次，看流量是否分散（日志里出现 backend-1/2/3 三种前缀）
+1..30 | ForEach-Object { curl.exe -s -o NUL -w "%{http_code}`n" http://localhost:8082/api/profile }
+docker compose logs --tail=40 backend
+
+# ④ SSE 跨副本不断流：多次提问，确认每次都能收到 [DONE]
+#    浏览器打开 http://localhost:8082/ai 连续提问 5 次即可
+
+# ⑤ 限流仍然生效（L1 5 秒 1 次，连发两次应看到 42902）
+```
+
+> 本轮 Docker 引擎未运行（`npipe:////./pipe/dockerDesktopLinuxEngine` 不可用），上述运行期验收**尚未实测**；已实测的是：`docker compose config` 两层 profile 均 EXIT=0、`frontend/nginx.conf` 与 `frontend/nginx-https.conf` 用 nginx 1.27.4 二进制 `nginx -t` 均 `test is successful`（HTTPS 版以自签证书替身校验）。
+
+已知遗留（本轮明确不做）：
+- Flyway 多副本并发迁移：目前靠「先单实例起一次」的人工约定规避，未做分布式迁移锁前置检查
+- 日志仍是各副本独立 stdout，未接集中式日志；跨副本排查用 `docker compose logs -f backend`（带容器名前缀）
+- 未做副本故障的主动健康摘除（见上文 `proxy_next_upstream` 取舍）
+
 ---
 
 ## 七、Nginx 关键点
@@ -216,6 +286,7 @@ docker compose down -v      # -v 同时删掉 ./.data/mysql 数据目录与 Redi
 1. **SSE（`/api/ai/chat`）**：`proxy_buffering off` + `proxy_cache off` + `chunked_transfer_encoding on` + `X-Accel-Buffering: no` + `proxy_read_timeout 300s`。任一项缺失，流式就会「攒够一坨再吐」或直接超时断开。
 2. **`/index.html` 禁缓存**：入口 HTML 带 `no-store`，避免发版后用户仍加载旧 index、引用已被删掉的 hash 资源导致白屏。`/assets/` 则相反，文件名带 content hash，给 30 天 `immutable`。
 3. **SPA 回退**：`try_files $uri $uri/ /index.html`，保证直接刷新 `/projects/1`、`/blog/xxx` 这类前端路由不 404。
+4. **副本发现**：`resolver 127.0.0.11 valid=10s ipv6=off;` + `set $backend_pool backend:8080;`，两处 `proxy_pass` 都写 `http://$backend_pool`。**不要把 `backend:8080` 写成字面量域名**——那样 nginx 只在启动时解析一次、只拿到一个副本 IP，扩容后大部分副本空转（详见 §6.1）。`127.0.0.11` 是 Docker 内置 DNS，只在容器内有效，本机直接跑 nginx 校验时该行会解析失败但不影响 `-t` 语法检查。
 
 改完配置后校验语法：
 

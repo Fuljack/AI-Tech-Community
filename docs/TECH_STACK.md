@@ -319,7 +319,7 @@ AIGC:
 ### 5.2 Nginx
 
 - **作用**：静态资源服务 + 反向代理后端 API
-- **关键配置**：`location /api/` 代理到后端 `8080`
+- **关键配置**：`location /api/` 代理到后端 `8080`；**副本发现**用 `resolver 127.0.0.11 valid=10s ipv6=off` + `set $backend_pool backend:8080` + 变量 `proxy_pass http://$backend_pool`，而非静态 `upstream` 块 —— 后者只在 nginx 启动时解析一次域名、只记住一个副本 IP，`--scale backend=N` 后流量会全压在一个副本上
 
 ---
 
