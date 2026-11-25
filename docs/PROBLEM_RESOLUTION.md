@@ -1948,3 +1948,138 @@ initializing engine paths: retrieving VM directory path: unable to get 'ProgramD
 「应用起不来」要先分清是应用坏了还是环境缺料。Docker Desktop 这类依赖 `ProgramData` / `PUBLIC` 绝对路径的后端，在环境变量被裁剪过的机器上会在初始化阶段静默崩，而 CLI 只抛"命名管道不存在"这一层皮，非常容易被误判成"没打开"。排查顺序应当是：① 先翻 Docker 自己的后端日志（`%LOCALAPPDATA%\Docker\log\`）拿真实崩溃点；② 再核对 HKLM 环境变量块是否完整；③ 最后才怀疑 WSL / 虚拟化 / 服务 / 权限。另外，恢复系统环境变量属于写注册表的高危动作，能靠"当前会话直接拉起进程"先绕开的就先绕开，同时把复发条件写进状态文档，别让下一个人再踩一遍。
 
 *（内容由AI生成，仅供参考）*
+
+## WSL 3.0.5 双形态下 System32 旧 wsl.exe 抢占 PATH，Docker Desktop 误判 WSL 未安装
+
+### 问题描述
+
+Docker Desktop Linux 引擎反复起不来，`docker info` 连不上 `dockerDesktopLinuxEngine`。上一轮已定位并修复「HKLM 环境变量块被裁剪」这一层，但问题再次复发；本轮下钻一层，发现真正的入口层根因是 `wsl` 命令被解析到 `System32` 下的旧转发器程序，而非 WSL 3.0.5 的真实入口。
+
+### 错误表现
+
+- `wsl --version` 无任何输出、退出码 0（输出 0 字节）；`wsl -l -v` 报「未安装用于 Linux 的 Windows 子系统」，退出码 -1
+- Docker Desktop 4.87.0 启动预检查读到空输出，判定 WSL 缺失，引擎不启动，`docker info` 只能报命名管道不存在
+- 影响范围：宿主机全部依赖 WSL 的命令行调用，以及 Docker Desktop Linux 引擎的整条启动链路
+
+### 问题原因
+
+- `C:\Windows\System32\wsl.exe` 是 FileVersion `10.0.19041.3636`、2026/4/24 写入、Owner 为 `NT SERVICE\TrustedInstaller` 的旧 stub／转发器，二进制内不含指向 `C:\Program Files\WSL` 的转发字符串，也没有对应的 Appx 包身份；被调用时静默返回空内容且 rc=0
+- Windows 拼接环境变量时固定把系统 Path 排在用户 Path 之前，而用户级 `WindowsApps` 排在末尾，因此 `wsl` 永远命中 `System32` 的旧 stub
+- WSL 本体实际已升级到 3.0.5.0（Appx 状态 Ok，InstallLocation 位于 `C:\Program Files\WindowsApps\...`），但 MSI 包只分发 `PFiles64\WSL\*`，不覆盖 `System32\wsl.exe`，所以升级、重装都不会改变这个入口层命中结果
+- Docker Desktop 的 WSL 可用性判断只看命令输出，输出为空即视为缺失，不校验退出码与真实路径
+
+### 解决方案
+
+修改方式（已完成）：
+
+- 在 `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment` 的 `Path` 值**首位**插入绝对路径 `C:\Users\Administrator\AppData\Local\Microsoft\WindowsApps`（原值 838 字符、不含百分号变量、类型 REG_SZ），随后广播 `WM_SETTINGCHANGE`
+- 修改前已备份：`temp\Path_backup_before_WindowsApps.txt`（原完整 Path 文本）与 `HKLM_Environment_backup.reg`（含原系统级环境变量键），回滚时直接覆写 Path 即可
+- 明确不删除 `C:\Windows\System32\wsl.exe`：其属 TrustedInstaller 所有的系统组件
+
+以下尝试均已验证为**无效**（原因：都没有触及 PATH 入口层）：winget 重装 WSL（被网络阻断，报 0x80072efd）、AppxManifest 原地重注册、向 `C:\Program Files\WSL` 补充 `resources.pri`、重启 `wslservice`、`wsl --update`（0 秒静默返回）。
+
+### 涉及模块
+
+- 宿主机 PATH：`HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment`
+- WSL 3.0.5.0（Appx + MSI 双形态安装）
+- Docker Desktop 4.87.0 及其 `dockerDesktopLinuxEngine` 命名管道
+- 关联文档：`docs/CURRENT_STATUS.md`「环境」段
+
+### 最终结果
+
+已解决。重启后实测：
+
+| 检查项 | 结果 |
+| --- | --- |
+| `Get-Command wsl` | 解析到 `C:\Users\Administrator\AppData\Local\Microsoft\WindowsApps\wsl.exe` |
+| `wsl --version` | 正常输出 376 字符，版本 3.0.5.0 |
+| `wsl -l -v` | 列出 `docker-desktop`，状态 Running，版本 2 |
+| `docker info` | 引擎 29.7.2 就绪 |
+| 容器状态 | tc-frontend、tc-backend-1/2/3、tc-mysql、tc-redis 全部 Up (healthy) |
+
+### 经验总结
+
+- 同一个「wsl 不可用」现象可能有两层根因：一是系统环境变量块完整性，二是命令解析入口。修完一层不等于修完，复发时必须再往下钻一层，不要停在已修过的结论上。
+- 判断一条命令是否真的可用，不能只看退出码，要看输出字节数。`rc=0` 但输出 0 字节，通常意味着命中的是 stub／转发器而非真实程序；第一步应当 `Get-Command` 看解析到的绝对路径。
+- Windows 系统 Path 恒在用户 Path 之前，靠往用户级环境变量加 `WindowsApps` 提升优先级没有用，必须在系统级 Path 首位插入绝对路径。
+- Owner 为 TrustedInstaller、FileVersion 停在 19041 的系统目录二进制，要按「系统组件遗留物」处理：新版构件的 Appx／MSI 都不会覆盖它，重装、re-register 这类动作注定无效，别在错误层反复试错。
+- 每次改 `HKLM\...\Environment` 前先导出 `.reg` 与原 Path 文本，回滚成本几乎为零，这类高危变更才敢动手。
+
+*（内容由AI生成，仅供参考）*
+
+---
+
+## SQLite 单文件库无法支撑多实例写入（持久层由 SQLite 迁回 MySQL 8.0 · Task-E021）
+
+### 问题描述
+
+项目后端使用 SQLite 作为唯一数据源，而 SQLite 采用单进程文件锁模型 —— 一旦将后端复制成多个副本同时运行，各副本对同一 `.db` 文件的并发写入会直接冲突崩溃，导致整个水平扩展方案不可行。
+
+### 错误表现
+
+- 多副本后端同时启动时出现数据库连接失败或数据损坏；
+- Flyway 版本表在多个副本间各自维护，版本分叉后迁移脚本顺序错乱；
+- 项目被钉死在「单实例 + 本地磁盘」上，无法通过增加副本提升吞吐与可用性。
+
+### 问题原因
+
+SQLite 的设计目标是轻量嵌入式存储，其 WAL/Journal 机制与事务模型不支持真正的并行写入。当业务增长到需要无状态后端多副本运行时，单文件库成为硬阻塞点。
+
+### 解决方案
+
+- 持久层整体切换为 **MySQL 8.0**（InnoDB / utf8mb4 / utf8mb4_0900_ai_ci），原以 TEXT 存 JSON 的字段保持不变，时间字段统一 DATETIME 并由应用层维护；
+- 引入 Flyway 接管建表与版本管理，`V1__baseline.sql` 重写为非幂等 DDL（7 表 + 12 索引 + 种子数据），已有数据的库走 baseline 不打重跑 V1；
+- compose 新增 mysql:8.0 服务（健康检查 + `./.data/mysql` 数据卷 + depends_on service_healthy），backend 去文件化，连接信息全部走 MYSQL_* 环境变量；
+- MyBatis-Plus 分页方言改 DbType.MYSQL，契约测试改用 H2 内存库 MODE=MySQL 兼容模式验证 DDL 语法。
+
+### 涉及模块
+
+- backend/pom.xml（mysql-connector-j、flyway-mysql）、application.yml、db/migration/V1__baseline.sql
+- infra/config/MybatisPlusConfig.java、docker-compose.yml、contract/OpenApiContractTest.java
+- docs/CURRENT_STATUS.md、DEPLOYMENT.md、DOCKER_SETUP.md、TECH_STACK.md、README.md
+
+### 最终结果
+
+后端自此不再持有任何数据库文件，变成真正无状态的进程，可通过 docker compose up -d --scale backend=N 横向复制多副本；mvn -B clean verify 34 用例全绿、compose config 两种 profile exit 0。容器内真实读写实测待 Docker 引擎恢复后补跑。
+
+### 经验总结
+
+做水平扩展前必须先拆掉「单实例独占的数据源」这个硬阻塞 —— 无论选 PostgreSQL 还是 MySQL，核心是把状态外移到独立服务。MySQL 具备行级锁、MVCC、连接池与备份生态，后续加只读副本和监控都有落点。迁移时 Flyway 基线脚本必须是非幂等 DDL，避免重复建表；Hikari 池参数需环境变量化，否则多副本时连接数会失控。
+
+---
+
+## Nginx upstream 字面量域名只解析一次导致扩容后空转（Nginx 变量 proxy_pass · Task-E022）
+
+### 问题描述
+
+后端完成无状态化改造后，前端 Nginx 仍沿用静态 upstream 块反代后端，当用 --scale backend=3 拉起三个副本时，三个容器全部 healthy，但实际只有其中一个吃到了流量，另两个健康却空转。
+
+### 错误表现
+
+- `--scale backend=3` 后三副本全部 Up (healthy)，nginx -t 两份配置均 successful；
+- 经 nginx 连打请求发现流量集中在单一副本上，其余副本 CPU 几乎为零；
+- 限流状态跨副本共享正常（同一 IP 打到不同副本返回 42902），证明 Redis 侧没问题，故障点在反向代理层。
+
+### 问题原因
+
+静态 upstream block 里的 server 地址在 nginx 启动时只解析一次，之后 nginx 就记住了一个固定的副本 IP。扩容后虽然多了新副本，但 DNS 缓存不会自动刷新，所有请求仍然定向到最初拿到的那个 IP，造成「扩容了但没生效」的典型隐形故障。
+
+### 解决方案
+
+- 删除 frontend/nginx.conf 与 nginx-https.conf 中的 static upstream backend_upstream { server backend:8080; keepalive 16; } 块；
+- 改为 resolver 127.0.0.11 valid=10s ipv6=off + set $backend_pool backend:8080 + 两处 proxy_pass http://$backend_pool，利用 Docker 内置 DNS 每次按有效期重新解析；
+- 配合 .env.example 中 DB_POOL_MAX_SIZE 注释改为多副本容量公式（副本数 × DB_POOL_MAX_SIZE < max_connections）。
+
+### 涉及模块
+
+- frontend/nginx.conf、frontend/nginx-https.conf、docker-compose.yml、.env.example
+- docs/DEPLOYMENT.md §6.1、DOCKERS_SETUP.md 多副本章节、CURRENT_STATUS.md、README.md
+
+### 最终结果
+
+3 副本实测 30 次请求按 9/11/10 分散，SSE 帧完整，跨副本限流生效，uploads 共享卷互读正常，扩容真正落地。
+
+### 经验总结
+
+**不要把后端服务名写成字面量域名**。proxy_pass 里写字面量域名时 nginx 只在启动那一刻解析一次，扩容后大部分副本空转是最隐蔽的一种扩容失效模式。正确做法是用 resolver 动态解析 + 变量代理，valid 值控制 DNS 缓存刷新频率。此外多副本场景下务必提前计算容量约束：副本数 × 池大小不能超过 MySQL max_connections，每份 JVM 堆也要计入宿主机内存预算。
+
