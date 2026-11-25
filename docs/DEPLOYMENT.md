@@ -272,7 +272,15 @@ docker compose logs --tail=40 backend
 # ⑤ 限流仍然生效（L1 5 秒 1 次，连发两次应看到 42902）
 ```
 
-> 本轮 Docker 引擎未运行（`npipe:////./pipe/dockerDesktopLinuxEngine` 不可用），上述运行期验收**尚未实测**；已实测的是：`docker compose config` 两层 profile 均 EXIT=0、`frontend/nginx.conf` 与 `frontend/nginx-https.conf` 用 nginx 1.27.4 二进制 `nginx -t` 均 `test is successful`（HTTPS 版以自签证书替身校验）。
+**运行期实测（2026-11-26，Docker Desktop 4.87.0 / Engine 29.7.2，linux/amd64）**
+
+- **副本起来且都健康**：`docker compose up -d --build --force-recreate backend frontend` 后 `up -d --scale backend=3 --no-recreate`，`ai-tech-community-backend-1/-2/-3` 全部 `Up (healthy)`；`docker compose ps` 里 backend 端口列为 `8080/tcp`（未发布到宿主机，只剩 nginx 一个入口）。
+- **流量真的分散**：经 nginx（`127.0.0.1:8082`）连打 30 次 `GET /api/profile`，30/30 均 200；按临时开启的 `$upstream_addr` 日志统计为 backend-1 = 9、backend-2 = 11、backend-3 = 10（`172.18.0.3` / `.7` / `.6`）。该日志只是容器内临时改动，验证后 `--force-recreate --no-deps frontend` 已还原成镜像原配置。
+- **SSE 跨副本不断流**：`POST /api/ai/chat` 返回 `Content-Type: text/event-stream`、`X-Accel-Buffering: no`，帧序 `sessionId → content → references → [DONE]` 完整收齐；当前未配 LLM key，内容走 `FALLBACK_REPLY` 兜底，链路本身（含 15s 心跳位）不受副本数影响。
+- **跨副本限流仍准确**：同一 `X-Forwarded-For` 先打 backend-1 得 200（SSE 完整），紧接着打 backend-2、backend-3，均返回 `{"code":42902,"message":"提问太快了，请 5 秒后再试"}` —— 三级限流键在 Redis，与落到哪个实例无关。
+- **共享上传卷**：在 backend-1 写入 `/app/uploads/e022_probe.txt`，backend-2/3 读到同一内容；`GET /uploads/e022_probe.txt` 经 nginx 返回 200。探针文件已删除。
+
+仍待补：多副本同时首启时的 Flyway 并发迁移、副本故障窗口内的少量 502（见下「已知遗留」）。
 
 已知遗留（本轮明确不做）：
 - Flyway 多副本并发迁移：目前靠「先单实例起一次」的人工约定规避，未做分布式迁移锁前置检查

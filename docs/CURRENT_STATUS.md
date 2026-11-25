@@ -65,7 +65,7 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 
 ## 当前任务
 
-**Task-E021 · 持久层由 SQLite 迁回 MySQL 8.0（2026-11-24，代码与文档已完成，容器实测待引擎）**
+**Task-E021 · 持久层由 SQLite 迁回 MySQL 8.0（2026-11-24 代码与文档完成；2026-11-26 引擎恢复后容器内实测已补）**
 
 - **背景**：SQLite 单文件库把后端钉在「单实例 + 本地磁盘」上，无法横向扩容 —— 多副本会各写各的库、Flyway 版本表也会分叉。水平扩展第一步必须先把状态外移到独立数据库。这也让项目回到最初的技术选型口径（MySQL 8.0），SQLite 仅作为轻量本地库的历史阶段。
 - **技术约定（本轮定版）**：MySQL 8.0 / InnoDB / `utf8mb4` + `utf8mb4_0900_ai_ci`；原以 `TEXT` 存 JSON 的字段（`project.gallery` / `article.tags` / `profile.skills` 等）**保持 `TEXT` + 应用层序列化不变**，不换 `JSON` 类型；时间字段统一 `DATETIME` 且**继续由应用层维护**（不引入 `ON UPDATE CURRENT_TIMESTAMP`，与实体侧 `String` 时间字段一致）；`mysql-connector-j` 版本交给 Spring Boot BOM，Flyway 额外引入 `flyway-mysql` 模块；`V1__baseline.sql` 改写为 MySQL **非幂等** DDL 并保留原种子数据，沿用原文件名与 `baseline-version=1` 配置（MySQL 为全新空库）。
@@ -108,7 +108,7 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
   - Redis 实测：口令为空时无 `NOAUTH` 告警、读写正常；口令非空（临时 6380 带 `--requirepass` 实例）认证通过、告警 0 行。
 - **未验证（受环境限制）**：本机 Docker Desktop Linux 引擎异常（`docker ps/images/info` 均 500），无法 `docker compose up` 实测；本机无 nginx，`nginx -t` 未执行；HTTPS 真实链路（301 / HSTS / TLS 握手）需证书环境验证。
 - **附带发现（已修复）**：`/api/test/redis` 测试端点 `set(key, value, 30)` 被 Redis 客户端重载解析为 `SETRANGE`（写入 30 个 `\x00` 前缀、无 TTL）。已改为 `set(key, "pong", 30, TimeUnit.SECONDS)`，并补齐成功分支缺失的 `connected: true` 字段。容器实测：修复前 `STRLEN=34`、`GET` 返回 30 个 `\x00` + `pong`、`TTL=-1`；修复后 `STRLEN=4`、`GET=pong`、`TTL=30`，键按 TTL 自动过期。
-- **状态**：✅ 三项已补齐并通过构建与协议层实测；容器级 HTTPS 链路待 Docker 引擎恢复后回归。
+- **状态**：✅ 三项已补齐并通过构建与协议层实测；容器级 HTTPS 链路仍未回归（Docker 引擎已于 2026-11-26 恢复，待 `--profile https` 窗口）。
 
 **Task-E018 · Docker 部署（2026-11-08，产物完成，容器全链路待 Docker 引擎可用）**
 
@@ -153,7 +153,7 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 
 1. **~~Task-E018 + E019 收尾~~（已完成，2026-11-12）**—— 引擎恢复后全链路已实测通过：`docker compose build` backend / frontend 均 Built、三服务 healthy、`nginx -t` successful、`/api/*` 反代与 SPA 回退全 200、SSE `chunked` + `X-Accel-Buffering: no` + 多帧分片、Redis 键与 SQLite 文件 restart 后保留；HTTPS 侧 `tc-frontend-https` healthy，8083→301、443 首页 200 + HSTS + 四项安全头、`/api/profile` 反代 200、TLSv1.2/1.3 握手成功、SSE 在 443 下仍真流式；CORS 空白名单预检 403 无 ACAO。`docs/DEPLOYMENT.md` §十一 的 ⛔ 两行已改 ✅ 并补 3 行新记录。
    - 遗留待办：`REDIS_PASSWORD` 非空状态下「整栈」启动未复测（此前仅用临时 6380 实例验证 `--requirepass` 分支）；`/api/test/redis` 测试端点的既有缺陷仍未修（见「已知遗留」）。
-2. **水平扩展第二步 · 后端无状态化收尾**（承接 Task-E021）—— ① 图片上传从容器本地卷移到共享卷：`./uploads` bind mount（2026-11-13 已落地，本就不在容器卷里，多副本天然共享）；② 会话与限流状态全落 Redis：**已完成**（`ai:chat:ctx:*` + L1/L2/L3 三级限流键）；③ `docker compose up -d --scale backend=N` + Nginx 副本发现：**配置侧 Task-E022 已完成（2026-11-26）**，运行期「多副本分摊流量 / SSE 跨副本不断流 / 跨副本限流计数准确」验收待 Docker 引擎恢复后按 `DEPLOYMENT.md` §6.1 补跑；④ `ai_chat_log` 异步/归档：**本轮不做** —— 全仓 grep `chat_log`/`ChatLog`/`ai_chat_log` 在 ai 域零命中，当前代码没有该表写入点，写放大尚未出现，等真有热点再异步化。
+2. **水平扩展第二步 · 后端无状态化收尾**（承接 Task-E021）—— ① 图片上传从容器本地卷移到共享卷：`./uploads` bind mount（2026-11-13 已落地，本就不在容器卷里，多副本天然共享）；② 会话与限流状态全落 Redis：**已完成**（`ai:chat:ctx:*` + L1/L2/L3 三级限流键）；③ `docker compose up -d --scale backend=N` + Nginx 副本发现：**已完成（Task-E022，2026-11-26，含 3 副本运行期实测：30 次请求按 9/11/10 分散、SSE 帧完整、跨副本限流 42902、uploads 共享卷互读）**；④ `ai_chat_log` 异步/归档：**本轮不做** —— 全仓 grep `chat_log`/`ChatLog`/`ai_chat_log` 在 ai 域零命中，当前代码没有该表写入点，写放大尚未出现，等真有热点再异步化。
 2. **Task-E020 · README + 面试稿**（约 2h）—— 项目亮点（P2 的 RAG + SSE + 三级限流 + 三种降级，P3 的容器化 + 上线安全基线）、架构图、接口清单、本地启动步骤、验收数据（性能对比 / 限流实测）；可复用 `docs/DEPLOYMENT.md` 的拓扑与端口表、§十 安全自检清单。
 3. **~~P1 结构可讲性改造~~（已完成，2026-11-18，4/4）**—— ✅ 后端按业务域垂直切（`auth` / `profile` / `project` / `article` / `message` / `stats` / `admin` / `ai` + `common` / `infra`，`llm` 与 `RagService` 收进 ai 域，2026-11-18）；✅ 导出 `docs/openapi/` 契约并用 openapi-typescript 生成 `types/generated.ts`（2026-11-17，含 CI 漂移检测）；✅ 引入 Flyway 把 `init.sql` 转为 `V1__baseline.sql`（2026-11-17）；✅ 前端目录语义化 —— `app` / `features` 6 域 / `shared` / `admin`（2026-11-18，见「最近更新」）。前后端结构叙事一致。
 
@@ -191,13 +191,13 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 
 > **口径说明（2026-11-24）**：本节按时间倒序记录历史决策，涉及 SQLite / `init.sql` / `SQLITE_PATH` / `tc-sqlite` 卷的描述**按当时事实保留**；当前持久层已由 Task-E021 迁至 MySQL 8.0，最新口径以本文档「当前阶段」与「当前任务」为准。下面是本轮记录。
 
-- ✅ **Task-E022 后端多副本运行（2026-11-26，配置与文档已完成，运行期验收待引擎）**：水平扩展第二步的容器侧改造 —— 后端在 Task-E021 之后已无状态（DB 走 MySQL、会话与三级限流全在 Redis、图片走宿主机 `./uploads`），本轮让 `--scale` 真正可用、且流量真正分摊。
+- ✅ **Task-E022 后端多副本运行（2026-11-26，配置、文档与运行期实测均已完成）**：水平扩展第二步的容器侧改造 —— 后端在 Task-E021 之后已无状态（DB 走 MySQL、会话与三级限流全在 Redis、图片走宿主机 `./uploads`），本轮让 `--scale` 真正可用、且流量真正分摊。
   - **三处必改，缺一不可**：① `docker-compose.yml` 去掉 backend 的 `container_name: tc-backend` —— 带固定容器名时 compose 直接拒绝扩容（`can't scale a service with container_name`）；② `ports: 127.0.0.1:8080` → `expose: "8080"` —— 多副本抢同一宿主机端口必然 `port is already allocated`，只剩 1 个副本能起；③ `frontend/nginx.conf` / `frontend/nginx-https.conf` 删掉 `upstream backend_upstream { server backend:8080; keepalive 16; }`，改为 `resolver 127.0.0.11 valid=10s ipv6=off` + `set $backend_pool backend:8080` + 两处 `proxy_pass http://$backend_pool`。
   - **为什么第三处最关键**：`proxy_pass` 里写字面量域名时，nginx 只在启动那一刻解析一次、只记住一个副本 IP，扩容后 3 个副本里只有 1 个吃流量，另 2 个 healthy 但空转 —— 这是「扩容了但没生效」最典型的隐形故障。改成变量后每次请求按 Docker 内置 DNS（`127.0.0.11`）重新解析，`valid=10s` 控制缓存。
   - **代价（明确记录，不藏）**：变量形式**无法复用** `upstream` 块的 `keepalive` 连接池与 `proxy_next_upstream` 重试；某副本刚挂时 DNS 缓存期内（≤10 秒）会有一小批 502。要零 502 需主动健康检查（`max_fails` 或第三方模块），本轮不做。普通 `/api/*` 每条请求新开连接的 RTT 成本在同机/同交换机场景可忽略。
   - **容量约束**：副本数 × `DB_POOL_MAX_SIZE` < MySQL `max_connections`（默认 151，留 10 给运维）→ 默认池 20 时最多 7 副本；每副本独立 JVM（`-XX:MaxRAMPercentage=70`），N 份堆要算进宿主机内存预算。
   - **验证（已实测）**：`docker compose config` 默认 profile 与 `--profile https` 均 EXIT=0（含 `name: ai-tech-community`）；`frontend/nginx.conf` 与 `nginx-https.conf` 用 nginx 1.27.4 二进制做 `nginx -p <temp> -c <conf> -t`，均返回 `syntax is ok` / `test is successful`（HTTPS 版以 openssl 自签证书替身校验；缺 `logs/`、`temp/client_body_temp` 等运行目录会报 CreateFile 失败，补齐后通过）。
-  - **未验证（如实标注）**：Docker Desktop 未运行（`npipe:////./pipe/dockerDesktopLinuxEngine` 不可用），未执行 `docker compose up -d --scale backend=3`，因此**不存在**「多副本实际分摊流量 / SSE 跨副本不断流 / 跨副本限流计数」的实测结论。引擎恢复后按 `DEPLOYMENT.md` §6.1 验收清单补跑。
+  - **运行期实测（2026-11-26 补跑，引擎恢复后）**：`--scale backend=3` 三副本 `ai-tech-community-backend-1/-2/-3` 全部 healthy，`ps` 中 backend 端口为 `8080/tcp`（未发布宿主机）；经 nginx 连打 30 次 `GET /api/profile` 全 200，按临时 `$upstream_addr` 日志统计 backend-1 = 9、backend-2 = 11、backend-3 = 10，扩容真实生效；`POST /api/ai/chat` 返回 `text/event-stream` + `X-Accel-Buffering: no`，`sessionId → content → [DONE]` 帧序完整（未配 key 时走 `FALLBACK_REPLY`）；同一 `X-Forwarded-For` 打 backend-1 得 200、紧接着打 backend-2/3 均 `{"code":42902}`，证明限流状态跨副本共享；backend-1 写入 `/app/uploads` 后 backend-2/3 可读、nginx 直读 200（探针已删）。临时 access_log 调试改动已随 `--force-recreate --no-deps frontend` 还原。
   - **④ `ai_chat_log` 异步/归档本轮不涉及**：全仓 grep `chat_log` / `ChatLog` / `ai_chat_log` 在 ai 域均无命中，当前代码不存在该表写入点，写放大问题尚未出现 —— 不在没有热点时提前加复杂度，等真实写入点落地再一起做异步化。
   - **文档同步**：`docs/DEPLOYMENT.md`（架构图改副本、端口表 backend 改「不发布（expose）」、§5 图片挂载改「每个副本」、新增 §6.1 多副本运行与取舍/容量/验收清单/已知遗留、§7 补「副本发现」第 4 条）、`.env.example`（`DB_POOL_MAX_SIZE` 注释改为多副本容量公式）、本文档。
 
@@ -279,7 +279,7 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
   - 补齐三项上线硬缺口：**CORS 白名单化**（`WebConfig` 去掉 `allowedOriginPatterns("*")`，改环境变量注入精确来源，含通配符条目丢弃 + WARN，为空即不注册 CORS）、**HTTPS + HSTS**（新 `frontend/nginx-https.conf` + compose `https` profile，80 全量 301 / 443 TLSv1.2·1.3 + HSTS 1 年 + 四个安全响应头）、**Redis 认证**（口令非空才 `--requirepass`，healthcheck 同步适配）。
   - 三个非显然的取舍：① **安全缺省而非可用优先** —— 白名单空/配错时宁可不发 CORS 头（同源部署不受影响），避免"配置失误 → 重新放大攻击面"；② **HTTPS 走 profile 而非默认替换** —— `nginx.conf` 保持默认 HTTP，证书缺失时不会让 `docker compose up` 直接起不来；③ **Redis 分支用 `sh -c` 而非两个 compose 文件** —— 空口令保持本地开发零配置，生产只改 `.env` 一个变量即启用认证。
   - 验证：`mvn -DskipTests package` SUCCESS（1m24s）、`npm run build` exit 0、`docker compose config`（默认 / `--profile https`）exit 0；CORS 实测（白名单回显 ACAC=true / 外部源 403 / 白名单为空不发头 / 预检方法集与 Max-Age 正确）；Redis 口令空与非空两种启动均实测通过。
-  - 环境阻塞：本机 Docker 引擎仍不可用，HTTPS 真实链路与 `nginx -t` 待引擎恢复后回归（见「下一步」）。
+  - 环境：本机 Docker 引擎 2026-11-26 已恢复（Docker Desktop 4.87.0 / Engine 29.7.2，根因是 HKLM 环境变量 `ProgramData` 等缺失导致 `com.docker.backend.exe` 启动即崩，重启后仍可能复发）；多副本栈已实测（Task-E022），HTTPS 真实链路（`--profile https` + 443）**仍未回归**，待下次窗口补跑。
 
 - ✅ **Task-E018 容器化产物落地（2026-11-08）**：
   - 交付 `backend/Dockerfile`（Maven → JRE 17 两阶段）、`frontend/Dockerfile`（node22 → nginx 两阶段）、`frontend/nginx.conf`、`docker-compose.yml`（redis/backend/frontend 三服务）、`.env.example`、双向 `.dockerignore`、`docs/DEPLOYMENT.md`；`application.yml` 为 SQLite 与 Redis 补上环境变量占位符（默认值不变）。

@@ -1892,3 +1892,59 @@ YAML 缩进决定层级。`springdoc` 作为 `spring:` 的子级时被解析成�
 
 *（内容由AI生成，仅供参考）*
 *（内容由AI生成，仅供参考）*
+
+
+## Docker Desktop 引擎起不来（dockerDesktopLinuxEngine 管道不存在），根因是 HKLM 环境变量被裁剪
+
+### 问题描述
+
+2026-11-26 做 Task-E022 多副本运行期验收时，本机 Docker 引擎不可用：`docker version` 只有 Client 段，Server 段报 `open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified`；`docker desktop status` 返回 `Could not retrieve status. Is Docker Desktop running?`。通过桌面快捷方式启动 3 次（含 1 次重启尝试）后仍未就绪，等待 20s / 45s / 105s / 145s / 185s 多次复核均为同一错误。
+
+### 错误表现
+
+- CLI 侧只能看到"命名管道不存在"，看不出 Docker 自身是否崩过；
+- `docker ps` 同样报管道错误，容器全不可见；
+- 表面上像是「Docker Desktop 没启动」，但反复拉起也不生效。
+
+### 问题原因
+
+Docker Desktop 后端 `com.docker.backend.exe` 在**初始化阶段**就崩了，日志原文：
+
+```
+backend crashed ... initializing settings: getting default data folder: unable to get 'ProgramData'
+initializing engine paths: retrieving VM directory path: unable to get 'ProgramData'
+```
+
+往下查发现是宿主环境的问题，不是 Docker 损坏：`HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment` 里一批标准系统变量缺失 —— `ProgramData`、`PUBLIC`、`ALLUSERSPROFILE`、`SystemRoot`、`ProgramFiles`、`ProgramFiles(x86)`、`ProgramW6432`、`CommonProgramFiles`、`CommonProgramW6432` 全部为空/未设置。Windows 系统组件进程内有兜底取值，Docker 后端没有，读到空值即退出。
+
+已排除的因素：WSL2 与虚拟化（`vmcompute`、`HvHost` 均 Running，`VirtualMachinePlatform` 已启用）、`com.docker.service`（当前为用户级安装 + WSL2 后端，`AlwaysRunService=false`，不注册该服务不构成障碍）、许可协议（`LicenseTermsVersion: 2` 已接受）、权限（会话本身是管理员）。
+
+### 解决方案
+
+1. **当轮解法**：在完整用户会话下直接拉起 `Docker Desktop.exe`，其启动链新起的后端进程未再命中 ProgramData 报错，引擎与 WSL2 后端正常就绪；
+2. **根治方案（未执行）**：恢复上述 HKLM 环境变量，例如
+   `[Environment]::SetEnvironmentVariable('ProgramData','C:\ProgramData','Machine')` 等 7 项。该操作会写 `HKLM\...\Session Manager\Environment`，属高危环境变更，**须用户明确授权后再做**；本轮只做了"当前会话能起来"，并把重启后复发风险明确写进 `CURRENT_STATUS.md`。
+
+### 验证结果
+
+| 检查项 | 结果 |
+| --- | --- |
+| `docker version` | Server 段正常：Docker Desktop 4.87.0 (236836) / Engine 29.7.2, linux/amd64, containerd v2.2.5, runc 1.3.6 |
+| `docker desktop status` | `Status: running` |
+| 命名管道 | `dockerDesktopLinuxEngine` 与 `docker_engine` 均可连接 |
+| `docker ps` | mysql:8.0、redis:7-alpine、backend、frontend 四个容器全部 healthy |
+| 启动日志 | `unable to get 'ProgramData'`、`backend crashed` 零命中 |
+
+引擎恢复后立刻承接了 Task-E022 的运行期验收：`--scale backend=3` 三副本全部 healthy，经 nginx 连打 30 次 `/api/profile` 按 9/11/10 分散，跨副本限流与 SSE 帧序均实测通过（见 `DEPLOYMENT.md` §6.1）。
+
+### 涉及模块
+
+- 宿主机 `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment`（本轮未改动）
+- Docker Desktop 4.87.0（本地安装，未重装、未改安装配置）
+- 关联文档：`docs/DEPLOYMENT.md` §6.1、`docs/CURRENT_STATUS.md`（Task-E022 / 当前状态「环境」）
+
+### 经验总结
+
+「应用起不来」要先分清是应用坏了还是环境缺料。Docker Desktop 这类依赖 `ProgramData` / `PUBLIC` 绝对路径的后端，在环境变量被裁剪过的机器上会在初始化阶段静默崩，而 CLI 只抛"命名管道不存在"这一层皮，非常容易被误判成"没打开"。排查顺序应当是：① 先翻 Docker 自己的后端日志（`%LOCALAPPDATA%\Docker\log\`）拿真实崩溃点；② 再核对 HKLM 环境变量块是否完整；③ 最后才怀疑 WSL / 虚拟化 / 服务 / 权限。另外，恢复系统环境变量属于写注册表的高危动作，能靠"当前会话直接拉起进程"先绕开的就先绕开，同时把复发条件写进状态文档，别让下一个人再踩一遍。
+
+*（内容由AI生成，仅供参考）*
