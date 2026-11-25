@@ -2083,3 +2083,78 @@ SQLite 的设计目标是轻量嵌入式存储，其 WAL/Journal 机制与事务
 
 **不要把后端服务名写成字面量域名**。proxy_pass 里写字面量域名时 nginx 只在启动那一刻解析一次，扩容后大部分副本空转是最隐蔽的一种扩容失效模式。正确做法是用 resolver 动态解析 + 变量代理，valid 值控制 DNS 缓存刷新频率。此外多副本场景下务必提前计算容量约束：副本数 × 池大小不能超过 MySQL max_connections，每份 JVM 堆也要计入宿主机内存预算。
 
+---
+
+## Redis 副本在 Windows bind mount 上全量同步失败，卡在 loading MASTER DB（Task-E023）
+
+### 问题描述
+
+将 Redis 单节点升级为 Sentinel 主从时，主节点沿用旧的 `./.data/redis` bind mount 目录，从节点起来后一直无法完成首次全量同步，healthcheck 永远失败。
+
+### 错误表现
+
+- `tc-redis-replica-1` / `tc-redis-replica-2` 状态长期 `unhealthy`，`FailingStreak` 持续增长；
+- `tc-redis-master` 日志出现 `Failed trying to load the MASTER synchronization DB from disk`；
+- 从节点 `INFO replication` 显示 `master_link_status:down`，反复 `Full resync` → 失败 → 重连，形成无限循环；
+- 主节点上 `INFO persistence` 显示 `rdb_last_bgsave_status:ok`、RDB 文件存在，磁盘看起来完全正常。
+
+### 问题原因
+
+从节点首次同步需要主节点 `BGSAVE` 出一个 RDB，把文件路径通过 `+FULLRESYNC` 交给从节点读取。Docker Desktop(Windows) 的 bind mount（`./.data/redis:/data`）跨了 WSL2 虚拟机与 Windows 文件系统两层映射，「同一进程刚写出的文件能被立刻读回」这个语义在它上面不成立 —— 主节点刚写出的 RDB 在读端看到的是旧内容或长度不符，从节点加载失败。命名卷（named volume，落在 WSL2 的 ext4 里）没有这层转换，语义正常。
+
+### 解决方案
+
+- 主节点、两个从节点各用一个**命名卷**：`redis-data` / `redis-replica-1-data` / `redis-replica-2-data`（compose 里声明在顶层 `volumes:`）；
+- 从节点 healthcheck 从 `ping` 改为同时校验 `role:slave` **且** `master_link_status:up`，避免「能 ping 通但同步已断」被判成健康；`start_period` 给到 20s 留出全量同步时间；
+- 文档标注：原 `./.data/redis` 的 AOF 不会被自动迁移，升级后主节点从空库启动（Redis 里只有会话/限流/计数这类可重建数据，丢无业务影响），确需保留时先 `docker cp` 再重启。
+
+### 涉及模块
+
+- `docker-compose.yml`（Redis 主/从数据卷、healthcheck）
+- `docs/DEPLOYMENT.md` §五 数据持久化、§6.2、排障表；`docs/DOCKER_SETUP.md` 数据持久化；`docs/PROBLEM_RESOLUTION.md` 本文
+
+### 最终结果
+
+改用命名卷后重建整组：两从 20 秒内完成全量同步，`master_link_status:up`、`state=online`、`lag=0`，`docker ps` 全部 healthy；`sentinel failover mymaster` 30 秒内完成主从切换，切换后两从自动改挂新主。
+
+### 经验总结
+
+**在 Windows 上跑有状态容器，别用 bind mount 当数据盘**。凡是需要「一个进程写、另一个进程立刻读同一文件」的语义（Redis 主从全量同步、MySQL 逻辑备份落盘、日志采集 tail），bind mount 都可能悄悄失效，且失败信息指向的是数据文件损坏这种误导性方向。Docker Desktop(Windows) 上优先用命名卷，只在需要宿主机直接编辑/查看的场景（如 nginx.conf、uploads）才用 bind mount。另一个教训是**健康检查不能只测连通性**：主从复制断掉的从节点照样能回 PONG，必须检查 `master_link_status`。
+
+---
+
+## 哨兵配置写主机名报 FATAL，resolve-hostnames 未开启（Task-E023）
+
+### 问题描述
+
+用 `sentinel monitor mymaster redis 6379 2`（写 Docker 服务名而非 IP）配置哨兵，容器启动即退出。
+
+### 错误表现
+
+- 哨兵容器反复重启，日志只有一行 `*** FATAL CONFIG FILE ERROR ***`，随后退出码 1；
+- 内容形如 `Can't resolve instance hostname` / `Unresolvable hostname`；
+- 同一份配置把 `redis` 换成具体 IP 就正常启动，容易误判成「哨兵不支持服务名」。
+
+### 问题原因
+
+Redis 6.2 引入 `resolve-hostnames` 配置项，**默认值是 `no`**。此时 `sentinel monitor` 的 host 参数必须是可解析的 IP，写主机名会直接 FATAL。项目统一用 Docker 内置 DNS（服务名互访），地址本来就会随容器重建、故障转移漂移，正是最需要写主机名的场景。
+
+### 解决方案
+
+- 生成 `sentinel.conf` 时显式写入 `sentinel resolve-hostnames yes`（并且因为本配置里还会出现主机名，顺带保证 `announce-hostnames` 语义一致）；
+- 哨兵的 `sentinel monitor` 保留服务名 `redis`（主节点服务名保持不变，后端 `REDIS_HOST=redis` 与本地开发路径都不受影响）；
+- 口令场景补 `sentinel auth-pass <master-name> <password>`，否则哨兵以匿名身份无法 `INFO` 主节点，永远判不出主存活；
+- healthcheck 用 `sentinel get-master-addr-by-name <master>` 的输出做匹配，能返回地址即说明哨兵已就绪，比 `ping` 更有意义。
+
+### 涉及模块
+
+- `docker-compose.yml`（redis-sentinel-1/2 的启动命令与 healthcheck）
+- `docs/DEPLOYMENT.md` §6.2、§10.2、排障表；`docs/PROBLEM_RESOLUTION.md` 本文
+
+### 最终结果
+
+两哨兵正常启动并互相发现（各看到对方 + 2 个从节点），`get-master-addr-by-name mymaster` 返回一致地址；`sentinel failover mymaster` 返回 OK，30 秒内完成主节点提升，后端 Lettuce 自动重连新主、未重启。
+
+### 经验总结
+
+**Redis 6.2 之后的默认值是给「单机静态部署」设计的**，在容器 DNS 环境里几乎都要反过来配：`resolve-hostnames` 要开、地址要写服务名而不是 IP（写 IP 会随着容器重建失效，写死在配置里更糟）。另外哨兵的三个时间参数要一起看：`down-after-milliseconds`（判主观下线）、`quorum`（判客观下线所需的哨兵票数）、`failover-timeout`（一轮转移的总预算），写 `2` 的 quorum 意味着必须部署至少 2 个哨兵，否则永远凑不够票数 —— 部署哨兵数量要由 quorum 反推。

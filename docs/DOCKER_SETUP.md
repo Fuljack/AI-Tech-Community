@@ -18,7 +18,9 @@ AIGC:
 > **数据库变更**：持久层已于 2026-11-24 由 SQLite 迁回 **MySQL 8.0**（容器内运行，InnoDB / utf8mb4）。因此本地开发也需要 MySQL —— 最省事的方式就是本文这套 Docker：`docker compose up -d mysql redis` 起好基础设施，后端本机跑，连 `127.0.0.1:3307`。
 > 数据文件落在 `./.data/mysql`（git 已忽略），**备份走 `mysqldump` 逻辑导出，不再拷单个文件**。
 
-> ⚠️ **本文仅覆盖 Docker Desktop 安装与本地依赖（MySQL + Redis）阶段**。`docker-compose.yml` 现为 `mysql + redis + backend + frontend` 四服务（另有 `https` profile 的 `frontend-https`）—— **全栈部署、端口表、环境变量（含 `MYSQL_*` / `REDIS_PASSWORD` / `CORS_ALLOWED_ORIGINS` / `HTTPS_PORT`）、HTTPS 启用方式一律以 [DEPLOYMENT.md](./DEPLOYMENT.md) 为准**。本文中 `docker exec -it tc-redis redis-cli ping` 一类命令，若 `.env` 已设 `REDIS_PASSWORD`，需改为 `redis-cli --no-auth-warning -a <pwd> ping`。
+> **本地只要 Redis 主节点**：`docker compose up -d mysql redis` 即可（服务名就叫 `redis`，从节点与哨兵只在全栈 `up` 时才拉起）。若 `.env` 设了 `REDIS_SENTINEL_NODES`，本机跑的后端会去找哨兵——本地开发请把它留空，走直连。
+
+> ⚠️ **本文仅覆盖 Docker Desktop 安装与本地依赖（MySQL + Redis）阶段**。`docker-compose.yml` 现为八组服务：`mysql` + `redis`（主）+ `redis-replica-1/2` + `redis-sentinel-1/2` + `backend`（可 N 副本）+ `frontend`（另有 `https` profile 的 `frontend-https`）—— **全栈部署、端口表、环境变量（含 `MYSQL_*` / `REDIS_PASSWORD` / `CORS_ALLOWED_ORIGINS` / `HTTPS_PORT`）、HTTPS 启用方式一律以 [DEPLOYMENT.md](./DEPLOYMENT.md) 为准**。本文中 `docker exec -it tc-redis redis-cli ping` 一类命令，若 `.env` 已设 `REDIS_PASSWORD`，需改为 `redis-cli --no-auth-warning -a <pwd> ping`。
 
 ---
 
@@ -69,7 +71,7 @@ docker run --rm hello-world
 ## 3. 启动项目基础设施（已经写好 docker-compose.yml）
 
 我已经在项目根目录写好了：
-- `docker-compose.yml`：`mysql`（8.0，映射 `127.0.0.1:3307`）+ `redis` 两个基础服务；全栈时再加 `backend` / `frontend`
+- `docker-compose.yml`：`mysql`（8.0，映射 `127.0.0.1:3307`）+ `redis`（映射 `127.0.0.1:6380`）两个基础服务；全栈时再加 `redis-replica-1/2` / `redis-sentinel-1/2` / `backend` / `frontend`
 - `backend/src/main/resources/db/migration/V1__baseline.sql`：MySQL 8.0 建表 + 种子数据，由 Flyway 在空库首次启动时自动执行（已有数据的库走 baseline，不重跑）
 
 ### 启动
@@ -85,14 +87,15 @@ docker compose up -d
 ```powershell
 # 容器状态
 docker compose ps
-# 应该看到 tc-mysql 与 tc-redis 两个容器 Status = Up (healthy)
+# 应该看到 tc-mysql 与 tc-redis-master 两个容器 Status = Up (healthy)
+# 全栈 up 时另有 tc-redis-replica-1/2、tc-redis-sentinel-1/2
 
-# 端口监听
-Get-NetTCPConnection -LocalPort 6379 -State Listen | Format-Table -AutoSize
-# 应该看到 6379 LISTEN
+# 端口监听（注意宿主机侧是 6380，不是 6379 —— 6379 常被本机 Windows 版 redis-server 占着）
+Get-NetTCPConnection -LocalPort 6380 -State Listen | Format-Table -AutoSize
+# 应该看到 6380 LISTEN
 
 # Redis 连通
-docker exec -it tc-redis redis-cli ping
+docker exec -it tc-redis-master redis-cli ping
 # 应该输出 PONG
 
 # MySQL 容器连通（root 口令来自 .env）
@@ -155,13 +158,15 @@ curl http://localhost:8080/api/test/redis
 ## 5. 日常使用
 
 ```powershell
-# 看容器日志
+# 看容器日志（Redis 主 / 从 / 哨兵分开看）
 docker compose logs -f redis
+docker compose logs -f redis-replica-1 redis-replica-2
+docker compose logs -f redis-sentinel-1 redis-sentinel-2
 
 # 停止
 docker compose stop
 
-# 彻底删除 Redis（含数据）
+# 彻底删除（含 MySQL 数据目录与 Redis 三个命名卷）
 docker compose down -v
 
 # 重启
@@ -186,9 +191,27 @@ docker compose up -d --scale backend=1   # 回退单实例，无需改任何配�
 > backend 不发布宿主机端口（`expose: 8080`），Nginx 按 Docker 内置 DNS 动态发现副本，`/api` 流量自动分摊。
 > 容量约束：副本数 × `DB_POOL_MAX_SIZE` < MySQL `max_connections`（默认 151）。细节见 `DEPLOYMENT.md` §6.1。
 
+### Redis 主从哨兵（2026-11-26 起）
+
+```powershell
+# 当前主是谁（排查 Redis 问题的第一条命令）
+docker exec tc-redis-sentinel-1 redis-cli -p 26379 sentinel get-master-addr-by-name mymaster
+
+# 复制状态
+docker exec tc-redis-master redis-cli info replication
+
+# 整组重建（failover 后角色漂移，想回初始布局时用这条，不要只重启单个节点）
+docker compose up -d --force-recreate redis redis-replica-1 redis-replica-2 redis-sentinel-1 redis-sentinel-2
+```
+
+> 1 主 2 从 + 2 哨兵，`quorum=2`。主挂了 5 秒判下线并自动提升新主，后端经 Lettuce 订阅 `+switch-master` 自动跟随，无需重启。
+> 从节点健康检查看 `role:slave` **且** `master_link_status:up`，不是仅 `ping`。完整说明见 `DEPLOYMENT.md` §6.2。
+
 ### 数据持久化
 - MySQL 数据 → `D:\项目\AI-Tech-Community\.data\mysql`（git 已忽略，bind mount 到容器 `/var/lib/mysql`）
-- Redis 数据 → `D:\项目\AI-Tech-Community\.data\redis`
+- Redis 数据 → **docker 命名卷** `ai-tech-community_redis-data` / `_redis-replica-1-data` / `_redis-replica-2-data`（不再是 `.data\redis`）。
+  不用 bind mount 是因为 Docker Desktop(Windows) 上副本全量同步读不回主节点刚写的 RDB，会卡在 `Failed trying to load the MASTER synchronization DB from disk`。
+  查看：`docker volume ls | Select-String redis`
 
 **MySQL 备份用逻辑导出**（`./.data/mysql` 里的 InnoDB 文件不要离线拷到别的机器）：
 

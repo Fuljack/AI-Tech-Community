@@ -199,12 +199,15 @@ AIGC:
 - [x] 前端 `npm run build` 产出 `dist/`
 - [x] 后端 `mvn clean package` 产出 JAR
 - [x] 编写 `Dockerfile`（前端 / 后端各一份）
-- [x] `docker-compose.yml`：MySQL / Redis / backend / frontend(Nginx)（MySQL 空库由 Flyway 首次启动自动建表）
+- [x] `docker-compose.yml`：MySQL / Redis 主从哨兵 / backend / frontend(Nginx)（MySQL 空库由 Flyway 首次启动自动建表）
 - [x] Nginx 配置：`/api/` 反向代理（含 `/api/ai/chat` SSE 关闭缓冲）
 - [x] 持久层由 SQLite 迁回 MySQL 8.0（Task-E021，2026-11-24，水平扩展第一步）：Flyway 版本化迁移、`mysql` 服务入 compose（健康检查 + 数据卷 + `depends_on: service_healthy`）、backend 连接信息走 `MYSQL_*` 环境变量、MyBatis-Plus 方言改 `DbType.MYSQL`、契约测试改用 H2（`MODE=MySQL`）
-- [ ] 容器内 MySQL 真实读写验证 —— 待在目标机执行 `docker compose up -d` 并核对 backend 日志 `Successfully applied 1 migration`（本机 Docker 引擎不可用，未做容器实测）
-- [ ] 启动并测试全链路 —— 产物与配置已就绪，阻塞于本机 Docker 引擎（WSL 无发行版，`dockerDesktopLinuxEngine` 管道缺失）；`wsl --update` + 重启后执行 `docker compose up -d --build`
+- [x] 容器内 MySQL 真实读写验证（2026-11-25 实测）：`docker compose up -d` 后 backend 日志 `Successfully applied 1 migration`，容器内真实读写通过
+- [x] 启动并测试全链路（2026-11-26 实测）：八组服务全部 `Up (healthy)`，`/api/profile`、`/api/test/redis`、`/api/ai/chat` SSE、限流 42902、uploads 跨副本共享均验证通过
 - [ ] 撰写 README + 面试讲解稿
+
+- [x] Redis 由单节点升级为 Sentinel 主从（Task-E023，2026-11-26，水平扩展第三步）：`redis`（主）+ `redis-replica-1/2` + `redis-sentinel-1/2`（`quorum=2`）、数据卷改命名卷、`application.yml` 增可选 `spring.data.redis.sentinel.{master,nodes}`（留空回退单机直连）、`.env.example` 补 `REDIS_SENTINEL_*` 与 `REDIS_HOST_PORT=6380`；`sentinel failover` 30 秒内完成切换，后端零重启自动跟随新主
+- [ ] 编排切 Docker Swarm / K8s —— 第三步的可选分支，当前仍为单机 `docker compose`；切 K8s 前需先补探针、资源限额与配置中心
 
 > Task-E018 部署说明见 [DEPLOYMENT.md](./DEPLOYMENT.md)；Task-E021（迁 MySQL）的脚本约定见 [backend/src/main/resources/db/migration/README.md](../backend/src/main/resources/db/migration/README.md)。
 

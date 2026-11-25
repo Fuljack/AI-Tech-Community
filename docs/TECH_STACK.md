@@ -33,8 +33,8 @@ AIGC:
 └────────┬───────────────────────────┬────────────────────┘
          │                           │
 ┌────────▼────────┐         ┌────────▼────────┐
-│    MySQL 8.0    │         │     Redis 7     │
-│ (InnoDB/utf8mb4)│         │  (缓存 / 限流)   │
+│    MySQL 8.0    │         │  Redis 7 主从    │
+│ (InnoDB/utf8mb4)│         │ 1 主 2 从 + 2 哨兵│
 └─────────────────┘         └─────────────────┘
                          │
                   ┌──────▼───────┐
@@ -218,17 +218,20 @@ AIGC:
   - utf8mb4 下唯一索引长度为什么收在 191（`191*4 < 3072B` 索引键上限）
   - 备份方式：`mysqldump --single-transaction` 逻辑备份 vs 冷备数据卷
 
-### 3.4 Redis 7（缓存）
+### 3.4 Redis 7（会话 / 限流 / 计数）+ Sentinel 主从
 
 - **关键能力**：
   - 数据结构：String / Hash / List / Set / ZSet
   - 持久化：RDB / AOF
   - 过期策略、内存淘汰
-- **项目角色**：
-  - 首页 Profile 缓存（`profile:home`）
-  - 浏览量计数器（防刷）
-  - 留言频次限制（滑动窗口）
-- **面试可讲点**：缓存击穿 / 雪崩 / 穿透、滑动窗口限流
+  - **主从复制 + Sentinel 自动故障转移**（水平扩展第三步，Task-E023，2026-11-26）
+- **项目角色**：后端已是纯无状态进程，**所有跨请求状态都压在 Redis**：
+  - AI 会话上下文 `ai:chat:ctx:*`
+  - 三级限流键 `ai:chat:lock:*`（单用户 5s）/ `ai:chat:quota:*`（日配额）/ `ai:chat:budget:*`（全站日预算）
+  - 浏览量计数器、留言频次、首页 Profile 缓存（`profile:home`）
+- **高可用形态**：1 主 2 从 + 2 Sentinel（`quorum=2`），主下线 5 秒判定、哨兵投票后自动提升新主；客户端用 Lettuce **Sentinel 模式**（`spring.data.redis.sentinel.master/nodes`），订阅 `+switch-master` 自动跟随新地址，切换期间后端无需重启
+- **一致性取向**：异步复制，故障转移可能丢最后几百毫秒写入 —— 丢的是会话上下文 / 限流计数这类**可重建数据**，业务可接受；不做 WAIT 同步复制，避免拖慢每次写
+- **面试可讲点**：哨兵为什么不保证零丢失（异步复制 + 脑裂）、为什么顺序性写入要 `min-replicas-to-write`、缓存击穿 / 雪崩 / 穿透、滑动窗口限流、单点故障治理的三步走（持久层 → 无状态副本 → 共享中间件 HA）
 
 ### 3.5 JWT（认证）
 
@@ -245,7 +248,7 @@ AIGC:
 | 跨域 | Spring MVC `CorsRegistry` + 精确来源白名单 | 不用 `allowedOriginPatterns("*")`；同源部署下 CORS 实际不触发，白名单只为本地开发 |
 | 传输层 | Nginx 443 TLSv1.2/1.3 + HSTS | 证书放 `certs/`（已 gitignore），HTTP 全量 301；按 `--profile https` 启用，不改变默认部署行为 |
 | 响应头 | `nosniff` / `X-Frame-Options` / `Referrer-Policy` / `Permissions-Policy` | 注意 nginx `add_header` 不继承：location 内一旦有 `add_header` 就要把安全头重复声明 |
-| 中间件 | Redis `--requirepass` + 端口只绑回环 | 口令走 `.env`，healthcheck 用 `redis-cli --no-auth-warning -a` 适配 |
+| 中间件 | Redis `--requirepass` + 端口只绑回环 | 口令走 `.env`，主节点 `requirepass`、从节点 `requirepass + masterauth`、哨兵 `sentinel auth-pass` 四处必须同步；healthcheck 用 `redis-cli --no-auth-warning -a` 适配 |
 - **面试可讲点**：为什么 CORS 通配 + `allowCredentials(true)` 是高危、HSTS 与 301 的先后关系、容器化后中间件口令怎么管
 
 ### 3.6 springdoc-openapi（API 文档）
@@ -313,7 +316,7 @@ AIGC:
 
 ### 5.1 Docker + docker-compose
 
-- **作用**：一键拉起 MySQL / Redis / 后端 / 前端（Nginx）
+- **作用**：一键拉起 MySQL / Redis 主从哨兵（1 主 2 从 + 2 哨兵）/ 后端（可 N 副本）/ 前端（Nginx），共八组服务
 - **关键文件**：`docker-compose.yml` / Dockerfile / `.dockerignore`
 
 ### 5.2 Nginx

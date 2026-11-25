@@ -513,6 +513,22 @@ project.setTechStack(objectMapper.writeValueAsString(stack));
 >
 > **为什么不用 KEYS 扫库**：生产环境 `KEYS *` 会阻塞 Redis 主线程。页面维度分布用 `SCAN` 游标遍历当日计数器（`pv:page:{date}:*`），UV 数量直接读已维护好的 Set。
 
+### 6.1 部署形态：Sentinel 主从（Task-E023，2026-11-26）
+
+上表所有键都是**可重建的短期状态**（缓存、计数、限流窗口、AI 会话上下文），没有一条是「丢了就无法恢复」的业务数据 —— 业务真相始终在 MySQL 里。因此 Redis 侧只做可用性，不做强一致：
+
+| 项 | 形态 | 说明 |
+| --- | --- | --- |
+| 拓扑 | 1 主 2 从 + 2 哨兵（`quorum=2`） | 主可写可读，从只读；哨兵负责监控与故障转移 |
+| 复制 | 异步复制（AOF 开启） | 故障转移可能丢最后几百毫秒写入，丢的是缓存/计数/会话，可接受 |
+| 故障转移 | `down-after-milliseconds 5000` + `failover-timeout 60000` | 主下线 5s 判失败，哨兵投票后提升新主，从节点自动改挂 |
+| 客户端 | Lettuce Sentinel 模式（`spring.data.redis.sentinel.{master,nodes}`） | 订阅 `+switch-master` 自动跟随，后端无需重启 |
+| 持久化落点 | 三个命名卷（主 + 两从各一） | 不用宿主机 bind mount：Windows 下主从全量同步会读不回刚写的 RDB |
+
+> **本表与主从的关系**：主从是**同一份数据集的副本**，键结构完全不变；哨兵不存业务数据。后端在 AI 会话里读到的 `ai:chat:ctx:*` 无论落到哪个节点都一致（异步复制窗口内除外）。
+
+
+
 ---
 
 ## 七、备份、恢复与（一次性）SQLite 数据迁入

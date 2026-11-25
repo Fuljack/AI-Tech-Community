@@ -25,7 +25,7 @@ v0.3.0
 
 ## 当前阶段
 
-P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物 + Task-E019 上线安全加固（CORS / HTTPS+HSTS / Redis 认证）已落地，待 Docker 引擎就绪补跑容器全链路验收。**2026-11-17 结构工程化改造（P0 四项）已完成**：springdoc 顶级键修正 + 生产 profile 隔离、GitHub Actions CI 上线、前端 Vitest 最小测试（24 用例）、后端包名迁移 `com.example.techcommunity` → `com.fuljack.community`。**P1 结构可讲性改造已完成（4 项全部落地，2026-11-18）**：数据库迁移由 Flyway 接管（`db/migration/V1__baseline.sql` + 老库 baseline 兼容）、OpenAPI 契约导出（`docs/openapi/openapi.json` + `frontend/src/types/generated.ts` + CI 漂移检测）、后端按业务域垂直切包（8 个业务域 + `common`/`infra`）、前端按业务域垂直切（`app` / `features` 6 域 / `shared` / `admin`）。前后端结构叙事现已一致。**P1 端到端验收已通过（2026-11-18，12 项全通过 / 0 失败 / 0 无法验证）**：后端 `mvn -B verify` 34 用例 0 失败；OpenAPI 契约与生成类型 md5 零漂移，`npm run gen:types` 重生成后字节不变；Flyway 全新建库迁移成功、老库 baseline 兼容分支不重跑 V1；真实 SQL 路径 4 个公开读接口与 5 个鉴权管理接口全部 `code=200`，留言写入读回正常；启动日志中 SQL 绑定异常 / 类型别名 / 语法错误命中均为 0；前端 `npm run test` 24 用例全绿、`npm run build` 通过，预览下 `/` `/projects` `/blog/*` `/admin/login` `/resume` `/search` 全 200。 **2026-11-24 水平扩展第一步（Task-E021）已完成代码与文档改造**：持久层由 SQLite 迁回 **MySQL 8.0**（InnoDB / utf8mb4 / utf8mb4_0900_ai_ci），Flyway 以 `V1__baseline.sql` 承接版本化建表，`mysql` 服务纳入 compose（健康检查 + `./.data/mysql` 数据卷 + `depends_on: service_healthy`），backend 去文件化、连接信息全部走 `MYSQL_*` 环境变量，MyBatis-Plus 方言改 `DbType.MYSQL` —— 后端自此无状态，可横向复制多实例。验证：`mvn -B clean verify` 34 用例全绿、`docker compose config` 两种 profile 均 exit 0；容器内真实读写待 Docker 引擎可用后补跑。 **2026-11-26 水平扩展第二步容器侧改造（Task-E022）已完成配置与文档**：backend 去掉固定容器名、`ports` 改 `expose`、Nginx 由静态 `upstream` 改为 `resolver 127.0.0.11` + 变量 `proxy_pass`，`docker compose up -d --scale backend=N` 自此可用且流量真正分摊；`nginx -t` 两份配置实测通过、`docker compose config` 两种 profile 均 exit 0，多副本运行期验收（分摊 / SSE / 跨副本限流）待引擎恢复后补跑。
+P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信息架构收敛）；**已进入发布阶段（P3）** —— Task-E018 容器化产物 + Task-E019 上线安全加固（CORS / HTTPS+HSTS / Redis 认证）已落地，待 Docker 引擎就绪补跑容器全链路验收。**2026-11-17 结构工程化改造（P0 四项）已完成**：springdoc 顶级键修正 + 生产 profile 隔离、GitHub Actions CI 上线、前端 Vitest 最小测试（24 用例）、后端包名迁移 `com.example.techcommunity` → `com.fuljack.community`。**P1 结构可讲性改造已完成（4 项全部落地，2026-11-18）**：数据库迁移由 Flyway 接管（`db/migration/V1__baseline.sql` + 老库 baseline 兼容）、OpenAPI 契约导出（`docs/openapi/openapi.json` + `frontend/src/types/generated.ts` + CI 漂移检测）、后端按业务域垂直切包（8 个业务域 + `common`/`infra`）、前端按业务域垂直切（`app` / `features` 6 域 / `shared` / `admin`）。前后端结构叙事现已一致。**P1 端到端验收已通过（2026-11-18，12 项全通过 / 0 失败 / 0 无法验证）**：后端 `mvn -B verify` 34 用例 0 失败；OpenAPI 契约与生成类型 md5 零漂移，`npm run gen:types` 重生成后字节不变；Flyway 全新建库迁移成功、老库 baseline 兼容分支不重跑 V1；真实 SQL 路径 4 个公开读接口与 5 个鉴权管理接口全部 `code=200`，留言写入读回正常；启动日志中 SQL 绑定异常 / 类型别名 / 语法错误命中均为 0；前端 `npm run test` 24 用例全绿、`npm run build` 通过，预览下 `/` `/projects` `/blog/*` `/admin/login` `/resume` `/search` 全 200。 **2026-11-24 水平扩展第一步（Task-E021）已完成代码与文档改造**：持久层由 SQLite 迁回 **MySQL 8.0**（InnoDB / utf8mb4 / utf8mb4_0900_ai_ci），Flyway 以 `V1__baseline.sql` 承接版本化建表，`mysql` 服务纳入 compose（健康检查 + `./.data/mysql` 数据卷 + `depends_on: service_healthy`），backend 去文件化、连接信息全部走 `MYSQL_*` 环境变量，MyBatis-Plus 方言改 `DbType.MYSQL` —— 后端自此无状态，可横向复制多实例。验证：`mvn -B clean verify` 34 用例全绿、`docker compose config` 两种 profile 均 exit 0；容器内真实读写待 Docker 引擎可用后补跑。 **2026-11-26 水平扩展第二步容器侧改造（Task-E022）已完成配置与文档**：backend 去掉固定容器名、`ports` 改 `expose`、Nginx 由静态 `upstream` 改为 `resolver 127.0.0.11` + 变量 `proxy_pass`，`docker compose up -d --scale backend=N` 自此可用且流量真正分摊；`nginx -t` 两份配置实测通过、`docker compose config` 两种 profile 均 exit 0，多副本运行期验收（分摊 / SSE / 跨副本限流）待引擎恢复后补跑。 **2026-11-26 水平扩展第三步（Task-E023）已完成并实测通过**：Redis 由单节点升级为 **Sentinel 主从（1 主 + 2 从 + 2 哨兵，quorum=2）**，后端切 Lettuce Sentinel 模式后自动跟随 `+switch-master`，故障转移无需重启；`sentinel failover` 实测 30 秒内完成主节点切换，两从自动改挂新主并 `master_link_status:up`，切换期间 `/api/test/redis` 经 Nginx 连续 3 次 200。链路中最后一处单点故障（Redis）至此消除；编排切 Swarm / K8s 未做，仍在单机 compose 上运行。
 
 ## 已完成
 
@@ -62,8 +62,45 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 - [x] Task-E019 上线安全加固（2026-11-11）：补齐三项上线硬缺口 —— ① **CORS 白名单化**（移除 `allowedOriginPatterns("*")`，改 `app.cors.allowed-origins` / `CORS_ALLOWED_ORIGINS` 精确来源，含通配符条目丢弃并 WARN，白名单为空即不注册 CORS 映射）；② **HTTPS + HSTS**（新增 `frontend/nginx-https.conf` + compose `https` profile：80 全量 301 → 443 TLSv1.2/1.3 + HSTS 1 年 + `nosniff`/`X-Frame-Options`/`Referrer-Policy`/`Permissions-Policy`）；③ **Redis 认证**（`REDIS_PASSWORD` 非空时 compose 以 `--requirepass` 启动、healthcheck 带 `--no-auth-warning` 适配）。默认 HTTP 部署行为零变化；`mvn package` / `npm run build` / `docker compose config`（默认与 `--profile https`）全部通过
 - [x] Task-E021 持久层迁 MySQL（2026-11-24，水平扩展第一步）：`mysql-connector-j` + `flyway-mysql` 依赖、`application.yml` 数据源/Flyway 段改写、`V1__baseline.sql` 重写为 MySQL 非幂等 DDL（7 表 + 12 索引 + 种子）、`DbType.MYSQL`、compose 新增 `mysql` 服务（`mysql:8.0` + 健康检查 + `./.data/mysql` + 启动顺序）、`backend/Dockerfile` 去 `SQLITE_PATH`、`OpenApiContractTest` 改 H2（`MODE=MySQL`）、新增 SQLite→MySQL 数据迁移路径说明（`db/migration/README.md` §9）
 - [x] Task-E022 后端多副本运行（2026-11-26，水平扩展第二步·容器侧）：compose 去 backend `container_name`、`ports: 127.0.0.1:8080` → `expose: "8080"`；`frontend/nginx.conf` 与 `nginx-https.conf` 删 `upstream backend_upstream`，改 `resolver 127.0.0.11 valid=10s ipv6=off` + `set $backend_pool backend:8080` + 变量 `proxy_pass`（字面量域名只解析一次会让扩容失效）；`.env.example` 的 `DB_POOL_MAX_SIZE` 注释改为多副本容量公式。验证：`nginx -t` 两份配置 successful、`docker compose config` 两 profile exit 0；多副本运行期实测待引擎
+- [x] Task-E023 Redis 升级为 Sentinel 主从高可用（2026-11-26，水平扩展第三步）：单节点 `redis` → `redis`（主）+ `redis-replica-1/2` + `redis-sentinel-1/2` 五服务，`quorum=2`；数据卷由 `./.data/redis` bind mount 改三个命名卷（Windows bind mount 下副本全量同步稳定失败）；sentinel 显式 `resolve-hostnames yes`；`application.yml` 新增可选 `spring.data.redis.sentinel.master/nodes`（留空即回退单机直连、本地开发零影响）；`.env.example` 补 `REDIS_SENTINEL_MASTER` / `REDIS_SENTINEL_NODES`。验证：八组服务全部 healthy、主从 `connected_slaves:2` 且 `lag=0`、`sentinel failover` 30 秒内完成、后端零重启自动跟随
 
 ## 当前任务
+
+**Task-E023 · Redis 升级为 Sentinel 主从高可用（2026-11-26，水平扩展第三步；代码、配置、容器实测与文档同步均已完成）**
+
+- **背景**：第一步把持久层外移到 MySQL、第二步让 backend 可以复制 N 副本之后，链路里还剩**一处单点：Redis**。它承载的东西比“缓存”重得多 —— AI 会话上下文 `ai:chat:ctx:*`、三级限流键（L1 单用户 5s / L2 单 IP 日配额 / L3 全站日预算）、PV/UV 计数。Redis 一挂，N 个 backend 副本会**同时**失去会话与限流能力：多轮对话串不起来，限流直接放行（这是安全问题，不只是体验问题）。所以第三步不是继续堆副本，而是把共享中间件本身做成高可用。
+- **方案选型（为什么 Sentinel 而不是 Cluster）**：本项目 Redis 里的键全是短生命周期小对象（会话上下文、计数器、限流键），单机内存足够，**没有分片需求**；Cluster 至少要 6 节点并带来槽位/跨槽多键的治理成本，收益不成比例。选 **Sentinel 主从：1 主 + 2 从 + 2 哨兵（quorum=2）** —— 单节点宕机能在秒级自动恢复，且哨兵本身也用两个实例避免“治单点的东西自己变成单点”。
+- **改动清单**：
+  - `docker-compose.yml`：原单个 `redis` 服务拆为五个 ——
+    - `redis`（`container_name: tc-redis-master`）：主节点，`--appendonly yes`，`requirepass` 走条件分支（口令空则不加），宿主机映射 `127.0.0.1:${REDIS_HOST_PORT:-6380}:6379`；
+    - `redis-replica-1` / `redis-replica-2`：`--replicaof redis 6379` + `--masterauth`，healthcheck 要求 **`role:slave` 且 `master_link_status:up`**（只 ping 通不能证明同步正常）；
+    - `redis-sentinel-1` / `redis-sentinel-2`：启动时生成 `/tmp/sentinel.conf`，`sentinel monitor mymaster redis 6379 2`、`down-after-milliseconds 5000`、`failover-timeout 60000`、`parallel-syncs 1`、口令非空时补 `sentinel auth-pass`；**显式 `sentinel resolve-hostnames yes`**；不发布宿主机端口；
+    - 数据卷：`./.data/redis` bind mount → 三个命名卷 `redis-data` / `redis-replica-1-data` / `redis-replica-2-data`。
+  - `backend/src/main/resources/application.yml`：`spring.data.redis` 下新增可选 `sentinel.master` / `sentinel.nodes`（`${REDIS_SENTINEL_MASTER:}` / `${REDIS_SENTINEL_NODES:}`，**刻意不给默认值**）—— `nodes` 非空即走 Sentinel 拓扑发现，留空则完全回退原来的 `host`/`port` 单机直连，本地 IDE 开发行为零变化。
+  - `.env.example`：新增 `REDIS_SENTINEL_MASTER=mymaster`、`REDIS_SENTINEL_NODES=redis-sentinel-1:26379,redis-sentinel-2:26379`（注释说明留空 = 单机模式）、`REDIS_HOST_PORT=6380`（原 6379 常被本机 Windows 版 redis-server 占用）。
+  - **零 Java 代码改动**：`ArticleServiceImpl` / `MessageServiceImpl` / `StatsServiceImpl` / `RedisUtil` / `TestController` 都只注入 `StringRedisTemplate`，Lettuce 的 Sentinel 支持由 Spring Boot 自动配置接管，切换拓扑不需要改业务代码 —— 这正是当初统一走 `RedisUtil` 的收益。
+- **四个非显然的坑（都已在本轮踩到并修掉）**：
+  1. **主节点服务名仍叫 `redis`**：不改成 `redis-master`，否则 `REDIS_HOST=redis` 与本地 `docker compose up -d mysql redis` 的开发路径都要跟着改。容器名可以叫 `tc-redis-master`，服务名不行。
+  2. **Windows 上 Redis 数据不能再用 bind mount**：副本首次全量同步时主节点会把 RDB 落盘再让副本加载，Docker Desktop(Windows) 的 bind mount 上“同一进程刚写出的文件立刻读回”不成立，两从会稳定卡在 `Failed trying to load the MASTER synchronization DB from disk` 无限重连、healthcheck 永远 failing。换命名卷后一次通过。
+  3. **`resolve-hostnames` 必须显式打开**：Redis 6.2+ 默认 `resolve-hostnames no`，`sentinel monitor mymaster redis 6379 2` 里写主机名会直接 FATAL 退出。
+  4. **口令要四处同步**：主节点 `requirepass`、从节点 `requirepass` + `masterauth`、哨兵 `sentinel auth-pass`、客户端 `spring.data.redis.password`。少一处，故障转移后连上的新主就会 `NOAUTH`。
+- **验证（本机 Docker Engine 29.7.2，全部为真实容器实测）**：
+
+  | 项 | 结果 |
+  | --- | --- |
+  | `docker compose config`（默认 / `--profile https`） | exit 0，八组服务、哨兵 `monitor`/`auth-pass` 条件分支、三个数据卷、`depends_on` 链均正确解析 |
+  | 启动链 | `mysql + redis 主 healthy → redis 从×2 + 哨兵×2 healthy → backend healthy → frontend`，`docker ps` 全部 10 个容器 `Up (healthy)` |
+  | 主从复制 | 主 `connected_slaves:2`，两从 `state=online`、`lag=0`，三节点 `master_repl_offset` 一致（101683） |
+  | 哨兵互相发现 | 两哨兵各看到对方 + 2 个从，`get-master-addr-by-name mymaster` 返回同一地址 |
+  | 故障转移演练 | `sentinel failover mymaster` → OK，30 秒内完成：主从 `172.18.0.9` 切到 `172.18.0.6`，两从自动 `replicaof` 新主、`master_link_status:up` |
+  | 后端自动跟随 | 切换后经 Nginx 打 `/api/test/redis` 连续 3 次 200（`connected:true`、`set/get` 正常），**backend 三个副本均未重启**；新主上可见 2 条 Lettuce 连接 |
+
+- **已知遗留（如实记录）**：
+  - 采用**异步复制**、未启用 `min-replicas-to-write` / `WAIT`：故障转移可能丢掉最后几百毫秒的写入。丢的是会话上下文与限流计数这类可重建数据，业务可接受；换成同步复制会拖慢每一次写，不划算。
+  - 故障转移期间（判定下线 5s + 提升 + 客户端刷新拓扑）存在**秒级不可写窗口**，期间写入请求会报错。属于哨兵模式的固有语义，未做客户端重试兜底。
+  - 8 小时长稳、主从延迟压测、跨主机部署均**未做**，本轮只做单机短时验证。
+  - **编排切 Swarm / K8s 未做**：第三步原规划里“compose → Swarm/K8s”属可选分支，本轮只完成 Redis HA 部分，生产编排仍是单机 compose。
+- **文档同步**：`docs/DEPLOYMENT.md`（拓扑图改八组服务、端口表、§五数据持久化改命名卷、§六健康检查与启动顺序、新增 §6.2 Redis Sentinel 主从高可用、§九排障补 6 条、§10.2 Redis 认证重写为四处口令同步表、§11.3 实测记录）、`docs/DOCKER_SETUP.md`（容器名 `tc-redis-master`、宿主机端口 6380、新增 Redis 主从哨兵运维小节、数据持久化改命名卷）、`docs/TECH_STACK.md`（3.4 扩为「Redis 7 + Sentinel 主从」、架构图与安全基线）、`README.md`（技术栈、容器清单、启动顺序、横向扩容表补 Redis HA 行、常用命令）、`docs/PROBLEM_RESOLUTION.md`（本轮新增两条经验）、本文档。
 
 **Task-E021 · 持久层由 SQLite 迁回 MySQL 8.0（2026-11-24 代码与文档完成；2026-11-26 引擎恢复后容器内实测已补）**
 

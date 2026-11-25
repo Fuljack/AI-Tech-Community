@@ -14,7 +14,7 @@ AIGC:
 [![Release v0.2.0](https://img.shields.io/badge/release-v0.2.0-2ea44f?logo=github)](https://github.com/Fuljack/AI-Tech-Community/releases/tag/v0.2.0)
 [![更新公告](https://img.shields.io/badge/%E6%9B%B4%E6%96%B0%E5%85%AC%E5%91%8A-Releases-blue)](https://github.com/Fuljack/AI-Tech-Community/releases/tag/v0.2.0)
 
-> AI 增强型个人开发者主页（Vue3 + Spring Boot + **MySQL 8.0** + Redis + LLM）
+> AI 增强型个人开发者主页（Vue3 + Spring Boot + **MySQL 8.0** + **Redis Sentinel 主从** + LLM）
 >
 > [更新公告 · v0.2.0](https://github.com/Fuljack/AI-Tech-Community/releases/tag/v0.2.0) — P1 结构可讲性改造：Flyway 迁移 / OpenAPI 契约工程化 / 前后端业务域垂直切
 
@@ -31,9 +31,9 @@ AIGC:
 | 层 | 选型 |
 | --- | --- |
 | 前端 | Vue 3 + TypeScript + Vite + Pinia + Vue Router + Tailwind |
-| 后端 | Spring Boot 3 + MyBatis Plus + **MySQL 8.0**（Flyway 迁移）+ Redis 7 + JWT |
+| 后端 | Spring Boot 3 + MyBatis Plus + **MySQL 8.0**（Flyway 迁移）+ Redis 7（Sentinel 主从）+ JWT |
 | AI | DeepSeek / GPT（OpenAI 兼容协议）+ SSE 流式 |
-| 基础设施 | Docker + docker-compose（MySQL + Redis + Nginx） |
+| 基础设施 | Docker + docker-compose（MySQL + Redis 主从哨兵 + Nginx） |
 
 ---
 
@@ -61,7 +61,7 @@ AI-Tech-Community/
 │           └── db/migration/  # Flyway 迁移脚本（V1__baseline.sql 基线 + V0 模板）
 ├── frontend/                 # Vue3 前端
 │   └── src/{views,components,api,stores,router,utils,types}
-├── docker-compose.yml        # mysql + redis + backend + frontend 编排
+├── docker-compose.yml        # mysql + redis(主/从×2/哨兵×2) + backend(可 N 副本) + frontend 编排
 └── .data/                    # 容器数据持久化目录（git 忽略）
 ```
 
@@ -80,7 +80,7 @@ AI-Tech-Community/
 
 ```powershell
 cd D:\项目\AI-Tech-Community
-docker compose up -d mysql redis   # 本地开发要 MySQL + Redis；全栈容器化见下方「一键部署」
+docker compose up -d mysql redis   # 本地开发只要 MySQL + Redis 主节点；从节点/哨兵仅全栈时随 compose 一起起
 ```
 
 ### 3. 启动后端（Flyway 自动建表 + 灌种子）
@@ -118,13 +118,13 @@ npm run dev
 
 ## 一键部署（容器化全栈）
 
-不想在本机装 JDK / Node，用四个容器跑完整站点：`frontend(Nginx) + backend(JRE 17) + mysql(8.0) + redis`。
+不想在本机装 JDK / Node，用容器跑完整站点：`frontend(Nginx) + backend(JRE 17，可 N 副本) + mysql(8.0) + Redis(1 主 2 从 + 2 哨兵)`，共八组服务。
 
 ```powershell
 cd D:\项目\AI-Tech-Community
 Copy-Item .env.example .env        # 至少填 JWT_SECRET / MYSQL_PASSWORD / MYSQL_ROOT_PASSWORD；LLM_API_KEY 可留空（AI 走兜底话术）
 docker compose up -d --build       # 首次 5~10 分钟，依赖层会被缓存
-docker compose ps                  # 四个服务依次 healthy（mysql/redis 先，backend 后，frontend 最后）
+docker compose ps                  # 依次 healthy：mysql/redis 主 → redis 从×2 + 哨兵×2 → backend → frontend
 ```
 
 访问 **http://localhost:8082**（端口由 `.env` 的 `WEB_PORT` 决定）。
@@ -136,7 +136,8 @@ docker compose ps                  # 四个服务依次 healthy（mysql/redis �
 | 访问入口 | 前端 `:5173` 直连后端 `:8080`（Vite 代理） | 只开 `:8082`，`/api/` 由 Nginx 反代；后端 8080 **不发布宿主机端口**（`expose`），仅 `tc-net` 内可达 |
 | 数据库 | 容器内 MySQL，`127.0.0.1:3307` 映射到宿主机 | 同一套 MySQL 服务，数据卷 `./.data/mysql` → `/var/lib/mysql`，容器重建不丢 |
 | 密钥 | 环境变量 / 管理页 | 同样只在运行时注入，**不写进镜像层** |
-| 启动顺序 | 手动 | `mysql healthy + redis healthy → backend healthy → frontend`，前端不会吐 502 |
+| 启动顺序 | 手动 | `mysql + redis 主 healthy → redis 从×2 + 哨兵×2 healthy → backend healthy → frontend`，后端等哨兵就绪才起，前端不会吐 502 |
+| Redis 高可用 | 单节点 | 1 主 2 从 + 2 哨兵（quorum=2）：主挂了 5 秒判下线、自动提升新主，后端经 Lettuce 订阅 `+switch-master` 自动跟随，**无需重启** |
 | 横向扩容 | 单进程 | `docker compose up -d --scale backend=N`；后端无状态（会话/限流在 Redis、图片走共享 `./uploads`），Nginx 按 Docker DNS 动态发现副本 |
 
 完整参数、数据迁移、排障见 **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)**。
@@ -150,16 +151,17 @@ docker compose ps                  # 四个服务依次 healthy（mysql/redis �
 docker compose ps
 docker compose logs -f backend
 docker compose stop
-docker compose down       # 停全部，保留 MySQL / Redis 数据
-docker compose down -v    # ⚠️ 连 MySQL 数据卷与 Redis 数据一起删，库内数据会丢
+docker compose down       # 停全部，保留 MySQL 数据目录与 Redis 三个命名卷
+docker compose down -v    # ⚠️ 连 MySQL 数据目录与 Redis 三个命名卷一起删，库内数据会丢
 
-# 进入 redis
-docker exec -it tc-redis redis-cli
+# 进入 redis（当前主节点；failover 后主可能已漂移，先用哨兵查真实地址）
+docker exec -it tc-redis-sentinel-1 redis-cli -p 26379 sentinel get-master-addr-by-name mymaster
+docker exec -it tc-redis-master redis-cli
 
 # 重置数据库（清空 MySQL 数据卷 → 重启 backend 由 Flyway 重新建表 + 灌种子）
 # 注意：正常重启不会动你的数据；只有想完全清空时才用下面这条
 docker compose down -v
-docker compose up -d mysql redis backend
+docker compose up -d mysql redis backend   # 只起主节点=单机直连模式（未注入 REDIS_SENTINEL_NODES 时后端自动回退）
 ```
 
 ---
@@ -175,6 +177,8 @@ docker compose up -d mysql redis backend
 - ✅ Task-A003 数据库初始化（init.sql + 种子数据）
 - ✅ 数据库切换 MySQL → SQLite（零运维单文件库，历史）→ **2026-11-24 迁回 MySQL 8.0**（水平扩展第一步，见下方进度）
 - ✅ 数据库切回 MySQL 8.0（水平扩展第一步：持久层迁 MySQL，Flyway 基线改写 + compose 新增 mysql 服务）
+- ✅ 后端多副本运行（水平扩展第二步：去 container_name + `expose`、Nginx 改 DNS 动态解析副本、`--scale backend=N` 实测通过）
+- ✅ Redis 升级为 Sentinel 主从高可用（水平扩展第三步：1 主 + 2 从 + 2 哨兵，quorum=2，故障转移实测 30 秒内完成，消除链路最后一处单点）
 - ✅ Task-B004 首页
 - ✅ Task-B005 个人介绍页
 - ✅ Task-B006 项目展示页

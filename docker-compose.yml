@@ -2,13 +2,18 @@
 # AI-Tech-Community · 一键部署（Task-E018）
 #
 # 全栈启动：  docker compose up -d --build
+#             （7 个服务：mysql / redis 主 / 2 从 / 2 哨兵 / backend / frontend，+ https profile 时 8 个）
 # 看状态：    docker compose ps
 # 看日志：    docker compose logs -f backend
 # 全停：      docker compose down
 # 连数据一起清：docker compose down -v      ← 会删除 MySQL 数据卷、Redis 数据与上传图片所在卷
 #
-# 只想起本地开发用的 Redis：docker compose up -d redis
+# 只想起本地开发用的 Redis（单机，不起主从/哨兵）：docker compose up -d redis
 #   （后端本地跑时连 localhost:6379，与本服务映射的 127.0.0.1:6379 一致）
+# 起完整 Redis 高可用拓扑（1 主 2 从 2 哨兵）：
+#   docker compose up -d redis redis-replica-1 redis-replica-2 redis-sentinel-1 redis-sentinel-2
+# 看哨兵认定谁是主：
+#   docker compose exec redis-sentinel-1 redis-cli -p 26379 sentinel get-master-addr-by-name mymaster
 #
 # 密钥一律走 .env（已被 .gitignore 忽略），模板见 .env.example
 # ============================================================
@@ -58,10 +63,14 @@ services:
     networks:
       - tc-net
 
-  # ---------- Redis：限流计数 / AI 会话上下文 / PV·UV ----------
+  # ---------- Redis 主节点（水平扩展第三步 · Sentinel 主从，Task-E023）----------
+  # 拓扑：redis(主) + redis-replica-1/2(从) + redis-sentinel-1/2(哨兵，quorum=2)。
+  # 服务名刻意仍叫 `redis`：本地开发只想起一个 Redis 时 `docker compose up -d redis`
+  # 保持可用；此时后端不注入 REDIS_SENTINEL_NODES，按单机模式直连（行为不变）。
+  # 数据卷沿用 ./.data/redis：升级不清档，旧 AOF 直接作为主节点数据继续用。
   redis:
     image: redis:7-alpine
-    container_name: tc-redis
+    container_name: tc-redis-master
     restart: unless-stopped
     environment:
       # 与后端共用同一口令（Task-E019）：非空 → 启动追加 --requirepass；空 → 保持无密码
@@ -80,10 +89,19 @@ services:
           exec redis-server --appendonly yes
         fi
     ports:
-      # 只绑回环，避免把 Redis 暴露到局域网 / 公网
-      - "127.0.0.1:6379:6379"
+      # 只绑回环，避免把 Redis 暴露到局域网 / 公网。
+      # 默认 6380 而非 6379：本机常驻的 Windows 版 redis-server（C:\Program Files\Redis）
+      # 会占住 6379，导致主容器 "ports are not available / bind: access forbidden" 起不来。
+      # 容器间通信一律走服务名 redis:6379，这个宿主端口只给本机调试客户端用。
+      - "127.0.0.1:${REDIS_HOST_PORT:-6380}:6379"
     volumes:
-      - ./.data/redis:/data
+      # 必须用 docker 命名卷，不能像 MySQL 那样 bind mount 到 ./.data：
+      # Docker Desktop（Windows）在 bind mount 上对「同一进程刚写出的 RDB 立刻读回」
+      # 语义不成立，副本全量同步会稳定失败在
+      # "Failed trying to load the MASTER synchronization DB from disk"（已实测）。
+      # 主节点今天不触发该路径，但一旦 failover 降级为副本就会立刻踩到，故统一用命名卷。
+      # 备份：docker run --rm -v ai-tech-community_redis-data:/d -v "$PWD":/b alpine tar czf /b/redis-data.tgz -C /d .
+      - redis-data:/data
     healthcheck:
       # 有口令必须带 -a 才能通过；--no-auth-warning 避免口令泄露到日志
       test:
@@ -91,6 +109,193 @@ services:
         - if [ -n "$$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" ping | grep -q PONG; else redis-cli ping | grep -q PONG; fi
       interval: 10s
       timeout: 5s
+      retries: 10
+    networks:
+      - tc-net
+
+  # ---------- Redis 从节点 ×2（只读副本，主挂掉后可被哨兵提升）----------
+  # 不发布宿主机端口：副本只服务主从复制与故障转移，外部一律经后端/Sentinel 访问主节点。
+  # masterauth 必填——副本要连主节点做全量/增量同步，主节点设了口令时不带 masterauth 会
+  # 一直停在 MASTERDOWN / master_link_status:down。
+  redis-replica-1:
+    image: redis:7-alpine
+    container_name: tc-redis-replica-1
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          echo "[redis-replica-1] 以认证模式复制 redis:6379"
+          exec redis-server --replicaof redis 6379 \
+            --requirepass "$$REDIS_PASSWORD" --masterauth "$$REDIS_PASSWORD"
+        else
+          echo "[redis-replica-1] 无密码模式复制 redis:6379"
+          exec redis-server --replicaof redis 6379
+        fi
+    volumes:
+      - redis-replica-1-data:/data
+    depends_on:
+      redis:
+        # 主节点必须先健康，否则副本首次同步直接失败并进入重试循环
+        condition: service_healthy
+    healthcheck:
+      # 只看 PONG 不够：副本起来但复制链断（master_link_status:down）时读到的仍是旧数据，
+      # 这里同时要求 role=slave 且链接状态 up，避免「容器 healthy 但数据是脏的」
+      test:
+        - CMD-SHELL
+        - |
+          if [ -n "$$REDIS_PASSWORD" ]; then
+            redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" info replication | grep -q "role:slave" &&
+            redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" info replication | grep -q "master_link_status:up"
+          else
+            redis-cli info replication | grep -q "role:slave" &&
+            redis-cli info replication | grep -q "master_link_status:up"
+          fi
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 10
+    networks:
+      - tc-net
+
+  redis-replica-2:
+    image: redis:7-alpine
+    container_name: tc-redis-replica-2
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          echo "[redis-replica-2] 以认证模式复制 redis:6379"
+          exec redis-server --replicaof redis 6379 \
+            --requirepass "$$REDIS_PASSWORD" --masterauth "$$REDIS_PASSWORD"
+        else
+          echo "[redis-replica-2] 无密码模式复制 redis:6379"
+          exec redis-server --replicaof redis 6379
+        fi
+    volumes:
+      - redis-replica-2-data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          if [ -n "$$REDIS_PASSWORD" ]; then
+            redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" info replication | grep -q "role:slave" &&
+            redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" info replication | grep -q "master_link_status:up"
+          else
+            redis-cli info replication | grep -q "role:slave" &&
+            redis-cli info replication | grep -q "master_link_status:up"
+          fi
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 10
+    networks:
+      - tc-net
+
+  # ---------- Redis Sentinel ×2（哨兵，quorum=2）----------
+  # 哨兵本身无数据、只做「监控 + 选举 + 通知客户端新主地址」。配置文件在容器内 /tmp 生成：
+  #   - 哨兵必须能重写自己的配置文件（failover 后写入新 master 地址），/tmp 可写；
+  #   - 刻意不给哨兵设 requirepass，也不发布宿主机端口：哨兵只在 tc-net 内网可达，
+  #     密码只用于 sentinel auth-pass 连主节点；哨兵端口对外不可达，攻击面为零。
+  # quorum 必须为 2（哨兵总数 2，两者一致才判定客观下线），否则单哨兵网络抖动会误切主。
+  redis-sentinel-1:
+    image: redis:7-alpine
+    container_name: tc-redis-sentinel-1
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_SENTINEL_MASTER: ${REDIS_SENTINEL_MASTER:-mymaster}
+      # 主节点主机名/端口：必须是 tc-net 内可达的服务名，不能用 127.0.0.1
+      REDIS_MASTER_HOST: redis
+      REDIS_MASTER_PORT: "6379"
+    command:
+      - sh
+      - -c
+      - |
+        CONF=/tmp/sentinel.conf
+        {
+          echo "port 26379"
+          echo "dir /tmp"
+          # Redis 6.2+ 默认 resolve-hostnames no：此时 sentinel monitor 只接受 IP，
+          # 写主机名会直接 FATAL "Can't resolve instance hostname"（实测踩过）。
+          # 容器环境 IP 会变，只能用服务名，因此必须显式打开。
+          echo "sentinel resolve-hostnames yes"
+          echo "sentinel monitor $${REDIS_SENTINEL_MASTER} $${REDIS_MASTER_HOST} $${REDIS_MASTER_PORT} 2"
+          echo "sentinel down-after-milliseconds $${REDIS_SENTINEL_MASTER} 5000"
+          echo "sentinel failover-timeout $${REDIS_SENTINEL_MASTER} 60000"
+          echo "sentinel parallel-syncs $${REDIS_SENTINEL_MASTER} 1"
+          if [ -n "$$REDIS_PASSWORD" ]; then
+            echo "sentinel auth-pass $${REDIS_SENTINEL_MASTER} $$REDIS_PASSWORD"
+          fi
+        } > $$CONF
+        echo "[redis-sentinel-1] 监视 $${REDIS_SENTINEL_MASTER} -> $${REDIS_MASTER_HOST}:$${REDIS_MASTER_PORT} (quorum=2)"
+        exec redis-server $$CONF --sentinel
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # 仅 ping 通只能说明进程活着；要求哨兵已真正掌握主节点地址才算健康
+      test:
+        - CMD-SHELL
+        - redis-cli -p 26379 sentinel get-master-addr-by-name $${REDIS_SENTINEL_MASTER} | grep -qE '^[0-9a-zA-Z_.-]+$'
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 10
+    networks:
+      - tc-net
+
+  redis-sentinel-2:
+    image: redis:7-alpine
+    container_name: tc-redis-sentinel-2
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_SENTINEL_MASTER: ${REDIS_SENTINEL_MASTER:-mymaster}
+      REDIS_MASTER_HOST: redis
+      REDIS_MASTER_PORT: "6379"
+    command:
+      - sh
+      - -c
+      - |
+        CONF=/tmp/sentinel.conf
+        {
+          echo "port 26379"
+          echo "dir /tmp"
+          # Redis 6.2+ 默认 resolve-hostnames no：此时 sentinel monitor 只接受 IP，
+          # 写主机名会直接 FATAL "Can't resolve instance hostname"（实测踩过）。
+          # 容器环境 IP 会变，只能用服务名，因此必须显式打开。
+          echo "sentinel resolve-hostnames yes"
+          echo "sentinel monitor $${REDIS_SENTINEL_MASTER} $${REDIS_MASTER_HOST} $${REDIS_MASTER_PORT} 2"
+          echo "sentinel down-after-milliseconds $${REDIS_SENTINEL_MASTER} 5000"
+          echo "sentinel failover-timeout $${REDIS_SENTINEL_MASTER} 60000"
+          echo "sentinel parallel-syncs $${REDIS_SENTINEL_MASTER} 1"
+          if [ -n "$$REDIS_PASSWORD" ]; then
+            echo "sentinel auth-pass $${REDIS_SENTINEL_MASTER} $$REDIS_PASSWORD"
+          fi
+        } > $$CONF
+        echo "[redis-sentinel-2] 监视 $${REDIS_SENTINEL_MASTER} -> $${REDIS_MASTER_HOST}:$${REDIS_MASTER_PORT} (quorum=2)"
+        exec redis-server $$CONF --sentinel
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - redis-cli -p 26379 sentinel get-master-addr-by-name $${REDIS_SENTINEL_MASTER} | grep -qE '^[0-9a-zA-Z_.-]+$'
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
       retries: 10
     networks:
       - tc-net
@@ -113,6 +318,10 @@ services:
         # 必须先等 MySQL 健康（库和用户建好、能接受连接），否则 Flyway 启动即失败
         condition: service_healthy
       redis:
+        # 主节点健康即可（哨兵模式下的实际读写地址由哨兵下发，见下方 REDIS_SENTINEL_NODES）
+        condition: service_healthy
+      redis-sentinel-1:
+        # 等至少一个哨兵完成 master 发现，否则首次连接会问不到主地址
         condition: service_healthy
     environment:
       TZ: Asia/Shanghai
@@ -131,9 +340,17 @@ services:
       #   要上 10 个副本就把这里调到 10（10 × 10 = 100），别靠 MySQL 顶参数硬扛。
       DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-20}
       DB_POOL_MIN_IDLE: ${DB_POOL_MIN_IDLE:-5}
+      # ---- Redis 连接（水平扩展第三步 · Task-E023）----
+      # 两种模式由 REDIS_SENTINEL_NODES 一个变量切换，不需要维护两份 compose：
+      #   非空 → 走 Sentinel 拓扑发现（本文件默认值，容器内固定走这条）
+      #   留空 → 直连 REDIS_HOST:REDIS_PORT 单机（IDE 本地跑后端时的默认行为）
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      # 哨兵监视的主节点名，必须与 sentinel monitor 的 master-name 完全一致
+      REDIS_SENTINEL_MASTER: ${REDIS_SENTINEL_MASTER:-mymaster}
+      # 哨兵地址列表（逗号分隔 host:port）。至少给 2 个，否则哨兵全挂时无法发现新主
+      REDIS_SENTINEL_NODES: ${REDIS_SENTINEL_NODES:-redis-sentinel-1:26379,redis-sentinel-2:26379}
       # 跨域来源白名单（逗号分隔）。默认同源部署（Nginx 反代 /api）不触发跨域，
       # 因此默认空 = 不开放任何跨域来源（绝不回落 "*"）；仅前端独立域名直连后端时才需填写
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
@@ -234,3 +451,10 @@ services:
 networks:
   tc-net:
     driver: bridge
+
+volumes:
+  # Redis 数据卷全部用命名卷（原因见 redis 服务 volumes 注释）：
+  # 主节点承载 AOF 持久化，副本只存复制缓存，可随时由主节点重建
+  redis-data:
+  redis-replica-1-data:
+  redis-replica-2-data:

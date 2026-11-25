@@ -1258,6 +1258,50 @@ Editor
 
 ---
 
+### ✅ Task-E021 · 持久层由 SQLite 迁 MySQL 8.0（水平扩展第一步 · 2026-11-24）
+
+```
+[ ] docker-compose.yml 增 mysql 服务（mysql:8.0 + 健康检查 + ./.data/mysql 数据卷 + 字符集/时区参数）
+[ ] backend 连接信息全部走 MYSQL_* 环境变量，去掉 SQLITE_PATH
+[ ] MyBatis-Plus 方言 DbType.SQLITE → DbType.MYSQL
+[ ] Flyway 接管建表（V1__baseline.sql 基线，baseline-on-migrate + validate-on-migrate + clean-disabled）
+[ ] 契约测试改用 H2（MODE=MySQL），mvn -B clean verify 34 用例全绿
+[ ] 容器内真实读写实测：backend 日志 Successfully applied 1 migration
+```
+
+---
+
+### ✅ Task-E022 · 后端多副本运行（水平扩展第二步 · 2026-11-26）
+
+```
+[ ] backend 去掉 container_name，ports → expose: "8080"
+[ ] frontend/nginx.conf + nginx-https.conf：删 static upstream，改 resolver 127.0.0.11 + $backend_pool 变量 proxy_pass
+[ ] .env.example 补多副本容量公式（副本数 × DB_POOL_MAX_SIZE < MySQL max_connections）
+[ ] 运行期实测：--scale backend=3 三副本 healthy，30 次请求按 9/11/10 分散，SSE 帧完整，跨副本限流 42902，uploads 跨副本共享
+[ ] 文档同步：DEPLOYMENT / DOCKER_SETUP / API_DOCUMENT / README / TECH_STACK / CURRENT_STATUS
+```
+
+---
+
+### ✅ Task-E023 · Redis 升级为 Sentinel 主从高可用（水平扩展第三步 · 2026-11-26）
+
+```
+[ ] docker-compose.yml：redis 单服务 → redis（主）+ redis-replica-1/2 + redis-sentinel-1/2
+    [ ] 主节点保留服务名 redis（本地开发路径不变），container_name = tc-redis-master
+    [ ] 从节点 --replicaof redis 6379 + --masterauth；healthcheck 校验 role:slave 且 master_link_status:up
+    [ ] 哨兵 sentinel monitor mymaster redis 6379 2（quorum=2），显式 resolve-hostnames yes
+    [ ] 数据卷由 ./.data/redis bind mount → 三个命名卷（Windows 下 bind mount 会导致全量同步失败）
+    [ ] 宿主机端口 6379 → REDIS_HOST_PORT=6380（避开本机 Windows 版 redis-server）
+[ ] application.yml：新增可选 spring.data.redis.sentinel.{master,nodes}，留空即回退单机直连
+[ ] .env.example：REDIS_SENTINEL_MASTER / REDIS_SENTINEL_NODES / REDIS_HOST_PORT
+[ ] Java 代码零改动（统一注入 StringRedisTemplate，由 Spring Boot 自动配置接管 Lettuce Sentinel）
+[ ] 验收：八组服务全部 healthy、主从 connected_slaves:2 且 lag=0、sentinel failover 30 秒内完成、后端零重启自动跟随
+[ ] 未做：同步复制（WAIT/min-replicas-to-write）、长稳压测、编排切 Swarm/K8s
+[ ] 文档同步：DEPLOYMENT / DOCKER_SETUP / TECH_STACK / CURRENT_STATUS / PROJECT_DESIGN / DATABASE_DESIGN / DEVELOPMENT_PLAN / API_DOCUMENT / PROBLEM_RESOLUTION / README
+```
+
+---
+
 ## 六、依赖关系图
 
 ```

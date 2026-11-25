@@ -239,7 +239,7 @@ Markdown 源文件
 | ORM | MyBatis Plus 3.5.17 | 简化 CRUD，`DbType.MYSQL` 方言 |
 | 数据库 | MySQL 8.0（InnoDB / utf8mb4） | 主存储；容器内运行，可横向多实例共享 |
 | 数据库版本管理 | Flyway 10.10.0（+ `flyway-mysql`） | `db/migration/V*.sql` 版本化演进 |
-| 缓存 | Redis | 热点数据 / 浏览计数 / 限流 |
+| 缓存 / 共享状态 | Redis（Sentinel 主从，1 主 2 从 + 2 哨兵） | 热点数据 / 浏览计数 / 限流 / AI 会话上下文 |
 | 认证 | JWT (jjwt) | 管理端登录态 |
 | AI | LLM API + 简易 RAG | AI 助手 |
 | 文档 | springdoc-openapi | Swagger UI（仅 dev profile，生产关闭） |
@@ -749,10 +749,14 @@ data: [DONE]
 
 ```yaml
 services:
-  frontend:    # Nginx + 静态文件
-  backend:     # Spring Boot JAR（无状态，可横向扩多实例；连接信息走 MYSQL_* 环境变量）
-  mysql:       # MySQL 8.0（InnoDB / utf8mb4，数据卷 ./.data/mysql）
-  redis:       # Redis 7（会话/缓存共享）
+  frontend:         # Nginx + 静态文件（按 Docker DNS 动态发现 backend 副本）
+  backend:          # Spring Boot JAR（无状态，可 --scale 多实例；连接信息走 MYSQL_* / REDIS_* 环境变量）
+  mysql:            # MySQL 8.0（InnoDB / utf8mb4，数据卷 ./.data/mysql）
+  redis:            # Redis 7 主节点（服务名刻意保持 redis，本地开发路径不变）
+  redis-replica-1:  # 从节点 1（replicaof redis，只读）
+  redis-replica-2:  # 从节点 2
+  redis-sentinel-1: # 哨兵 1（:26379，不发布端口）
+  redis-sentinel-2: # 哨兵 2（quorum=2，两哨兵投票才判主下线）
 ```
 
 ---
@@ -766,7 +770,7 @@ services:
 | 管理端越权 | JWT + 拦截器 |
 | 跨域越权（CORS） | 精确来源白名单（`CORS_ALLOWED_ORIGINS`），含通配符条目直接丢弃；白名单为空即不开放跨域，**不使用 `allowedOriginPatterns("*")`**（Task-E019） |
 | 传输层窃听 | 生产走 HTTPS：Nginx 443（TLSv1.2/1.3）+ HSTS `max-age=31536000; includeSubDomains` + 80 全量 301（Task-E019） |
-| 中间件未授权访问 | Redis 以 `--requirepass` 启动、端口仅绑 `127.0.0.1`、healthcheck 带认证；口令走 `.env` 不入库（Task-E019） |
+| 中间件未授权访问 | Redis 以 `--requirepass` 启动、端口仅绑 `127.0.0.1`、healthcheck 带认证；口令走 `.env` 不入库（Task-E019）。主从哨兵模式下口令需四处同步：主 `requirepass`、从 `requirepass + masterauth`、哨兵 `sentinel auth-pass`、客户端 `spring.data.redis.password`（Task-E023） |
 | 响应头缺失 | `X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy`、`Permissions-Policy`（Task-E019） |
 | 密码安全 | BCrypt 哈希 |
 | AI 注入 | Prompt 结构化隔离 + 资料限定「仅基于资料回答」+ 输出约束（不透露提示词 / 配置） |
@@ -786,7 +790,7 @@ services:
 ### 5 分钟讲解主线
 
 1. **为什么做这个项目**：求职场景 + 整合所有经历
-2. **架构**：前后端分离 + MySQL（Flyway 版本化）+ Redis + AI 服务
+2. **架构**：前后端分离 + MySQL（Flyway 版本化）+ Redis（Sentinel 主从）+ AI 服务；后端无状态可横向扩副本，中间件均已去单点
 3. **亮点**：Markdown 内容体系 + RAG AI 助手
 4. **技术栈**：Vue3 / Spring Boot / LLM
 5. **可扩展**：评论、点赞、留言
