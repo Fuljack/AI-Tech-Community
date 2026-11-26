@@ -1,0 +1,408 @@
+﻿# ============================================================
+# AI-Tech-Community · Docker Swarm 编排（Task-E025 · 水平扩展第四步）
+#
+# 与 docker-compose.yml 的关系：
+#   docker-compose.yml  → 本地开发 / 单机演示（docker compose up -d）
+#   docker-stack.yml    → Swarm 生产编排（docker stack deploy）
+# 两份文件不是替代关系，而是同一份服务定义的两种编排形态；compose 侧一行未改，
+# 因此随时可以 `docker stack rm tc` 后回退到 `docker compose up -d`。
+#
+# 用法：
+#   1. 单节点初始化（本机 demo）：docker swarm init
+#   2. 把 .env 注入当前 shell（stack deploy 不做 --env-file，靠 shell 环境插值）：
+#        Get-Content .env | Where-Object { $_ -match '^\s*[A-Za-z_]+=' } | ForEach-Object {
+#          $k,$v = $_ -split '=',2; Set-Item -Path "env:$k" -Value $v }
+#   3. 部署：docker stack deploy -c docker-stack.yml tc
+#   4. 看状态：docker stack services tc / docker stack ps tc
+#   5. 下线：docker stack rm tc
+#
+# 相对 compose 的关键差异（每条都是 Swarm 的硬约束，不是偏好）：
+#   ① 去掉 build —— stack deploy 只接受已存在的镜像，构建必须前置（docker compose build）
+#   ② 去掉 container_name —— Swarm 容器名由 service.slot.taskID 生成，不允许固定名
+#   ③ 去掉 depends_on —— Swarm 无启动顺序编排，改为 restart_policy 自愈重试
+#   ④ 去掉 restart —— 由 deploy.restart_policy 接管（两者共存会冲突）
+#   ⑤ 去掉 expose —— Swarm 里同一网络内服务天然互通，无需声明暴露端口
+#   ⑥ 去掉 profiles: https —— stack 不支持 profile，HTTPS 变体按需另出文件
+#   ⑦ volumes 全部改绝对路径或 external 命名卷 —— Swarm 不解析相对路径
+# ============================================================
+
+version: "3.8"
+
+services:
+  # ---------- MySQL：唯一持久化数据库（1 副本，不做集群）----------
+  # MySQL 单实例无法靠增加副本获得高可用，官方主从/MGR 超出本项目规模，
+  # 因此这里只做「故障自愈」：容器挂了由 Swarm 重新拉起，数据靠命名卷保住。
+  mysql:
+    image: mysql:8.0
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-tech-community-root-change-me}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-tech_community}
+      MYSQL_USER: ${MYSQL_USER:-tech_community}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-tech-community-change-me}
+    volumes:
+      # 命名卷而非 bind mount：Swarm 要求挂载源在所有节点本地存在，
+      # Windows 盘符路径在不同节点上不一致，命名卷才是跨节点可用的那一类。
+      # 卷名由 external 显式指定为 ai-tech-community_mysql-data，
+      # 与 compose 侧共用同一份数据（首次从 ./.data/mysql 导入，见 DEPLOYMENT §12.1）。
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mysqladmin ping -h 127.0.0.1 -u root -p"$$MYSQL_ROOT_PASSWORD" --silent
+      interval: 10s
+      timeout: 5s
+      start_period: 40s
+      retries: 12
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 10s
+        max_attempts: 0
+      update_config:
+        # 有状态服务更新必须一次一个，避免滚动更新同时杀掉主库
+        parallelism: 1
+        order: stop-first
+      placement:
+        constraints:
+          - node.role == manager
+    networks:
+      - tc-net
+
+  # ---------- Redis 主节点（Sentinel 主从拓扑的 master）----------
+  redis:
+    image: redis:7-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          echo "[redis] REDIS_PASSWORD 已设置，启用 --requirepass"
+          exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+        else
+          echo "[redis] 未设置 REDIS_PASSWORD，无密码模式启动（仅限本地开发）"
+          exec redis-server --appendonly yes
+        fi
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - if [ -n "$$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" ping | grep -q PONG; else redis-cli ping | grep -q PONG; fi
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 5s
+        max_attempts: 0
+      update_config:
+        parallelism: 1
+        order: stop-first
+    networks:
+      - tc-net
+
+  # ---------- Redis 从节点 ×2 ----------
+  # 注意：不要把 replicas 写成 2 —— 每个副本都需要独立的 /data 卷，
+  # 共用一份 AOF 会让两个从节点写同一份文件。这里用两个独立服务 + 独立卷，
+  # 与服务名一一对应，故障时也便于按名字定位。
+  redis-replica-1:
+    image: redis:7-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          echo "[redis-replica-1] 以认证模式复制 redis:6379"
+          exec redis-server --replicaof redis 6379 \
+            --requirepass "$$REDIS_PASSWORD" --masterauth "$$REDIS_PASSWORD"
+        else
+          echo "[redis-replica-1] 无密码模式复制 redis:6379"
+          exec redis-server --replicaof redis 6379
+        fi
+    volumes:
+      - redis-replica-1-data:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          if [ -n "$$REDIS_PASSWORD" ]; then
+            redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" info replication | grep -q "role:slave" &&
+            redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" info replication | grep -q "master_link_status:up"
+          else
+            redis-cli info replication | grep -q "role:slave" &&
+            redis-cli info replication | grep -q "master_link_status:up"
+          fi
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 10
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 5s
+        max_attempts: 0
+    networks:
+      - tc-net
+
+  redis-replica-2:
+    image: redis:7-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          echo "[redis-replica-2] 以认证模式复制 redis:6379"
+          exec redis-server --replicaof redis 6379 \
+            --requirepass "$$REDIS_PASSWORD" --masterauth "$$REDIS_PASSWORD"
+        else
+          echo "[redis-replica-2] 无密码模式复制 redis:6379"
+          exec redis-server --replicaof redis 6379
+        fi
+    volumes:
+      - redis-replica-2-data:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          if [ -n "$$REDIS_PASSWORD" ]; then
+            redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" info replication | grep -q "role:slave" &&
+            redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" info replication | grep -q "master_link_status:up"
+          else
+            redis-cli info replication | grep -q "role:slave" &&
+            redis-cli info replication | grep -q "master_link_status:up"
+          fi
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 10
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 5s
+        max_attempts: 0
+    networks:
+      - tc-net
+
+  # ---------- Redis Sentinel ×2（quorum=2）----------
+  # Swarm 下哨兵比 compose 下更容易收敛：哨兵监视的是服务名 redis，
+  # 解析到的是 service VIP（不随 task 重建变化），主节点重建后地址不变。
+  redis-sentinel-1:
+    image: redis:7-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_SENTINEL_MASTER: ${REDIS_SENTINEL_MASTER:-mymaster}
+      REDIS_MASTER_HOST: redis
+      REDIS_MASTER_PORT: "6379"
+    command:
+      - sh
+      - -c
+      - |
+        CONF=/tmp/sentinel.conf
+        {
+          echo "port 26379"
+          echo "dir /tmp"
+          echo "sentinel resolve-hostnames yes"
+          echo "sentinel monitor $${REDIS_SENTINEL_MASTER} $${REDIS_MASTER_HOST} $${REDIS_MASTER_PORT} 2"
+          echo "sentinel down-after-milliseconds $${REDIS_SENTINEL_MASTER} 5000"
+          echo "sentinel failover-timeout $${REDIS_SENTINEL_MASTER} 60000"
+          echo "sentinel parallel-syncs $${REDIS_SENTINEL_MASTER} 1"
+          if [ -n "$$REDIS_PASSWORD" ]; then
+            echo "sentinel auth-pass $${REDIS_SENTINEL_MASTER} $$REDIS_PASSWORD"
+          fi
+        } > $$CONF
+        echo "[redis-sentinel-1] 监视 $${REDIS_SENTINEL_MASTER} -> $${REDIS_MASTER_HOST}:$${REDIS_MASTER_PORT} (quorum=2)"
+        exec redis-server $$CONF --sentinel
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - redis-cli -p 26379 sentinel get-master-addr-by-name $${REDIS_SENTINEL_MASTER} | grep -qE '^[0-9a-zA-Z_.-]+$$'
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 10
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 5s
+        max_attempts: 0
+    networks:
+      - tc-net
+
+  redis-sentinel-2:
+    image: redis:7-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_SENTINEL_MASTER: ${REDIS_SENTINEL_MASTER:-mymaster}
+      REDIS_MASTER_HOST: redis
+      REDIS_MASTER_PORT: "6379"
+    command:
+      - sh
+      - -c
+      - |
+        CONF=/tmp/sentinel.conf
+        {
+          echo "port 26379"
+          echo "dir /tmp"
+          echo "sentinel resolve-hostnames yes"
+          echo "sentinel monitor $${REDIS_SENTINEL_MASTER} $${REDIS_MASTER_HOST} $${REDIS_MASTER_PORT} 2"
+          echo "sentinel down-after-milliseconds $${REDIS_SENTINEL_MASTER} 5000"
+          echo "sentinel failover-timeout $${REDIS_SENTINEL_MASTER} 60000"
+          echo "sentinel parallel-syncs $${REDIS_SENTINEL_MASTER} 1"
+          if [ -n "$$REDIS_PASSWORD" ]; then
+            echo "sentinel auth-pass $${REDIS_SENTINEL_MASTER} $$REDIS_PASSWORD"
+          fi
+        } > $$CONF
+        echo "[redis-sentinel-2] 监视 $${REDIS_SENTINEL_MASTER} -> $${REDIS_MASTER_HOST}:$${REDIS_MASTER_PORT} (quorum=2)"
+        exec redis-server $$CONF --sentinel
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - redis-cli -p 26379 sentinel get-master-addr-by-name $${REDIS_SENTINEL_MASTER} | grep -qE '^[0-9a-zA-Z_.-]+$$'
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 10
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 5s
+        max_attempts: 0
+    networks:
+      - tc-net
+
+  # ---------- 后端：Spring Boot（无状态，deploy.replicas 直接给 3）----------
+  # 这是第四步真正的收益点：compose 时代副本数靠 `--scale backend=3` 命令行参数，
+  # 参数不写就退化成 1 副本，且 rollback/重启后不保留；Swarm 把期望副本数写进
+  # 编排文件，由 Swarm 持续对齐 —— 挂掉一个立刻补一个，宿主机重启后自动回到 3。
+  backend:
+    image: tc-backend:${BACKEND_TAG:-0.1}
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-tech_community}
+      MYSQL_USER: ${MYSQL_USER:-tech_community}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-tech-community-change-me}
+      # 副本数 3 × 20 = 60 < MySQL max_connections 151，留足余量给运维连接
+      DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-20}
+      DB_POOL_MIN_IDLE: ${DB_POOL_MIN_IDLE:-5}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_SENTINEL_MASTER: ${REDIS_SENTINEL_MASTER:-mymaster}
+      REDIS_SENTINEL_NODES: ${REDIS_SENTINEL_NODES:-redis-sentinel-1:26379,redis-sentinel-2:26379}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      JWT_SECRET: ${JWT_SECRET:-tech-community-jwt-secret-please-change-in-production-256bits-min}
+      CONFIG_SECRET: ${CONFIG_SECRET:-}
+      LLM_ENABLED: ${LLM_ENABLED:-true}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen-plus}
+      UPLOAD_DIR: /app/uploads
+      JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=70 -Duser.timezone=Asia/Shanghai}
+    volumes:
+      # 图片目录：多副本必须共享同一份存储，故用命名卷（跨节点需换 NFS/CephFS，
+      # 单节点 Swarm 下命名卷即可；详见 DEPLOYMENT §12.3 关于共享存储的说明）。
+      - uploads-data:/app/uploads
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/profile"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+    deploy:
+      replicas: 3
+      restart_policy:
+        # 无 depends_on 之后，MySQL 未就绪时启动必然失败退出，靠这里无限重试兜住；
+        # delay 15s 避免 CrashLoop 刷日志（MySQL 首次初始化要 20~40s）
+        condition: any
+        delay: 15s
+        max_attempts: 0
+      update_config:
+        # 滚动更新：一次换一个副本，先起新的再停旧的，滚动过程中至少有 2 个副本在服务
+        parallelism: 1
+        delay: 10s
+        order: start-first
+        failure_action: rollback
+      rollback_config:
+        parallelism: 1
+        order: stop-first
+      resources:
+        limits:
+          memory: 768M
+    networks:
+      - tc-net
+
+  # ---------- 前端：Nginx 静态托管 + /api 反代 ----------
+  # replicas 保持 1：Nginx 本身无状态，但它的价值是「统一入口」，
+  # 多副本只会让 80 端口的 routing mesh 多跳一次；真正的横向扩容在 backend。
+  frontend:
+    image: tc-frontend:${FRONTEND_TAG:-0.1}
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      # long syntax 是 stack 文件的硬要求；ingress 模式即 routing mesh，
+      # 任意节点 8082 都能进，单节点下等价于宿主机 8082
+      - target: 80
+        published: ${WEB_PORT:-8082}
+        protocol: tcp
+        mode: ingress
+    volumes:
+      # 图片只读挂载，与 backend 共享同一命名卷；Nginx 无任何写权限
+      - uploads-data:/usr/share/nginx/uploads:ro
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 5s
+        max_attempts: 0
+      update_config:
+        parallelism: 1
+        order: start-first
+    networks:
+      - tc-net
+
+networks:
+  # attachable: true —— 允许普通 docker run 的容器接入本 overlay 网络排障
+  tc-net:
+    driver: overlay
+    attachable: true
+
+volumes:
+  # 全部 external：卷名沿用 compose 时代的 ai-tech-community_<name>，
+  # 保证「compose 栈下线 → Swarm 栈上线」时数据原地复用，不产生第二份数据。
+  # 这些卷需在首次 stack deploy 前手工创建（DEPLOYMENT §12.1），否则 deploy 会报 volume not found。
+  mysql-data:
+    external: true
+    name: ai-tech-community_mysql-data
+  redis-data:
+    external: true
+    name: ai-tech-community_redis-data
+  redis-replica-1-data:
+    external: true
+    name: ai-tech-community_redis-replica-1-data
+  redis-replica-2-data:
+    external: true
+    name: ai-tech-community_redis-replica-2-data
+  uploads-data:
+    external: true
+    name: ai-tech-community_uploads-data

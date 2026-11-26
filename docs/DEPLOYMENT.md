@@ -552,6 +552,171 @@ docker compose up -d --force-recreate redis redis-replica-1 redis-replica-2 redi
 | 8 小时稳定性 | ⏸ 未做（本机只做短时验证） |
 | 压测 / 主从延迟观测 | ⏸ 未做 |
 
-> 当前本机拓扑处于 **failover 后的漂移状态**（主 = 原 replica-1，`172.18.0.6`），这是演练的正常结果，不是故障。要回到「`redis` 为主」的初始布局，按 §6.2「重启语义」整组 `--force-recreate` 即可。
+> 演练后拓扑一度处于 **failover 漂移状态**（主 = 原 replica-1，`172.18.0.6`），这是演练的正常结果，不是故障。**2026-11-26 整栈冷启动后已自动回归初始布局**（主 = `redis`，`172.18.0.2`），见 §11.4：哨兵配置随容器重建重新生成，主节点身份回到 `redis` 服务，从节点 `master_host` 记录的是服务名 `redis` 而非 IP，故 IP 漂移不影响收敛。
+
+### 11.4 2026-11-26 整栈冷启动 + 链路冒烟（A/B 两档，本机实测通过）
+
+> 本拓扑自建立起只做过增量重启（`restart` / 单容器重建），**整栈 `down` 后再 `up` 从未验证**。本节补上该缺口，确认状态外移后「关掉再一键起来还是好的」。
+
+**A 档 · 链路冒烟（不停服）**
+
+| 探测路径 | 结果 | 判定 |
+| --- | --- | --- |
+| `GET /healthz` | 200，body `ok` | ✅ 直出正常 |
+| `GET /api/profile` | 200 | ✅ 反代正常 |
+| `GET /api/articles?page=1` | 200 | ✅ 分页正常 |
+| `GET /api/projects` | 200 | ✅ |
+| `GET /`、`/projects`、`/blog`、`/admin/login` | 200 | ✅ SPA 回退正常 |
+| `GET /api/test/redis` | 200，`connected:true` / `set:test:ping` / `get:pong` | ✅ 经哨兵寻址读写正常 |
+| `GET /api/articles/999999` | **HTTP 200 + 业务码 404**「文章不存在」 | ✅ 符合「HTTP 200 + JSON 业务码」规范 |
+| `GET /api/admin/stats/overview`（无 token） | HTTP 200 + 业务码 401「未登录」 | ✅ 鉴权拦截生效 |
+| `POST /api/ai/chat`（SSE） | `Content-Type: text/event-stream`、`Transfer-Encoding: chunked`、`X-Accel-Buffering: no`；首帧回 `sessionId` → 多帧 `content` 分片 → 末帧 `[DONE]` | ✅ 帧结构与真流式头齐全；因 `apiKeyConfigured=false` 走**降级话术分支**，非真实模型流式 |
+
+> **口径勘误**：`/api/stats/overview` 并非公开接口 —— 公开统计只有 `POST /api/stats/pv`（`GET` 返回 405），`overview` 位于 `/api/admin/stats/overview` 且需 JWT。历史记录里把 `/api/stats/overview` 当作公开路径验收属于记错，以本节为准。
+
+**B 档 · 整栈冷启动（`down` 保卷 → `up -d`）**
+
+| 项 | 结果 |
+| --- | --- |
+| `docker compose down`（不带 `-v`） | 4.6s 完成，10 个容器全部移除；4 个命名卷（`redis-data` / `redis-replica-1-data` / `redis-replica-2-data` / `tc-sqlite`）与 bind mount `./.data/mysql` 全部保留 |
+| `docker compose up -d` 基础链路 | 31s 就绪，启动顺序符合 `depends_on: service_healthy` 链：`mysql` + `redis` 主 healthy → `redis-replica-1/2` + `redis-sentinel-1/2` healthy → `backend` healthy → `frontend` |
+| 主节点回归 | ✅ 回到 `redis` 服务（`172.18.0.2`），`role:master`、`connected_slaves:2` |
+| 从节点重连 | ✅ 两从 `master_host: redis`（服务名，非硬编码 IP）、`master_link_status:up`、`master_last_io_seconds_ago:1` |
+| 哨兵收敛 | ✅ 两哨兵 `get-master-addr-by-name mymaster` 均返回 `172.18.0.2:6379`，各识别到 2 个从节点 |
+| 数据持久化 | ✅ Redis 探针键 `smoke:coldstart=probe-v1` 还在；MySQL `tech_community` 库 8 张表完好 |
+| 链路复测 | ✅ 7 条路径（`/healthz`、`/api/profile`、`/api/articles`、`/api/projects`、`/`、`/blog`、`/api/test/redis`）全部 200 |
+| 副本数口径 | ⚠️ 裸 `up -d` 只起 **8 个容器**（`backend` 1 副本）—— compose 未声明 `deploy.replicas`，副本数靠 `--scale` 显式指定（README「横向扩容」已写明）。要 10 容器须 `docker compose up -d --scale backend=3` |
+| 扩容后验收 | ✅ `--scale backend=3` 补跑 14.5s，10 个容器全 `Up (healthy)`；经 Nginx 连打 `/api/test/redis` 6 次全 200（`connected:true`），说明三个副本各自都能经哨兵找到主 |
+| 冷启动后 SSE | ✅ 帧数 5、首帧 `sessionId`、末帧含 `[DONE]`，与冷启动前一致 |
+| 日志扫描（`--since 15m`） | ✅ ERROR 1 条 = 预期的「未配置 llm.api-key，走兜底话术」；WARN 9 条 = 预期的「CORS 白名单为空」「LLM 未启用」，无异常堆栈 |
+
+> **结论**：状态外移（MySQL + Redis）与副本发现（Nginx `resolver` + 变量 `proxy_pass`）在整栈冷启动下均自愈，无硬编码 IP 残留。**主机级故障仍是全站不可用** —— 这属于第四步（编排切 Swarm / K8s）的范畴，单机 compose 内无法解决。
+
+---
+
+## 十二、容器编排（Docker Swarm）与水平扩展第四步
+
+### 12.1 目标与边界
+
+| 项 | 说明 |
+| --- | --- |
+| 目标 | 把生产编排从「单机 `docker compose`」切到 `docker stack deploy`，由 Swarm 接管副本数、健康驱动重启与滚动更新 |
+| 代码零改动 | 后端 / 前端代码、Flyway 迁移、Nginx 配置均不改；只新增部署描述文件 `docker-stack.yml` |
+| 单节点局限 | 当前 Swarm 为**单节点**（1 manager、0 worker）。已解决的是**进程级**容灾（容器崩溃自愈、副本补位、滚动发布不中断），**主机级故障仍是全站不可用**，跨主机需再加 worker 节点与共享存储 |
+| 与第四步的关系 | 水平扩展四步：①MySQL ②后端多副本 ③Redis 哨兵 ④编排切 Swarm / K8s。本节完成 ④ 的 Swarm 分支；K8s 分支未做 |
+
+### 12.2 `docker-stack.yml` 相对 `docker-compose.yml` 的差异
+
+| 变更 | 做法 | 原因 |
+| --- | --- | --- |
+| 去掉 `build:` | 只保留 `image: tc-backend:${BACKEND_TAG:-0.1}` 等 tag 引用 | Swarm 节点不共享本地构建上下文，先 `docker build` 再引用镜像 |
+| 去掉 `container_name` | 改为由 Swarm 生成 `tc_backend.1.xxx` | 副本必须无固定名，固定名会和 `replicas > 1` 冲突 |
+| 去掉 `depends_on` | 删除，依赖启动顺序由 `restart_policy: any` + 健康检查 + 周期重试自然收敛 | stack 文件不支持 `depends_on` |
+| 副本与自愈 | `backend: deploy.replicas: 3`、其余 1；`restart_policy: {condition: any, delay, max_attempts}` | 副本数与重启策略由编排层接管 |
+| 资源与发布 | backend `resources.limits.memory: 768M`、`update_config.parallelism: 1, order: start-first`、`rollback_config`；MySQL `order: stop-first` + `placement: node.role == manager` | 有状态服务先停后起避免双写；无状态可先起后停保证发布不中断 |
+| 端口 | frontend 用 long syntax `ports: [{target: 80, published: ${WEB_PORT:-8082}, mode: ingress}]`；backend 不再显式暴露 | 仅 frontend 需对外，backend 走 overlay 内部通信 |
+| 网络 | `tc-net`: `driver: overlay`, `attachable: true` | 跨节点容器互通 |
+| 数据卷 | 全部 `external: true`，复用 compose 已创建的命名卷 | 避免 Swarm 自动加项目前后缀导致数据「看起来丢了」 |
+| 去掉 `profiles` | HTTPS 变体不在 stack 内提供 | `docker stack deploy` 不支持 compose profiles |
+
+### 12.3 部署步骤（单节点）
+
+```powershell
+cd D:\项目\AI-Tech-Community
+
+# 1. 初始化 Swarm（只需一次）
+docker swarm init --advertise-addr 127.0.0.1
+
+# 2. 构建镜像（stack 只引用 tag，不负责构建）
+docker build -t tc-backend:0.1 -f backend/Dockerfile backend
+docker build -t tc-frontend:0.1 -f frontend/Dockerfile frontend
+
+# 3. 把 .env 注入当前 shell —— stack deploy 不支持 --env-file
+Get-Content .env -Encoding UTF8 |
+  Where-Object { $_ -match '^\s*[A-Za-z_][A-Za-z0-9_]*=' } |
+  ForEach-Object { $i = $_.IndexOf('='); Set-Item -Path ("env:" + $_.Substring(0,$i).Trim()) -Value $_.Substring($i+1) }
+
+# 4. 先校验解析结果（不部署）
+docker stack config -c docker-stack.yml
+
+# 5. 部署
+docker stack deploy -c docker-stack.yml tc
+
+# 6. 观察
+docker stack services tc
+docker ps --format "{{.Names}}|{{.Status}}"
+```
+
+> PowerShell 下 `docker stack deploy` 的实时输出偶发被 CLIXML 吞掉，出现「命令返回 0 但 `stack services` 看不到服务」的假象。稳妥做法是重定向到日志文件：`docker stack deploy -d -c docker-stack.yml tc > deploy.log 2>&1`，再查 `docker stack services tc`。
+
+### 12.4 数据卷迁移与 `lower_case_table_names` 踩坑（重要）
+
+把 MySQL 数据从 compose 的 bind mount `./.data/mysql`（Windows NTFS）迁到 Linux 命名卷时，**不能直接 `cp -a` 后启动**：
+
+| 阶段 | 现象 |
+| --- | --- |
+| 直接复制后启动 | 容器反复 `task: non-zero exit (1)`；`docker service ps` 只显示 `task: non-zero exit (1)`，日志里只有 `--skip-host-cache` 的 deprecated 警告，看不到真实原因 |
+| 用 `Start-Process` 重定向 stdout/stderr 抓日志 | 抓到根因：`[MY-011087] Different lower_case_table_names settings for server ('0') and data dictionary ('2')` → `Data Dictionary initialization failed` → `Aborting` |
+| 原因 | MySQL 8.0 的数据字典把 `lower_case_table_names` 固化在初始化时。Windows/NTFS 上初始化的实例该值为 **2**（文件名不敏感），Linux 卷上默认 **0**（大小写敏感），服务端启动参数与数据字典不一致即拒绝启动，且该参数**不可运行时修改** |
+| 错误解法 | 在 stack 里加 `--lower-case-table-names=2` 强行对齐 —— 能启动，但把 Windows 语义带进 Linux 部署，后续若真迁 Linux 原生实例仍要重做 |
+| 正确解法（本项目采用） | 让新卷以 **Linux 原生**方式初始化（空卷启动一次 MySQL，`lower_case_table_names` 自然为 0），再用 `mysqldump` 逻辑导入数据。数据量小（19 KB SQL / 原目录 201 MB），几分钟完成 |
+
+数据迁移实测：
+
+| 项 | 结果 |
+| --- | --- |
+| 空卷初始化 | `mysql:8.0` 空卷启动 35s 就绪，`lower_case_table_names = 0` |
+| 逻辑导入 | `mysqldump`（18,339 字节）导入成功，8 张表齐全：`admin` / `ai_chat_log` / `article` / `flyway_schema_history` / `message` / `profile` / `project` / `sys_config` |
+| 数据完整性 | `article` 3 行、`project` 3 行、`admin` 1 行、`profile` 1 行、`flyway_schema_history` 1 行（`V1 / baseline / success=1`），与源库一致 |
+| 数据卷 | `ai-tech-community_mysql-data`、`ai-tech-community_uploads-data` 均为 `local` driver 的 external 卷，属主 `999:999` |
+
+### 12.5 2026-11-26 Swarm 实测记录（本机单节点通过）
+
+| 项 | 结果 |
+| --- | --- |
+| `docker swarm init` | ✅ `LocalNodeState=active`、`ControlAvailable=true`、`Nodes=1` |
+| `docker stack config -c docker-stack.yml` | ✅ exit 0，解析出 `replicas: 3`、`image: tc-backend:0.1`、`published: 8082`、`name: ai-tech-community_mysql-data` |
+| `docker stack deploy` | ✅ exit 0，8 个服务创建：`tc_backend` / `tc_frontend` / `tc_mysql` / `tc_redis` / `tc_redis-replica-1` / `tc_redis-replica-2` / `tc_redis-sentinel-1` / `tc_redis-sentinel-2` |
+| 副本收敛 | ✅ 90s 内全就绪：`tc_backend 3/3`（3 个独立任务且各自 `healthy`）、其余全部 `1/1`，合计 10 个容器全 `Up (healthy)` |
+| 端口 | ✅ `tc_frontend` 发布到宿主 `:8082`（ingress） |
+| 链路冒烟 | ✅ `/healthz`、`/api/profile`、`/api/articles?page=1`、`/api/projects`、`/`、`/projects`、`/blog`、`/admin/login` 全 200 |
+| 业务码口径 | ✅ `/api/articles/999999` → HTTP 200 + 业务码 404；`/api/admin/stats/overview`（无 token）→ HTTP 200 + 业务码 401 |
+| Redis 读写 | ✅ 连打 `/api/test/redis` 6 次全 200，`connected:true` / `set:test:ping` / `get:pong` |
+| 哨兵寻址 | ✅ `sentinel get-master-addr-by-name mymaster` → `10.0.1.2:6379`（overlay 内 VIP）；副本 `role:slave`、`master_host: redis`、`master_link_status:up` |
+| SSE | ✅ `text/event-stream` + `chunked` + `X-Accel-Buffering: no`，首帧 `sessionId` → 内容分片 → 末帧 `[DONE]`（`apiKeyConfigured=false` 走降级话术） |
+| 日志扫描 | ✅ 3 个 backend 副本各约 300 行日志，无异常堆栈；WARN 为预期业务异常记录（`BusinessException code=404`「文章不存在」来自冒烟用例本身） |
+| 服务发现方式 | ✅ frontend 内 `nslookup backend` → `10.0.1.13`（**VIP**），`nslookup redis-sentinel-1` → `10.0.1.9`（VIP）；backend 任务实际 IP 为 `10.0.1.21/22/23` |
+
+> **与 compose 的关键差异**：compose 下 `backend` 的 DNS 返回**各副本容器 IP 列表**，Nginx `resolver` + 变量 `proxy_pass` 自行轮询；Swarm 下同名服务解析为**单一 VIP**，由 IPVS 在内核态做四层负载均衡再 DNAT 到具体任务。因此 Nginx 侧配置**无需改动**，也不再承担副本轮询职责；`upstream keepalive` 依旧无法与变量 `proxy_pass` 并用。
+
+### 12.6 已知遗留（第四步完成后的最新口径）
+
+| 项 | 现状 | 影响 | 处理方向 |
+| --- | --- | --- | --- |
+| `uploads` 为 bind mount | `./uploads` 挂到 backend（读写）与 frontend（只读），Swarm 单节点可用 | 一旦加 worker 节点，各节点看到的是**本机目录**，上传文件不共享 | 与「不用云 OSS、用服务器本地磁盘」的存储偏好冲突，需先拍板：单节点维持现状，或上 NFS/CephFS 等共享文件系统 |
+| 单节点 Swarm | 仅 1 manager | 主机宕机 = 全站不可用；进程级容灾已解决 | 加 worker 节点 + 共享存储；或走 K8s 分支 |
+| Flyway 多副本并发迁移 | 3 副本同时启动，靠数据库锁与「先单实例起一次」的人工约定规避 | 首次空库多副本冷启动存在并发迁移竞争风险（本次导入数据后 `V1` 已存在、无新迁移，未触发） | 后续迁移拆成独立 job / init container，或 `spring.flyway.enabled=false` 由发布流水线单独执行 |
+| `REDIS_PASSWORD` 非空分支 | 仍未复测（`.env` 中该值为空，只做插值校验） | 带口令上线可能因 `requirepass` / `masterauth` / `sentinel auth-pass` / backend 四处不同步而失败 | 上线前按 §11.3 前五行复跑 |
+| Redis 异步复制 | 未开 `min-replicas-to-write` / `WAIT` | 故障转移可能丢最后几百毫秒写入（会话上下文、限流计数等可重建数据） | 业务可接受则维持；要强一致需评估每次写延迟 |
+| 故障转移窗口 | 秒级不可写，客户端无重试兜底 | 切换瞬间个别写请求失败 | 后端补 Lettuce 重试与超时策略 |
+| `GET /api/test/redis` | 测试端点既有缺陷未修 | 仅影响自测 | 后续收敛为只读探针或加环境开关 |
+| 长稳与压测 | 8 小时长稳、主从延迟压测、跨主机部署均未做 | 生产容量与稳定性指标未知 | 上线前补 |
+| HTTPS 变体 | stack 内未提供 `frontend-https` | Swarm 生产入口目前仅 HTTP:8082 | 需要时用 `mode: ingress` 另加 443 端口 + secret 挂载证书 |
+
+### 12.7 常用命令与回退
+
+```powershell
+docker stack services tc                        # 副本是否收敛
+docker service ps tc_mysql --no-trunc           # 单服务任务历史（排查失败原因）
+docker service logs tc_backend --tail 200       # 服务级日志（可能阻塞，用 docker logs <容器> 更稳）
+docker service scale tc_backend=5               # 临时扩容
+docker service update --force tc_backend        # 强制滚动重建
+
+# 回退到 compose 拓扑
+docker stack rm tc
+docker compose up -d --scale backend=3
+```
+
+> `docker stack ps tc --format "{{.Service}} ..."` 会报 `can't evaluate field Service in type *task.taskContext`，改用 `docker service ps tc_<service>` 逐服务查询。
 
 *（内容由AI生成，仅供参考）*

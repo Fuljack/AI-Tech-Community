@@ -100,7 +100,10 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
   - 故障转移期间（判定下线 5s + 提升 + 客户端刷新拓扑）存在**秒级不可写窗口**，期间写入请求会报错。属于哨兵模式的固有语义，未做客户端重试兜底。
   - **`REDIS_PASSWORD` 非空分支未实测**：本轮 `.env` 里 `REDIS_PASSWORD` 为空，四处口令同步只过了 compose 插值校验，未做容器内真实认证验证。带口令上线前须复跑 DEPLOYMENT §11.3。
   - 8 小时长稳、主从延迟压测、跨主机部署均**未做**，本轮只做单机短时验证。
-  - **编排切 Swarm / K8s 未做**：第三步原规划里“compose → Swarm/K8s”属可选分支，本轮只完成 Redis HA 部分，生产编排仍是单机 compose。
+  - ~~**编排切 Swarm / K8s 未做**~~ —— **Swarm 分支已于 2026-11-26 落地（Task-E025）**：生产编排由单机 compose 切到 `docker stack deploy`，3 副本 `tc_backend` 与 8 个服务全部收敛，链路冒烟 / SSE / 哨兵寻址全通过，详见 [DEPLOYMENT.md](./DEPLOYMENT.md) §十二；K8s 分支仍未做。
+  - **单节点 Swarm 的主机级单点仍在**：当前 1 manager / 0 worker。已解决的是**进程级**容灾（容器崩溃自愈、副本补位、滚动发布不中断），主机宕机仍全站不可用。
+  - **`./uploads` 仍是 bind mount**：Swarm 单节点可用；一旦加 worker 节点，各节点看到的是本机目录、上传文件不共享。需共享存储（NFS / CephFS），与「不用云 OSS、用服务器本地磁盘」的偏好冲突，待拍板。
+  - **Flyway 多副本并发迁移未加固**：3 副本同时启动靠数据库锁 + 「先单实例起一次」的人工约定规避；本次导入数据后 `V1` 已存在、无新迁移，未触发竞争。
 - **文档同步**：`docs/DEPLOYMENT.md`（拓扑图改八组服务、端口表、§五数据持久化改命名卷、§六健康检查与启动顺序、新增 §6.2 Redis Sentinel 主从高可用、§九排障补 6 条、§10.2 Redis 认证重写为四处口令同步表、§11.3 实测记录）、`docs/DOCKER_SETUP.md`（容器名 `tc-redis-master`、宿主机端口 6380、新增 Redis 主从哨兵运维小节、数据持久化改命名卷）、`docs/TECH_STACK.md`（3.4 扩为「Redis 7 + Sentinel 主从」、架构图与安全基线）、`README.md`（技术栈、容器清单、启动顺序、横向扩容表补 Redis HA 行、常用命令）、`docs/PROBLEM_RESOLUTION.md`（本轮新增两条经验）、本文档。
 
 **Task-E021 · 持久层由 SQLite 迁回 MySQL 8.0（2026-11-24 代码与文档完成；2026-11-26 引擎恢复后容器内实测已补）**
@@ -192,10 +195,10 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 1. **~~Task-E018 + E019 收尾~~（已完成，2026-11-12）**—— 引擎恢复后全链路已实测通过：`docker compose build` backend / frontend 均 Built、三服务 healthy、`nginx -t` successful、`/api/*` 反代与 SPA 回退全 200、SSE `chunked` + `X-Accel-Buffering: no` + 多帧分片、Redis 键与 SQLite 文件 restart 后保留；HTTPS 侧 `tc-frontend-https` healthy，8083→301、443 首页 200 + HSTS + 四项安全头、`/api/profile` 反代 200、TLSv1.2/1.3 握手成功、SSE 在 443 下仍真流式；CORS 空白名单预检 403 无 ACAO。`docs/DEPLOYMENT.md` §十一 的 ⛔ 两行已改 ✅ 并补 3 行新记录。
    - 遗留待办：`REDIS_PASSWORD` 非空状态下「整栈」启动**仍未复测**（2026-11-26 复核：`.env` 中 `REDIS_PASSWORD` 为空，Redis 主从哨兵的口令链路只做了 compose 插值校验）；`/api/test/redis` 测试端点的既有缺陷仍未修（见「已知遗留」）。
 2. **水平扩展第二步 · 后端无状态化收尾**（承接 Task-E021）—— ① 图片上传从容器本地卷移到共享卷：`./uploads` bind mount（2026-11-13 已落地，本就不在容器卷里，多副本天然共享）；② 会话与限流状态全落 Redis：**已完成**（`ai:chat:ctx:*` + L1/L2/L3 三级限流键）；③ `docker compose up -d --scale backend=N` + Nginx 副本发现：**已完成（Task-E022，2026-11-26，含 3 副本运行期实测：30 次请求按 9/11/10 分散、SSE 帧完整、跨副本限流 42902、uploads 共享卷互读）**；④ `ai_chat_log` 异步/归档：**本轮不做** —— 全仓 grep `chat_log`/`ChatLog`/`ai_chat_log` 在 ai 域零命中，当前代码没有该表写入点，写放大尚未出现，等真有热点再异步化。
-3. **水平扩展第四步 · 编排切 Docker Swarm / K8s**（承接 Task-E023，代码零改动、只动部署）—— 前三步（MySQL 持久化 → 后端多副本 → Redis 主从哨兵）已把链路中的单点逐个消除，但当前仍跑在单机 compose 上，**主机级故障仍是全站不可用**。
-   - Swarm：`docker stack deploy` 复用现有 `docker-compose.yml`（去掉 `build`、镜像改 tag 引用、`deploy.replicas`/`restart_policy` 接管副本与自愈），改动最小；
-   - K8s：需补 Deployment / Service / ConfigMap / Secret / StatefulSet（MySQL、Redis 主从各占一个 StatefulSet + headless Service），工作量大、面试讲点也最足；
-   - 两条路线都要先解决「bind mount `./uploads` 无法跨节点」—— 要么换共享存储（NFS / CephFS），要么把上传落到对象存储（与既有「不用云 OSS、用服务器本地磁盘」的偏好冲突，需先拍板）。
+3. **~~水平扩展第四步 · 编排切 Docker Swarm / K8s~~（Swarm 分支已完成，2026-11-26，Task-E025）**（承接 Task-E023，代码零改动、只动部署）—— **Swarm 已落地**：`docker-stack.yml` + 8 个服务、`tc_backend 3/3`、10 个容器全 `healthy`，链路冒烟 / SSE / 哨兵寻址 / Redis 读写全通过，详见 [DEPLOYMENT.md](./DEPLOYMENT.md) §十二与本文档「最近更新」Task-E025。
+   - Swarm（✅ 已落地）：`docker stack deploy` 复用现有 `docker-compose.yml` 的镜像与环境变量口径（去掉 `build`/`container_name`/`depends_on`，镜像改 tag 引用，`deploy.replicas`/`restart_policy`/`update_config` 接管副本、自愈与滚动发布）；
+   - K8s（⏸ 未做）：需补 Deployment / Service / ConfigMap / Secret / StatefulSet（MySQL、Redis 主从各占一个 StatefulSet + headless Service），工作量大、面试讲点也最足；
+   - 剩余硬骨头：跨主机需加 worker 节点 + 共享存储，且「bind mount `./uploads` 无法跨节点」仍未解 —— 要么换共享存储（NFS / CephFS），要么把上传落到对象存储（与既有「不用云 OSS、用服务器本地磁盘」的偏好冲突，需先拍板）。
 4. **Task-E020 · README + 面试稿**（约 2h）—— 项目亮点（P2 的 RAG + SSE + 三级限流 + 三种降级，P3 的容器化 + 上线安全基线）、架构图、接口清单、本地启动步骤、验收数据（性能对比 / 限流实测）；可复用 `docs/DEPLOYMENT.md` 的拓扑与端口表、§十 安全自检清单。
 5. **~~P1 结构可讲性改造~~（已完成，2026-11-18，4/4）**—— ✅ 后端按业务域垂直切（`auth` / `profile` / `project` / `article` / `message` / `stats` / `admin` / `ai` + `common` / `infra`，`llm` 与 `RagService` 收进 ai 域，2026-11-18）；✅ 导出 `docs/openapi/` 契约并用 openapi-typescript 生成 `types/generated.ts`（2026-11-17，含 CI 漂移检测）；✅ 引入 Flyway 把 `init.sql` 转为 `V1__baseline.sql`（2026-11-17）；✅ 前端目录语义化 —— `app` / `features` 6 域 / `shared` / `admin`（2026-11-18，见「最近更新」）。前后端结构叙事一致。
 
@@ -215,6 +218,7 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 
 - ✅ **Docker 引擎已恢复（2026-11-12）**：`wsl --update` 后 `docker info` 正常，镜像构建、三服务启动、`nginx -t`、HTTPS 链路与 SSE 全部实测通过，阻塞已解除。
 - ✅ **容器内 MySQL 实测已补跑（2026-11-26）**：八组服务 `docker compose up -d` 后 `tc-mysql` healthy，Flyway 在容器内真实 MySQL 8.0 上完成 V1 迁移，backend 读写正常，E021 的容器侧缺口已闭合。
+- ✅ **Docker Swarm 编排已落地（2026-11-26）**：单节点 Swarm 上 `docker stack deploy` 8 个服务全部收敛，`tc_backend 3/3`、10 个容器全 `healthy`，链路冒烟 / SSE / 哨兵寻址全通过。**注意**：当前生产入口为 Swarm 栈（宿主 `:8082` ingress），本地起 compose 前需先 `docker stack rm tc`，两者不可同时占用同名卷与端口。
 - ✅ **git push 已恢复（2026-11-26）**：代理恢复后 `origin/main` 已同步，无待推提交。
 - ⚠️ **`REDIS_PASSWORD` 非空分支未实测（2026-11-26）**：本轮 `.env` 中 `REDIS_PASSWORD` 为空，Redis 主从哨兵的口令链路（`requirepass` + `masterauth` + `sentinel auth-pass` 四处同步）只做了 compose 插值校验，未做容器内真实认证验证。带口令上线前须补跑 [DEPLOYMENT.md](./DEPLOYMENT.md) §11.3 前五行。
 - ⚠️ **git push 未完成（环境阻塞，非代码问题）**：本地 commit 已完成，但配置的代理 `127.0.0.1:10808` 当前不可达，`git push origin main` 失败。按约定**不擅自修改全局 git / 系统代理配置**，待网络恢复后手动 `git push origin main` 即可。
@@ -230,10 +234,41 @@ P2 开发已完成并通过验收（M6 AI 个人助手全链路 + Task-D019 信�
 | R3 | ~~**后台上传图片接口未实现**~~ —— **已完整闭环（2026-11-13）**：后端 `POST /api/admin/upload/image`、`GET /api/admin/upload/list`、`DELETE /api/admin/upload/file` + 头像保存 `PUT /api/admin/profile/avatar`；前端媒体库选图组件 `MediaLibraryDialog.vue` / `ImageField.vue` / `GalleryField.vue` 已接入个人资料头像、项目封面、项目 Gallery、文章封面四个入口 | 无遗留 | API_DOCUMENT.md § 7 / DEPLOYMENT.md § 4.3 / `AdminUploadController.java` |
 | R4 | **git 仓库已建，但需养成及时提交的习惯** —— 仓库已存在（`origin` = GitHub `Fuljack/AI-Tech-Community`，分支 `main`），2026-10-30 复查确认此前「无 git 仓库」的记录有误 | 无阻塞影响；仅提醒每次功能完成后立即 commit，避免只靠文档人工追踪 | DEVELOPMENT_PLAN.md（Day 7 产出）/ `docs/` 历史记录 |
 | R5 | **管理端无法删除留言** —— `DELETE /api/admin/messages/{id}` 未实现 | 垃圾留言只能「隐藏」不能物理删除 | FUNCTION_REQUIREMENTS.md（Task-C010 遗留表）/ API_DOCUMENT.md § 5.3 |
+| R6 | **`./uploads` bind mount 无法跨节点** —— 单节点 Swarm 与 compose 均可用，加 worker 后上传文件不共享 | 跨主机部署前必须先解决 | DEPLOYMENT.md §12.6 / `docker-stack.yml` 中 backend volume 注释 |
+| R7 | **Flyway 多副本并发迁移未加固** —— 3 副本同时启动靠数据库锁 + 「先单实例起一次」人工约定 | 首次空库多副本冷启动存在并发迁移竞争风险 | DEPLOYMENT.md §12.6 / `application.yml` flyway 段 |
+| R8 | **`GET /api/test/redis` 测试端点既有缺陷未修** —— 仅用于自测探活 | 仅影响自测，无生产影响 | `TestController.java` / DEPLOYMENT.md §12.6 |
 
 ## 最近更新
 
 > **口径说明（2026-11-24）**：本节按时间倒序记录历史决策，涉及 SQLite / `init.sql` / `SQLITE_PATH` / `tc-sqlite` 卷的描述**按当时事实保留**；当前持久层已由 Task-E021 迁至 MySQL 8.0，最新口径以本文档「当前阶段」与「当前任务」为准。下面是本轮记录。
+
+- ✅ **Task-E025 水平扩展第四步 · 编排切 Docker Swarm（2026-11-26，本机单节点实测通过）**：前三步把 MySQL / 后端副本 / Redis 主从哨兵的单点逐个消除后，**编排层本身仍是单机 compose 单点** —— 容器挂了靠 `restart: unless-stopped` 兜、扩容靠手工 `--scale`、发布要停服。本轮把生产编排切到 `docker stack deploy`，由 Swarm 接管副本数、健康驱动自愈与滚动更新；**代码零改动，只新增 `docker-stack.yml`**。
+  - **新增文件 `docker-stack.yml`**（8 服务）：相对 `docker-compose.yml` 的差异 —— 去掉 `build`（改 `image: tc-*:${*_TAG:-0.1}` 引用）、去掉 `container_name`（改 Swarm 生成 `tc_backend.1.xxx`）、去掉 `depends_on`（顺序交给 `restart_policy` + 健康检查收敛）、去掉 `restart`（改 `deploy.restart_policy`）、去掉 `profiles`（stack 不支持）；`backend` 加 `deploy.replicas: 3` + `resources.limits.memory: 768M` + `update_config{parallelism:1, order:start-first}` + `rollback_config`；`mysql` 加 `order: stop-first` + `placement: node.role == manager`（有状态服务先停后起，避免双写）；`frontend` 用 long syntax `ports{mode: ingress}`；网络改 `overlay` + `attachable`；**所有数据卷改 `external: true` 复用 compose 已建的命名卷**（避免 Swarm 自动加项目前后缀导致数据「看起来丢了」）。
+  - **踩到的关键坑 · MySQL `lower_case_table_names` 不可迁移**：把数据从 bind mount `./.data/mysql`（Windows NTFS）`cp -a` 到 Linux 命名卷后，`tc_mysql` 任务反复 `non-zero exit (1)`，且 `docker service ps` / 默认日志只显示一句 `--skip-host-cache` 的 deprecated 警告，看不到原因。用 `Start-Process` 重定向 stdout/stderr 才抓到真身：`[MY-011087] Different lower_case_table_names settings for server ('0') and data dictionary ('2')` → `Data Dictionary initialization failed` → `Aborting`。根因是 MySQL 8.0 在**初始化时**把该值固化进数据字典：NTFS 上初始化的实例为 `2`（文件名不敏感），Linux 卷默认 `0`，且该参数**不可运行时改**。**取舍**：不在 stack 里加 `--lower-case-table-names=2` 硬凑（能把 Windows 语义带进 Linux 部署，后续真迁 Linux 原生实例仍要重做），而是让新卷以 Linux 原生方式初始化（空卷启动一次 `mysql:8.0`，`lctn=0`），再用 `mysqldump` 逻辑导入（18,339 字节 SQL）。导入后 8 张表齐全、`flyway_schema_history` 保留 `V1/baseline/success=1`、`article` 3 行 / `project` 3 行 / `admin` 1 / `profile` 1，与源库一致。
+  - **实测（本机 Docker Desktop 4.87.0 / Engine 29.7.2，真实容器）**：
+
+    | 项 | 结果 |
+    | --- | --- |
+    | `docker swarm init` | `LocalNodeState=active`、`ControlAvailable=true`、`Nodes=1` |
+    | `docker stack config` | exit 0，`replicas: 3`、`image: tc-backend:0.1`、`published: 8082`、external 卷名解析正确 |
+    | `docker stack deploy -d` | exit 0，8 服务创建 |
+    | 副本收敛 | `tc_backend 3/3`（3 个独立任务各自 healthy）、其余全 `1/1`；**10 个容器全 `Up (healthy)`** |
+    | 链路冒烟 | `/healthz`、`/api/profile`、`/api/articles?page=1`、`/api/projects`、`/`、`/projects`、`/blog`、`/admin/login` 全 200 |
+    | 业务码 | `/api/articles/999999` → HTTP 200 + 业务码 404；`/api/admin/stats/overview` 无 token → HTTP 200 + 业务码 401 |
+    | Redis 读写 | 连打 `/api/test/redis` 6 次全 200（`connected:true` / `set` / `get` 正常） |
+    | 哨兵寻址 | `get-master-addr-by-name mymaster` → `10.0.1.2:6379`；副本 `master_host: redis`、`master_link_status:up` |
+    | SSE | `text/event-stream` + `chunked` + `X-Accel-Buffering: no`，首帧 `sessionId` → 内容分片 → 末帧 `[DONE]`（`apiKeyConfigured=false` 走降级话术） |
+    | 日志扫描 | 3 副本各约 300 行，无异常堆栈；WARN 为冒烟用例自身触发的 `BusinessException code=404` |
+
+  - **服务发现语义变了（易被误解的一点）**：compose 下 `backend` 的 DNS 返回**各副本容器 IP 列表**，Nginx `resolver` + 变量 `proxy_pass` 自己轮询；Swarm 下同名服务解析为**单一 VIP**（实测 `10.0.1.13`，而任务 IP 为 `10.0.1.21/22/23`），由 IPVS 在内核态做四层负载均衡再 DNAT 到具体任务。因此 `frontend/nginx.conf` **无需改动**，也不再承担副本轮询职责；`upstream keepalive` 依旧无法与变量 `proxy_pass` 并用。
+  - **已知遗留**：①单节点 Swarm 只解决进程级容灾，**主机宕机仍全站不可用**（需加 worker + 共享存储）；②`./uploads` 仍是 bind mount，跨节点不共享（与「不用云 OSS、用服务器本地磁盘」偏好冲突，待拍板）；③Flyway 多副本并发迁移未加固；④K8s 分支未做；⑤`REDIS_PASSWORD` 非空分支、8 小时长稳、主从延迟压测仍未做。
+  - **文档同步**：`docs/DEPLOYMENT.md` 新增 §十二（12.1 目标与边界 / 12.2 与 compose 的差异表 / 12.3 部署步骤 / 12.4 数据卷迁移与 `lower_case_table_names` 踩坑 / 12.5 实测记录 / 12.6 遗留清单 / 12.7 常用命令与回退）、本文档（已知遗留、下一步、进行中、遗留表 R6~R8、最近更新）。**未推送到远端**（代理 10808 不可达时的既定处理方式：不擅自改全局代理配置）。
+- ✅ **Task-E024 整栈冷启动 + 链路冒烟验收（2026-11-26）**：前三步完成后补做一次「关掉再一键起来」的验收 —— 此前只做过增量重启，整栈 `down` 后 `up` 从未验证，而**冷启动才是「状态是否真的已经外移」的唯一硬证据**。
+  - **A 档链路冒烟**：`/healthz`、`/api/profile`、`/api/articles`、`/api/projects`、`/`、`/projects`、`/blog`、`/admin/login`、`/api/test/redis` 全 200；`/api/articles/999999` 返回 HTTP 200 + 业务码 404、`/api/admin/stats/overview` 无 token 返回业务码 401，均符合「HTTP 200 + JSON 业务码」规范；SSE 响应头 `text/event-stream` + `chunked` + `X-Accel-Buffering: no`，首帧回 `sessionId`、末帧 `[DONE]`（因未配 `apiKey` 走降级话术，非真实模型流）。
+  - **B 档整栈冷启动**：`docker compose down`（不带 `-v`，4.6s）→ 4 个命名卷 + `./.data/mysql` 全部保留 → `up -d` 31s 按 `service_healthy` 链就绪 → 主节点**自动回归 `redis`（172.18.0.2）**、两从 `master_host: redis` 且 `link up`、两哨兵一致指向 `172.18.0.2`；探针键与 8 张 MySQL 表完好；`--scale backend=3` 补跑 14.5s 后 10 容器全 healthy，经 Nginx 连打 `/api/test/redis` 6 次全 `connected:true`。
+  - **日志**：`--since 15m` 内 ERROR 1 条（未配 `llm.api-key` 走兜底话术，预期）、WARN 9 条（CORS 白名单为空 / LLM 未启用，预期），无异常堆栈。
+  - **口径纠正**：`/api/stats/overview` 并非公开接口（公开统计只有 `POST /api/stats/pv`，`overview` 在 `/api/admin/stats/overview` 且需 JWT），历史验收记录中把它当公开路径属记错。
+  - 明细见 [DEPLOYMENT.md](./DEPLOYMENT.md) §11.4。
 
 - ✅ **Task-E023 Redis 升级为 Sentinel 主从（2026-11-26，配置、容器实测与文档同步全部完成）**：水平扩展第三步 —— 前两步消除了「后端进程」与「会话状态存储位置」的单点，但 Redis 本身仍是**一个进程**，它一挂，登录态、限流计数、下载/对话上下文全丢，后端副本再多也没用。本轮把它从单节点改为 **1 主 + 2 从 + 2 哨兵（quorum=2）**，链路中最后一处单点故障就此消除。
   - **为什么选 Sentinel 而不是 Cluster**：本项目的 Redis 数据量很小（会话 / 会话上下文 / 三级限流键 / PV 计数），瓶颈不在容量与吞吐，而在**可用性**；Cluster 要按 key 分 16384 个槽、不支持跨槽多 key 事务、客户端要处理 MOVED/ASK 重定向，运维与排障成本远高于收益。Sentinel 只做「监控 + 自动提升主」，客户端连的还是单个主地址，业务代码零侵入。

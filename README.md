@@ -139,6 +139,7 @@ docker compose ps                  # 依次 healthy：mysql/redis 主 → redis 
 | 启动顺序 | 手动 | `mysql + redis 主 healthy → redis 从×2 + 哨兵×2 healthy → backend healthy → frontend`，后端等哨兵就绪才起，前端不会吐 502 |
 | Redis 高可用 | 单节点 | 1 主 2 从 + 2 哨兵（quorum=2）：主挂了 5 秒判下线、自动提升新主，后端经 Lettuce 订阅 `+switch-master` 自动跟随，**无需重启** |
 | 横向扩容 | 单进程 | `docker compose up -d --scale backend=N`；后端无状态（会话/限流在 Redis、图片走共享 `./uploads`），Nginx 按 Docker DNS 动态发现副本 |
+| 生产编排 | — | `docker stack deploy -c docker-stack.yml tc`：Swarm 接管副本（`backend` 3 副本）、健康驱动自愈与滚动更新；同名服务解析为 VIP，由 IPVS 做四层负载均衡 |
 
 完整参数、数据迁移、排障见 **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)**。
 
@@ -179,6 +180,7 @@ docker compose up -d mysql redis backend   # 只起主节点=单机直连模式�
 - ✅ 数据库切回 MySQL 8.0（水平扩展第一步：持久层迁 MySQL，Flyway 基线改写 + compose 新增 mysql 服务）
 - ✅ 后端多副本运行（水平扩展第二步：去 container_name + `expose`、Nginx 改 DNS 动态解析副本、`--scale backend=N` 实测通过）
 - ✅ Redis 升级为 Sentinel 主从高可用（水平扩展第三步：1 主 + 2 从 + 2 哨兵，quorum=2，故障转移实测 30 秒内完成，消除链路最后一处单点）
+- ✅ 编排切 Docker Swarm（水平扩展第四步：新增 `docker-stack.yml`，3 副本 backend + 8 服务全部收敛，健康驱动自愈与滚动更新；K8s 分支未做）
 - ✅ Task-B004 首页
 - ✅ Task-B005 个人介绍页
 - ✅ Task-B006 项目展示页
