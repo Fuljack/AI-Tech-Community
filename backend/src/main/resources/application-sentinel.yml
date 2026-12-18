@@ -1,0 +1,30 @@
+# ============================================================================
+# Sentinel 主从模式（容器部署专用 profile）
+# ----------------------------------------------------------------------------
+# 激活方式：
+#   容器内 —— docker-compose / docker-stack 已设 SPRING_PROFILES_ACTIVE=prod,sentinel
+#   手动   —— --spring.profiles.active=prod,sentinel
+#
+# 为什么把 sentinel 段独立成 profile 而不是留在 application.yml：
+#   Spring Boot 3.x 的 LettuceConnectionConfiguration 判断是否走哨兵逻辑，看的是
+#   「spring.data.redis.sentinel 这个段是否存在」，而不是「master 是否为非空」。
+#   只要该段存在，它就会构造 RedisSentinelConfiguration 并执行 Assert.hasText(master)。
+#   此前该段写在 application.yml 里、master 默认解析为空串，结果是：
+#     · 容器里因 docker-compose 注入 REDIS_SENTINEL_MASTER=mymaster 而侥幸正常；
+#     · CI、本地 IDE、新机器等未注入该变量的环境，启动时直接抛
+#       "Sentinel Master Id must not be null or empty"，
+#       AiChatController → RedisUtil → stringRedisTemplate 依赖链全断，上下文起不来。
+#   拆成 profile 后，未激活时不加载该段，默认单机直连，与 E023 改造前行为一致。
+#
+# 回退单机：把 SPRING_PROFILES_ACTIVE 改回 prod（不要保留 sentinel），
+#           此时忽略 REDIS_SENTINEL_NODES / REDIS_SENTINEL_MASTER。
+# ============================================================================
+spring:
+  data:
+    redis:
+      sentinel:
+        # 必须与 sentinel.conf 里 sentinel monitor <master-name> 的名字逐字一致
+        master: ${REDIS_SENTINEL_MASTER:mymaster}
+        # 逗号分隔的 host:port 列表；至少 2 个，单哨兵全挂时仍能发现新主
+        nodes: ${REDIS_SENTINEL_NODES:redis-sentinel-1:26379,redis-sentinel-2:26379}
+        # 哨兵自身无密码（compose 中哨兵不发布端口、仅内网可达），故此处不配 password

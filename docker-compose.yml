@@ -327,7 +327,10 @@ services:
       TZ: Asia/Shanghai
       # 生产 Profile（默认 prod，可用 .env 覆盖）：关闭 springdoc / swagger-ui，
       # 生产环境不对外暴露接口文档；本地开发直接 run 时不激活该 profile。
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      # 必须带 sentinel：Redis 哨兵配置独立在 application-sentinel.yml，
+      # 只有激活该 profile 才会加载 spring.data.redis.sentinel 段走拓扑发现。
+      # 想让后端直连单机 Redis 时改成 SPRING_PROFILES_ACTIVE=prod。
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod,sentinel}
       # MySQL 连接信息：一律环境变量注入（不写进镜像，也不写进仓库里的 application.yml）。
       # 容器内走 compose 网络的服务名 mysql:3306；宿主机本地跑后端时改成 127.0.0.1:3307。
       MYSQL_HOST: mysql
@@ -341,9 +344,11 @@ services:
       DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-20}
       DB_POOL_MIN_IDLE: ${DB_POOL_MIN_IDLE:-5}
       # ---- Redis 连接（水平扩展第三步 · Task-E023）----
-      # 两种模式由 REDIS_SENTINEL_NODES 一个变量切换，不需要维护两份 compose：
-      #   非空 → 走 Sentinel 拓扑发现（本文件默认值，容器内固定走这条）
-      #   留空 → 直连 REDIS_HOST:REDIS_PORT 单机（IDE 本地跑后端时的默认行为）
+      # 模式由 SPRING_PROFILES_ACTIVE 是否含 sentinel 决定（见上方）：
+      #   含 sentinel → 加载 application-sentinel.yml，走哨兵拓扑发现后连接主节点
+      #   不含       → 只按 REDIS_HOST:REDIS_PORT 直连单机
+      # 哨兵段之所以独立成 profile：留在默认配置里会让未注入 master 的环境启动即挂
+      # （Sentinel Master Id must not be null or empty），详见 application-sentinel.yml
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}

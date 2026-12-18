@@ -76,11 +76,12 @@ spring:
     clean-disabled: true
 
   # Redis（水平扩展第三步 · Task-E023：单机 / Sentinel 主从双模式）
+  # sentinel 段不在这里，见 application-sentinel.yml（原因见下方说明）。
   data:
     redis:
-      # ===== 单机直连（本地开发默认）=====
+      # ===== 单机直连（本地开发 / CI 默认）=====
       # 本地默认 localhost；容器内（Task-E018）由 REDIS_HOST=redis 覆盖。
-      # 只要下面的 sentinel.nodes 为空，Spring Boot 就走这条单机路径（行为与改造前完全一致）。
+      # 未激活 sentinel profile 时只按这条单机路径直连（行为与改造前完全一致）。
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       # 生产必须设置（docker compose 中 Redis 会以 --requirepass 启动）；
@@ -91,17 +92,15 @@ spring:
       password: ${REDIS_PASSWORD:}
       database: 0
       timeout: 3s
-      # ===== Sentinel 拓扑发现（容器部署）=====
-      # 开关语义：sentinel.nodes 非空 → 客户端先问哨兵要主节点地址，再连过去；
-      #           为空 → 走上面的 host/port 单机直连。
-      # 这两个键刻意不写默认值：一旦默认填上，本地 IDE 跑后端就会去问一个不存在的哨兵。
-      # 容器内由 docker-compose 注入 REDIS_SENTINEL_NODES=redis-sentinel-1:26379,redis-sentinel-2:26379
-      sentinel:
-        # 必须与 sentinel.conf 里 sentinel monitor <master-name> 的名字逐字一致（默认 mymaster）
-        master: ${REDIS_SENTINEL_MASTER:}
-        # 逗号分隔的 host:port 列表；至少 2 个，单哨兵全挂时仍能发现新主
-        nodes: ${REDIS_SENTINEL_NODES:}
-        # 哨兵自身无密码（compose 中哨兵不发布端口、仅内网可达），故此处不配 password
+      # ===== Sentinel 拓扑发现：已移入 application-sentinel.yml =====
+      # 不要把 sentinel 段写回这里。Spring Boot 3.x 的 LettuceConnectionConfiguration
+      # 只要检测到 spring.data.redis.sentinel 这个段存在，就会构造 RedisSentinelConfiguration
+      # 并对 master 做 Assert.hasText 校验。此前该段留在这里、master 默认解析为空串，
+      # 导致任何未注入 REDIS_SENTINEL_MASTER 的环境（CI / 本地 IDE / 新机器）
+      # 启动时直接抛 "Sentinel Master Id must not be null or empty"，
+      # AiChatController → RedisUtil → stringRedisTemplate 依赖链全断，ApplicationContext 起不来。
+      # 现在容器部署由 SPRING_PROFILES_ACTIVE=prod,sentinel 叠加该 profile 启用哨兵；
+      # 不激活时只有上面的单机配置，行为与 E023 改造前完全一致。
       lettuce:
         pool:
           # 连接池上限按「副本数 × 每副本并发」估算，不按 QPS 硬套。

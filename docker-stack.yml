@@ -296,7 +296,10 @@ services:
     image: tc-backend:${BACKEND_TAG:-0.1}
     environment:
       TZ: Asia/Shanghai
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      # 必须带 sentinel：Redis 哨兵配置独立在 application-sentinel.yml，
+      # 只有激活该 profile 才会加载 spring.data.redis.sentinel 段走拓扑发现。
+      # 想让后端直连单机 Redis 时改成 SPRING_PROFILES_ACTIVE=prod。
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod,sentinel}
       MYSQL_HOST: mysql
       MYSQL_PORT: "3306"
       MYSQL_DATABASE: ${MYSQL_DATABASE:-tech_community}

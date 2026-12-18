@@ -13,6 +13,9 @@
     "description" : "Generated server url"
   } ],
   "tags" : [ {
+    "description" : "通用流式对话：模型输出逐帧直推，供用户界面接入",
+    "name" : "AI 助手"
+  }, {
     "description" : "P2 · 公开接口（无需登录）：SSE 流式问答 + 三级限流 + 会话上下文",
     "name" : "AI 助手"
   }, {
@@ -647,6 +650,40 @@
         "tags" : [ "AI 助手" ]
       }
     },
+    "/api/ai/stream" : {
+      "post" : {
+        "description" : "无需 Authorization。请求体传 messages（推荐，含多轮）或 question；成功返回 text/event-stream，帧序为 sessionId → content 增量 → [DONE]；流内异常以 {\"error\":\"...\",\"code\":x} 帧透出",
+        "operationId" : "post_api_ai_stream",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AiStreamRequestDTO"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SseEmitter"
+                }
+              },
+              "text/event-stream" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SseEmitter"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "通用流式对话（SSE）",
+        "tags" : [ "AI 助手" ]
+      }
+    },
     "/api/articles" : {
       "get" : {
         "operationId" : "get_api_articles",
@@ -1003,6 +1040,34 @@
             "type" : "string"
           }
         }
+      },
+      "AiStreamRequestDTO" : {
+        "type" : "object",
+        "properties" : {
+          "messages" : {
+            "type" : "array",
+            "description" : "完整对话消息列表，按时间顺序；role 仅支持 system / user / assistant",
+            "items" : {
+              "$ref" : "#/components/schemas/Message"
+            }
+          },
+          "question" : {
+            "type" : "string",
+            "description" : "单轮提问；与 messages 二选一，messages 优先",
+            "example" : "你好，介绍一下你自己"
+          },
+          "sessionId" : {
+            "type" : "string",
+            "description" : "会话 ID；缺省或格式非法时由服务端生成并通过首帧回传",
+            "example" : "1f2e3d4c-5b6a-4789-9abc-def012345678"
+          },
+          "useProfileContext" : {
+            "type" : "boolean",
+            "description" : "是否注入站点资料（站点内 AI 面板用）。默认 false = 纯直通；true 时用最近一条 user 提问做 RAG 检索，命中则以「小小袁」人设 + 资料作为 system，并在正文后补一帧 references；零命中仍照常回答，不改成兜底话术",
+            "example" : false
+          }
+        },
+        "description" : "通用流式对话请求（模型输出直通）"
       },
       "ArticleDetailVO" : {
         "type" : "object",
@@ -1478,6 +1543,22 @@
             "type" : "string"
           }
         }
+      },
+      "Message" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "string",
+            "description" : "消息正文",
+            "example" : "你好"
+          },
+          "role" : {
+            "type" : "string",
+            "description" : "角色：system / user / assistant",
+            "example" : "user"
+          }
+        },
+        "description" : "对话消息"
       },
       "MessageQuery" : {
         "type" : "object",
