@@ -1,0 +1,19 @@
+# Cloudflare Pages 项目配置（wrangler v4 读取，位置：frontend/wrangler.toml）
+#
+# 该文件只声明「部署目标」，不含任何密钥：
+#   - BACKEND_ORIGIN 属于运行时环境变量，在 Cloudflare Pages 控制台 → Settings → Variables and Secrets 配置；
+#     本地联调放到 frontend/.dev.vars（已在 .gitignore 中忽略）。
+#     严禁把真实后端地址和凭据提交进仓库。
+#
+# 常用命令（均在 frontend 目录执行）：
+#   npx wrangler pages deploy dist --project-name ai-tech-community   # 手动部署
+#   npx wrangler pages dev dist --compatibility-date 2026-12-15       # 本地起 Pages + Functions 联调
+
+# Pages 项目名：在 Cloudflare 控制台创建项目时必须使用同名，否则 wrangler 会自动新建一个项目
+name = "ai-tech-community"
+
+# 构建输出目录（相对本文件所在目录），即 `npm run build` 产物，包含 index.html / assets / _redirects
+pages_build_output_dir = "./dist"
+
+# Workers 运行时兼容日期，决定启用哪些运行时行为（如 AbortSignal.reason、Headers.getSetCookie 等）
+compatibility_date = "2026-12-15"

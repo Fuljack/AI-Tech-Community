@@ -1,0 +1,10 @@
+# Cloudflare Pages SPA 回退规则
+# public/ 下的文件会被 Vite 原样复制到 dist/，因此本文件最终落在 dist/_redirects，
+# 由 Cloudflare Pages 在部署时读取。
+#
+# 说明：
+# 1. 静态资源（dist/assets/** 等真实存在的文件）优先于本规则命中，不会被重写到 index.html；
+# 2. /api/* 与 /uploads/* 由 Pages Functions（functions/api、functions/uploads）先行接管，
+#    Functions 的匹配优先级高于 _redirects，因此这里的兜底重写不会影响接口反向代理；
+# 3. 浏览器直接访问 /article/123 这类前端路由时，返回 index.html 并由 vue-router 接管。
+/*  /index.html  200
