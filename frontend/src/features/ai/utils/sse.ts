@@ -46,6 +46,11 @@ export interface StreamChatHandlers {
   onDelta?: (text: string) => void
   /** 引用来源（可多次累加） */
   onReferences?: (references: AiReference[]) => void
+  /**
+   * 异常帧（`data: {"error":"...","code":x}`）
+   * 只在「流已建立之后模型侧出错」时出现，用于区分「模型没答」与「链路断了」
+   */
+  onError?: (message: string, code: number) => void
   /** 收到 [DONE] */
   onDone?: () => void
 }
@@ -96,6 +101,8 @@ export function handleFrame(frame: string, handlers: StreamChatHandlers): boolea
     sessionId?: unknown
     content?: unknown
     references?: unknown
+    error?: unknown
+    code?: unknown
   }
 
   if (typeof node.sessionId === 'string' && node.sessionId) {
@@ -106,6 +113,10 @@ export function handleFrame(frame: string, handlers: StreamChatHandlers): boolea
   }
   if (Array.isArray(node.references) && node.references.length > 0) {
     handlers.onReferences?.(node.references as AiReference[])
+  }
+  if (typeof node.error === 'string' && node.error) {
+    const code = typeof node.code === 'number' ? node.code : -1
+    handlers.onError?.(node.error, code)
   }
   return false
 }

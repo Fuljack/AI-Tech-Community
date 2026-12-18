@@ -13,7 +13,13 @@
  */
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { AiChatError, isAbortError, streamChat, type AiReference } from '@/features/ai/api/ai'
+import {
+  AiChatError,
+  isAbortError,
+  streamChatRaw,
+  type AiReference,
+  type StreamRawMessage,
+} from '@/features/ai/api/ai'
 import { useChatStore, type ChatMessage } from '@/features/ai/stores/chat'
 
 /**
@@ -132,14 +138,20 @@ async function send(raw: string) {
   autoResize()
   nearBottom.value = true
 
+  const history = historyBefore(chat.messages.length)
   chat.addMessage({ role: 'user', content: question, status: 'done' })
   const assistant = chat.addMessage({ role: 'assistant', content: '', status: 'pending' })
   await scrollToBottom(true)
-  await runStream(assistant.id, question)
+  await runStream(assistant.id, question, history)
 }
 
-/** 实际跑一次 SSE：同一个 sessionId 贯穿整场会话（含重试） */
-async function runStream(messageId: string, question: string) {
+/**
+ * 实际跑一次 SSE：同一个 sessionId 贯穿整场会话（含重试）。
+ *
+ * 走通用流式接口 /api/ai/stream：该通道把模型输出原样逐帧推回，
+ * 不套「小小袁」人设、不做 RAG 话术改写，多轮上下文由 history 显式携带。
+ */
+async function runStream(messageId: string, question: string, history: StreamRawMessage[] = []) {
   const ctrl = new AbortController()
   controller.value = ctrl
   streaming.value = true
@@ -151,9 +163,11 @@ async function runStream(messageId: string, question: string) {
   })
 
   try {
-    await streamChat({
-      question,
-      sessionId: chat.sessionId,
+    await streamChatRaw({
+      messages: [...history, { role: 'user', content: question }],
+      sessionId: chat.sessionId || undefined,
+      // 站点面板保留「小小袁」人设与资料引用；外部页面接入时不传此开关，走纯直通
+      useProfileContext: true,
       signal: ctrl.signal,
       // 首帧 sessionId 以服务端为准（非法 / 缺失时后端会重新生成）
       onSessionId: (id) => chat.setSessionId(id),
@@ -162,6 +176,10 @@ async function runStream(messageId: string, question: string) {
         void scrollToBottom()
       },
       onReferences: (refs) => chat.patchMessage(messageId, { references: refs }),
+      // 流内异常帧：模型侧失败时把原因落到错误态，不留空白等用户猜
+      onError: (message, code) => {
+        chat.patchMessage(messageId, { error: { code, message } })
+      },
     })
 
     const current = chat.messages.find((item) => item.id === messageId)
@@ -223,13 +241,27 @@ function questionBefore(index: number): string {
   return ''
 }
 
+/** 取该位置之前的对话作为多轮上下文：只取已完成且有正文的消息，最多 6 条（3 轮） */
+function historyBefore(index: number): StreamRawMessage[] {
+  const picked: StreamRawMessage[] = []
+  for (let i = index - 1; i >= 0 && picked.length < 6; i -= 1) {
+    const item = chat.messages[i]
+    if (!item) continue
+    if (item.status !== 'done') continue
+    if (item.role !== 'user' && item.role !== 'assistant') continue
+    if (!item.content.trim()) continue
+    picked.unshift({ role: item.role, content: item.content })
+  }
+  return picked
+}
+
 async function retry(message: ChatMessage) {
   if (streaming.value || cooldown.value > 0) return
   const index = chat.messages.findIndex((item) => item.id === message.id)
   if (index < 0) return
   const question = questionBefore(index)
   if (!question) return
-  await runStream(message.id, question)
+  await runStream(message.id, question, historyBefore(index))
 }
 
 async function newConversation() {

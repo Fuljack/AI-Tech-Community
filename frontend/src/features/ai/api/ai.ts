@@ -21,7 +21,7 @@
  * 那边是纯函数实现，可直接用字符串写单测。本文件只负责发请求与按 Content-Type 分流。
  */
 import { consumeStream } from '@/features/ai/utils/sse'
-import type { StreamChatHandlers } from '@/features/ai/utils/sse'
+import type { AiReference, StreamChatHandlers } from '@/features/ai/utils/sse'
 
 // 既有调用方仍是 `import type { AiReference } from '@/features/ai/api/ai'`，这里保留 re-export
 export type { AiReference, ReferenceType, StreamChatHandlers } from '@/features/ai/utils/sse'
@@ -124,5 +124,130 @@ async function readJsonSafely(response: Response): Promise<{ code?: number; mess
     return parsed && typeof parsed === 'object' ? (parsed as { code?: number; message?: string }) : null
   } catch {
     return null
+  }
+}
+
+
+// ------------------------------------------------------------------
+// 通用流式接口（POST /api/ai/stream）
+// 定位：把模型输出逐帧直推给用户界面。与访客向的 /ai/chat 并存，
+//      本通道不套固定人设、不做 RAG 检索与话术改写，多轮上下文由调用方维护。
+// ------------------------------------------------------------------
+
+/** 通用流式接口地址（同样走 VITE_API_BASE_URL，默认 /api） */
+export const STREAM_ENDPOINT = `${RAW_BASE.replace(/\/$/, '')}/ai/stream`
+
+/** 直通接口的一条消息 */
+export interface StreamRawMessage {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+}
+
+/** 通用流式调用参数 */
+export interface StreamRawOptions {
+  /** 完整对话，按时间顺序；服务端无状态，多轮上下文靠这里带全 */
+  messages: StreamRawMessage[]
+  /** 会话 ID（服务端会回传，作为当前会话标识，便于日志串联） */
+  sessionId?: string
+  /**
+   * 是否让服务端注入站点资料（「小小袁」人设 + RAG 检索结果）
+   * 站点内的 AI 面板传 true 以保留原有人设体验；外部页面接入时留空走纯直通
+   */
+  useProfileContext?: boolean
+  /** 取消信号（停止生成 / 关闭面板） */
+  signal?: AbortSignal
+  /** 首帧 sessionId */
+  onSessionId?: (sessionId: string) => void
+  /** 内容增量（纯文本） */
+  onDelta?: (text: string) => void
+  /** 引用来源（仅 useProfileContext=true 时服务端会下发） */
+  onReferences?: (references: AiReference[]) => void
+  /** 流内异常帧（此时流已建立，属于模型侧失败） */
+  onError?: (message: string, code: number) => void
+  /** 收到 [DONE] */
+  onDone?: () => void
+}
+
+/** 判断是否为主动取消（用户点停止 / 关面板） */
+function isAbortLike(error: unknown): boolean {
+  return (
+    (typeof DOMException !== 'undefined' && error instanceof DOMException && error.name === 'AbortError') ||
+    (error instanceof Error && error.name === 'AbortError')
+  )
+}
+
+/**
+ * 调用通用流式接口，把模型输出增量交给 `onDelta`。
+ *
+ * @throws AiChatError 前置校验失败（HTTP 200 + JSON 业务码）、网络异常，
+ *                     以及「流内报错且一个字都没产出」三种情况
+ */
+export async function streamChatRaw(options: StreamRawOptions): Promise<void> {
+  const {
+    messages,
+    sessionId,
+    useProfileContext,
+    signal,
+    onSessionId,
+    onDelta,
+    onReferences,
+    onError,
+    onDone,
+  } = options
+
+  let response: Response
+  try {
+    response = await fetch(STREAM_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+      },
+      body: JSON.stringify({ messages, sessionId, useProfileContext }),
+      signal,
+    })
+  } catch (error) {
+    if (isAbortLike(error)) throw error
+    throw new AiChatError(0, '网络连接失败，请检查网络后重试')
+  }
+
+  if (!response.ok) {
+    throw new AiChatError(response.status, `服务暂时不可用（HTTP ${response.status}）`)
+  }
+
+  // 失败不进流：后端前置校验失败恒为 application/json 业务码
+  const contentType = response.headers.get('Content-Type') || ''
+  if (contentType.includes('application/json')) {
+    const payload = (await response.json().catch(() => null)) as { code?: number; message?: string } | null
+    throw new AiChatError(payload?.code ?? -1, payload?.message || '请求未受理，请稍后重试')
+  }
+
+  if (!response.body) {
+    throw new AiChatError(-1, '当前浏览器不支持流式响应，请升级后重试')
+  }
+
+  // 用对象承载回调里的状态：局部变量在闭包中赋值时 TS 无法收窄，会退化成 never
+  const state: {
+    received: boolean
+    error: { message: string; code: number } | null
+  } = { received: false, error: null }
+
+  await consumeStream(response.body, {
+    onSessionId,
+    onDelta: (text) => {
+      state.received = true
+      onDelta?.(text)
+    },
+    onReferences,
+    onError: (message, code) => {
+      state.error = { message, code }
+      onError?.(message, code)
+    },
+    onDone,
+  })
+
+  // 一个字都没产出就报错：交给上层走错误态（有内容时保留已输出内容）
+  if (state.error && !state.received) {
+    throw new AiChatError(state.error.code, state.error.message)
   }
 }

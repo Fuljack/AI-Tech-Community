@@ -505,6 +505,77 @@ curl -N -X POST http://localhost:8080/api/ai/chat \
 4. 用 `AbortController` 支撑「停止生成」；中断后立即释放连接，服务端须同步中断上游 LLM 读取。
 5. 输出渲染走 `markdown-it({ html: false })`，**禁止**把增量直接 `v-html`。
 
+### 4.1.1 通用流式对话（SSE 流式 · 公开）
+
+> **新增（2026-12-01）**。定位是**模型输出直通通道**：默认不套「小小袁」人设、不做 RAG 检索、不把零命中改写成兜底话术，供任何用户界面（不限于访客面板）直接接入；需要人设与资料的场景显式传 `useProfileContext: true`。实现类 `AiStreamController`。
+
+- **POST** `/api/ai/stream`
+- **认证**：无需 `Authorization`（`WebConfig` 仅拦截 `/api/admin/**`）
+- **Content-Type**：`application/json`
+- **响应**：成功 `text/event-stream;charset=UTF-8`；前置校验失败 HTTP 200 + `application/json` 业务码
+
+**请求体**（三选一，`messages` 优先）：
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `messages` | `{role, content}[]` | 否 | 推荐。完整对话，服务端无状态；`role` 只接受 `system` / `user` / `assistant`，其余丢弃；未带 `system` 时自动补默认人设 |
+| `question` | string | 否 | 退化用法：只有一句提问时可直接传，等价于单条 `user` 消息 |
+| `sessionId` | string | 否 | 会话标识；不传或非法（非 16–64 位十六进制）时服务端生成 UUID |
+| `useProfileContext` | boolean | 否 | 默认 `false` = 纯直通。`true` 时用最近一条 `user` 提问做 RAG 检索，命中则以「小小袁」人设 + 站点资料作为 system，并在正文后补 `references` 帧；零命中仍照常回答（**不**改成「暂时没有提到」兜底话术）。站点内 AI 面板传 `true` |
+
+**入参上限**：消息最多 20 条（超出部分丢弃）、单条正文超过 2000 字自动截断；归一化后没有任何有效消息（全为空、role 全部非法）才返回 `code:400`，即超长不会报错而是静默裁剪。
+
+**SSE 帧序列**（与 `/api/ai/chat` 完全一致，前端可复用同一套解析器）：
+
+```
+data:{"sessionId":"<id>"}        首帧
+data:{"content":"增量文本"}      按模型输出逐帧推送
+data:{"references":[...]}        仅 useProfileContext=true 且检索命中时下发
+data:{"error":"...","code":x}    流内异常
+data:[DONE]                      结束
+: ping                           每 15s 心跳（注释帧，前端忽略）
+```
+
+**与 `/api/ai/chat` 的差异**：
+
+| 维度 | `/api/ai/chat` | `/api/ai/stream` |
+| --- | --- | --- |
+| 用途 | 站点访客的「小小袁」分身 | 通用模型输出通道 |
+| Prompt | 固定人设 + RAG 资料 | 调用方自带 `messages` |
+| 多轮上下文 | 服务端 Redis 归档（保留 3 轮） | 无状态，由调用方带全 |
+| 零命中 | 不改写：`useProfileContext=true` 时不注入资料、照常调模型；`false` 时无检索环节 | 改写为固定兜底话术 |
+| 模型故障 | 原样返回 `error` 帧，界面可区分「模型没答」与「链路断了」 | 同样返回 `error` 帧 |
+| 限流 | L1 5 秒 / IP 日 200 / 全站日 500 | L1 2 秒 / IP 日 200 / 全站日 500（与前者共享全站预算） |
+
+**错误码**（HTTP 200 + JSON，不开流）：
+
+| code | 含义 |
+| --- | --- |
+| 400 | `messages` / `question` 为空、超长、消息条数超限 |
+| 42902 | 提问太快（同一 IP 2 秒内重复请求） |
+| 42903 | IP 日额度或全站日预算用尽 |
+| 503 | 服务端未配置模型密钥，接口不可用 |
+
+**流内错误帧**：`{"error":"模型响应超时，请稍后重试","code":50302}` 等；出现即终结，其后仍会补一个 `[DONE]`。
+
+**调用示例**：
+
+```bash
+# 纯直通
+curl -N -X POST http://localhost:8082/api/ai/stream \
+  -H 'Content-Type: application/json' \
+  -d '{"messages":[{"role":"user","content":"用一句话说明什么是 SSE"}]}'
+
+# 站点面板用法：注入人设与资料，末帧带 references
+curl -N -X POST http://localhost:8082/api/ai/stream \
+  -H 'Content-Type: application/json' \
+  -d '{"messages":[{"role":"user","content":"他做过哪些 AI 项目？"}],"useProfileContext":true}'
+```
+
+**前端消费**：`frontend/src/features/ai/api/ai.ts` 导出 `streamChatRaw({ messages, sessionId, useProfileContext, signal, onSessionId, onDelta, onReferences, onError, onDone })`；`AiChatPanel.vue` 已切到该通道，并由 `historyBefore()` 组装最近 3 轮上下文；`sse.ts` 的 `StreamChatHandlers` 新增 `onError` 回调解析 `error` / `code` 帧。
+
+**Nginx**：`location ~ ^/api/ai/(chat|stream)$` 统一关闭 `proxy_buffering` / `proxy_cache`，`proxy_read_timeout 300s`，并加 `X-Accel-Buffering: no`——否则流式会被缓冲成「整段一次性出现」。
+
 ### 4.2 ~~AI 文章摘要生成~~（❌ 已取消）
 
 > **状态：取消（2026-11-04）**。原设计 `POST /api/admin/ai/summary` + `AiService.summarize()` + 发布/编辑时自动调用，**均不再实现**。
@@ -981,6 +1052,7 @@ curl -N -X POST http://localhost:8080/api/ai/chat \
 | Article | PUT | /api/admin/articles/{id} | 管理端 | 编辑文章 |
 | Article | DELETE | /api/admin/articles/{id} | 管理端 | 删除文章 |
 | AI | POST | /api/ai/chat | **公开（无需登录）/ SSE** | AI 个人助手（P2 唯一交付项） |
+| AI | POST | /api/ai/stream | **公开（无需登录）/ SSE** | 通用流式对话：模型输出直通，供任意界面接入（§ 4.1.1） |
 | Message | POST | /api/messages | 公开 | 提交留言 |
 | Message | GET | /api/messages | 公开 | 留言列表（仅 status=1） |
 | Message | GET | /api/admin/messages | 管理端 | 全部留言 |
