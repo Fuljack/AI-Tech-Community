@@ -264,6 +264,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ai/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 通用流式对话（SSE）
+         * @description 无需 Authorization。请求体传 messages（推荐，含多轮）或 question；成功返回 text/event-stream，帧序为 sessionId → content 增量 → [DONE]；流内异常以 {"error":"...","code":x} 帧透出
+         */
+        post: operations["post_api_ai_stream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/articles": {
         parameters: {
             query?: never;
@@ -487,6 +507,26 @@ export interface components {
             question?: string;
             sessionId?: string;
         };
+        /** @description 通用流式对话请求（模型输出直通） */
+        AiStreamRequestDTO: {
+            /** @description 完整对话消息列表，按时间顺序；role 仅支持 system / user / assistant */
+            messages?: components["schemas"]["Message"][];
+            /**
+             * @description 单轮提问；与 messages 二选一，messages 优先
+             * @example 你好，介绍一下你自己
+             */
+            question?: string;
+            /**
+             * @description 会话 ID；缺省或格式非法时由服务端生成并通过首帧回传
+             * @example 1f2e3d4c-5b6a-4789-9abc-def012345678
+             */
+            sessionId?: string;
+            /**
+             * @description 是否注入站点资料（站点内 AI 面板用）。默认 false = 纯直通；true 时用最近一条 user 提问做 RAG 检索，命中则以「小小袁」人设 + 资料作为 system，并在正文后补一帧 references；零命中仍照常回答，不改成兜底话术
+             * @example false
+             */
+            useProfileContext?: boolean;
+        };
         ArticleDetailVO: {
             aiSummary?: string;
             category?: string;
@@ -703,6 +743,19 @@ export interface components {
             /** Format: int64 */
             expiresIn?: number;
             token?: string;
+        };
+        /** @description 对话消息 */
+        Message: {
+            /**
+             * @description 消息正文
+             * @example 你好
+             */
+            content?: string;
+            /**
+             * @description 角色：system / user / assistant
+             * @example user
+             */
+            role?: string;
         };
         MessageQuery: {
             /** Format: int64 */
@@ -1499,6 +1552,31 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["AiChatRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SseEmitter"];
+                    "text/event-stream": components["schemas"]["SseEmitter"];
+                };
+            };
+        };
+    };
+    post_api_ai_stream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AiStreamRequestDTO"];
             };
         };
         responses: {
