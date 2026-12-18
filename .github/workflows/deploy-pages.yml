@@ -1,4 +1,15 @@
-# 部署：main 推送后构建前端并发布到 Cloudflare Pages
+# 部署：手动构建前端并发布到 Cloudflare Pages（应急回退通道）
+#
+# 【重要】本项目已切换为 Cloudflare Pages 的 Git 集成（Connect to Git）部署：
+#   推送 main 后由 Cloudflare 侧自动安装依赖、构建并发布，本 workflow 不参与日常部署。
+#
+#   因此本文件的 push 触发器已移除，仅保留 workflow_dispatch 手动触发。
+#   原因：Git 集成的 Pages 项目不接受 Direct Upload（wrangler pages deploy 会失败），
+#   若保留 push 触发，每次推送到 main 都会因该限制报错，导致 Actions 变红，
+#   并与 Cloudflare 自身的构建产生两套部署记录。
+#
+#   本文件保留价值：Cloudflare 侧构建异常时，可通过 Actions 手动跑一次应急发布。
+#   若后续从 Git 集成回退到 CLI 部署，恢复 `push: branches: [main]` 即可。
 #
 # 与 ci.yml 完全独立：
 #   - ci.yml 负责「校验」，含 OpenAPI 契约漂移、类型漂移、单测、构建；
@@ -12,8 +23,7 @@
 name: deploy-pages
 
 on:
-  push:
-    branches: [main]
+  # 仅手动触发：日常部署由 Cloudflare Pages 的 Git 集成完成
   workflow_dispatch:
 
 # 同一分支连推时取消上一次部署，避免旧产物覆盖新产物
